@@ -1,6 +1,9 @@
 package com.blpsoftar.tarahsoal.config
 
-enum class WebSection(val tab: String, val isAdminOnly: Boolean = false) {
+/**
+ * All 12 pure-native destinations mirroring every section of the website.
+ */
+enum class AppSection(val key: String, val isAdminOnly: Boolean = false) {
     DASHBOARD("dashboard"),
     BUILDER("builder"),
     PUBLIC_BANK("public"),
@@ -12,19 +15,14 @@ enum class WebSection(val tab: String, val isAdminOnly: Boolean = false) {
     LANDING_CONTENT("landing_content", isAdminOnly = true),
     LANDING_FOOTER("landing_footer", isAdminOnly = true),
     BACKUPS("backups", isAdminOnly = true),
-    PROFILE("profile");
-
-    companion object {
-        fun fromTab(tab: String?): WebSection? {
-            if (tab.isNullOrBlank()) return null
-            return entries.firstOrNull { it.tab.equals(tab.trim(), ignoreCase = true) }
-        }
-    }
+    PROFILE("profile"),
+    SETTINGS("settings"),
+    CHANGELOG("changelog")
 }
 
 object ApiConfig {
-    const val APP_VERSION = "0.92.0"
-    const val VERSION_CODE = 92
+    const val APP_VERSION = "0.93.0"
+    const val VERSION_CODE = 93
     const val PACKAGE_ID = "com.blpsoftar.tarahsoal"
     const val STORAGE_FOLDER_NAME = "tarahsaol"
 
@@ -57,9 +55,6 @@ object ApiConfig {
         }
     }
 
-    /**
-     * Derives the website root URL (e.g. https://ts.azmoongram.ir/) from any API base URL.
-     */
     fun webRootUrl(baseUrl: String): String {
         var url = baseUrl.trim().replace("\\", "/")
         if (url.isEmpty()) return "https://ts.azmoongram.ir/"
@@ -78,21 +73,12 @@ object ApiConfig {
         return "${url.trimEnd('/')}/"
     }
 
-    fun panelUrl(baseUrl: String, section: WebSection, examId: String? = null): String {
-        val root = webRootUrl(baseUrl)
-        val base = "${root}panel.php?tab=${section.tab}"
-        return if (section == WebSection.BUILDER && !examId.isNullOrBlank()) {
-            "$base&exam_id=$examId"
-        } else {
-            base
-        }
-    }
-
-    fun logoutUrl(baseUrl: String): String = "${webRootUrl(baseUrl)}logout.php"
-    fun loginUrl(baseUrl: String): String = "${webRootUrl(baseUrl)}login.php"
-    fun exportUrl(baseUrl: String, script: String, examId: String, extraQuery: String = ""): String {
-        val root = webRootUrl(baseUrl)
-        val extra = if (extraQuery.isNotBlank()) "&$extraQuery" else ""
-        return "${root}$script?exam_id=$examId$extra"
+    fun resolveMediaUrl(baseUrl: String, relativeOrAbsolute: String): String {
+        if (relativeOrAbsolute.isBlank()) return ""
+        if (relativeOrAbsolute.startsWith("http://") ||
+            relativeOrAbsolute.startsWith("https://") ||
+            relativeOrAbsolute.startsWith("data:")
+        ) return relativeOrAbsolute
+        return webRootUrl(baseUrl) + relativeOrAbsolute.trimStart('/')
     }
 }

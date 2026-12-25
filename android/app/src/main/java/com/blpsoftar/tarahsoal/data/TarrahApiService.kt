@@ -1,5 +1,6 @@
 package com.blpsoftar.tarahsoal.data
 
+import okhttp3.ResponseBody
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -8,6 +9,7 @@ import retrofit2.http.POST
 import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
+import retrofit2.http.Streaming
 
 interface TarrahApiService {
 
@@ -41,6 +43,7 @@ interface TarrahApiService {
     @GET("changelog")
     suspend fun getChangelog(): Response<ChangelogResponse>
 
+    // Exams & Rich Questions
     @GET("exams")
     suspend fun listExams(): Response<ExamsListResponse>
 
@@ -75,6 +78,11 @@ interface TarrahApiService {
     @POST("exams/{id}/import-json")
     suspend fun importJson(@Path("id") examId: String, @Body body: ImportJsonBody): Response<ImportJsonResponse>
 
+    @Streaming
+    @GET("exams/{id}/export/{fmt}")
+    suspend fun exportExam(@Path("id") examId: String, @Path("fmt") format: String): Response<ResponseBody>
+
+    // Public Bank
     @GET("public-bank")
     suspend fun publicBank(
         @Query("q") query: String? = null,
@@ -86,6 +94,26 @@ interface TarrahApiService {
     @POST("public-bank/{id}/clone")
     suspend fun clonePublicExam(@Path("id") id: String): Response<IdResponse>
 
+    // Media Library
+    @GET("media")
+    suspend fun listMedia(): Response<MediaListResponse>
+
+    @POST("media/upload")
+    suspend fun uploadMedia(@Body body: UploadMediaBody): Response<UploadMediaResponse>
+
+    @DELETE("media/{id}")
+    suspend fun deleteMedia(@Path("id") id: String): Response<MessageResponse>
+
+    // Colleagues & Shares
+    @GET("shares")
+    suspend fun listShares(): Response<SharesResponse>
+
+    @POST("shares")
+    suspend fun createShare(@Body body: CreateShareBody): Response<IdResponse>
+
+    @DELETE("shares/{id}")
+    suspend fun deleteShare(@Path("id") id: String): Response<MessageResponse>
+
     // Super Admin routes
     @GET("admin/overview")
     suspend fun adminOverview(): Response<AdminOverviewResponse>
@@ -94,10 +122,7 @@ interface TarrahApiService {
     suspend fun adminListUsers(@Query("q") query: String? = null): Response<AdminUsersResponse>
 
     @PUT("admin/users/{id}")
-    suspend fun adminUpdateUser(
-        @Path("id") id: String,
-        @Body body: AdminUpdateUserBody
-    ): Response<AdminUserResponse>
+    suspend fun adminUpdateUser(@Path("id") id: String, @Body body: AdminUpdateUserBody): Response<AdminUserResponse>
 
     @DELETE("admin/users/{id}")
     suspend fun adminDeleteUser(@Path("id") id: String): Response<MessageResponse>
@@ -106,8 +131,17 @@ interface TarrahApiService {
     suspend fun adminListExams(@Query("q") query: String? = null): Response<AdminExamsResponse>
 
     @PUT("admin/exams/{id}")
-    suspend fun adminUpdateExam(
-        @Path("id") id: String,
-        @Body body: AdminUpdateExamBody
-    ): Response<AdminExamResponse>
+    suspend fun adminUpdateExam(@Path("id") id: String, @Body body: AdminUpdateExamBody): Response<AdminExamResponse>
+
+    @GET("admin/landing")
+    suspend fun adminGetLanding(): Response<LandingSettingsResponse>
+
+    @PUT("admin/landing")
+    suspend fun adminSaveLanding(@Body body: SaveLandingBody): Response<LandingSettingsResponse>
+
+    @GET("admin/backups")
+    suspend fun adminListBackups(): Response<BackupsResponse>
+
+    @POST("admin/backups")
+    suspend fun adminCreateBackup(): Response<CreateBackupResponse>
 }

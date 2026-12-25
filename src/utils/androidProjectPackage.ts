@@ -1,6 +1,6 @@
 import JSZip from 'jszip';
 
-export const ANDROID_APP_VERSION = 'v0.92.0';
+export const ANDROID_APP_VERSION = 'v0.93.0';
 export const ANDROID_PACKAGE_ID = 'com.blpsoftar.tarahsoal';
 
 // Load all text files from the real /android project (single source of truth)

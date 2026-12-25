@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Assignment
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
@@ -59,6 +60,7 @@ import com.blpsoftar.tarahsoal.data.ExamSummary
 import com.blpsoftar.tarahsoal.data.FileStorageHelper
 import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
@@ -83,6 +85,7 @@ fun DashboardScreen(
     var exams by remember { mutableStateOf<List<ExamSummary>>(emptyList()) }
     var searchQuery by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var fromCache by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showCreateDialog by remember { mutableStateOf(false) }
     var deleteTarget by remember { mutableStateOf<ExamSummary?>(null) }
@@ -91,10 +94,13 @@ fun DashboardScreen(
         loading = true
         errorMsg = null
         scope.launch {
-            val res = repository.listExams()
+            val res = repository.listExamsCached()
             loading = false
-            res.onSuccess { exams = it }
-                .onFailure { errorMsg = it.message }
+            exams = res.data
+            fromCache = res.fromCache
+            if (res.data.isEmpty() && res.error != null) {
+                errorMsg = res.error
+            }
         }
     }
 
@@ -132,25 +138,50 @@ fun DashboardScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                EduHeroBanner(
-                    title = "${s.greetingPrefix}، ${session.user?.displayName.orEmpty()}",
-                    subtitle = "${session.storageTarget.folderPath} • ${session.user?.jobTitle.orEmpty().ifBlank { s.roleTeacher }}",
-                    badgeText = if (session.user?.isSuperAdmin == true) s.roleAdmin else s.roleTeacher,
-                    trailing = {
-                        Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surface.copy(alpha = 0.2f)
-                        ) {
-                            IconButton(onClick = { load() }) {
-                                Icon(
-                                    Icons.Rounded.Refresh,
-                                    contentDescription = s.refresh,
-                                    tint = MaterialTheme.colorScheme.onPrimary
-                                )
+                AnimatedEntrance(delayMillis = 0) {
+                    EduHeroBanner(
+                        title = "${s.greetingPrefix}، ${session.user?.displayName.orEmpty()}",
+                        subtitle = "${session.storageTarget.folderPath} • ${session.user?.jobTitle.orEmpty().ifBlank { s.roleTeacher }}",
+                        badgeText = if (session.user?.isSuperAdmin == true) s.roleAdmin else s.roleTeacher,
+                        trailing = {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface.copy(alpha = 0.2f)
+                            ) {
+                                IconButton(onClick = { load() }) {
+                                    Icon(
+                                        Icons.Rounded.Refresh,
+                                        contentDescription = s.refresh,
+                                        tint = MaterialTheme.colorScheme.onPrimary
+                                    )
+                                }
                             }
                         }
+                    )
+                }
+            }
+
+            if (fromCache) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EduColors.Terracotta.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, EduColors.Terracotta.copy(alpha = 0.4f))
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Rounded.CloudOff, null, tint = EduColors.Terracotta, modifier = Modifier.size(16.dp))
+                            Text(
+                                "حالت آفلاین: نمایش آخرین آزمون‌های کش‌شده روی دستگاه",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EduColors.Terracotta
+                            )
+                        }
                     }
-                )
+                }
             }
 
             item {
@@ -289,7 +320,9 @@ fun DashboardScreen(
                                     IconButton(
                                         onClick = {
                                             scope.launch {
-                                                repository.getExam(exam.id).onSuccess { detail ->
+                                                val cached = repository.getExamCached(exam.id)
+                                                val detail = cached.data
+                                                if (detail != null) {
                                                     val json = repository.toJson(detail)
                                                     val fileName = "exam_${exam.id}_${System.currentTimeMillis() / 1000}.json"
                                                     FileStorageHelper.saveBytes(
@@ -303,8 +336,8 @@ fun DashboardScreen(
                                                     }.onFailure { err ->
                                                         snackbar.showSnackbar(err.message ?: "Error")
                                                     }
-                                                }.onFailure { err ->
-                                                    snackbar.showSnackbar(err.message ?: "Error")
+                                                } else {
+                                                    snackbar.showSnackbar(cached.error ?: "Error")
                                                 }
                                             }
                                         },

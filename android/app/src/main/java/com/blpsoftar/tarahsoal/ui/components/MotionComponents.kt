@@ -256,7 +256,7 @@ fun AnimatedGradientSurface(
 }
 
 /**
- * Glowing progress bar gliding smoothly at the top of the embedded WebView while loading.
+ * Glowing progress bar gliding smoothly at the top of the screen while loading.
  */
 @Composable
 fun AnimatedWebProgressBar(
@@ -306,7 +306,7 @@ fun AnimatedWebProgressBar(
 }
 
 /**
- * Lively bouncing-dot & floating-sparkle loading overlay shown while WebView loads a new page.
+ * Lively bouncing-dot & floating-sparkle loading overlay shown while loading content.
  */
 @Composable
 fun LivelyLoadingOverlay(

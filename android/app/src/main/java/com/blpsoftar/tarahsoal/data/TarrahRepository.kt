@@ -1,5 +1,6 @@
 package com.blpsoftar.tarahsoal.data
 
+import android.content.Context
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.google.gson.Gson
 import com.google.gson.JsonElement
@@ -15,9 +16,19 @@ import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
 
-class TarrahRepository(private val sessionManager: SessionManager) {
+data class CachedResult<T>(
+    val data: T,
+    val fromCache: Boolean = false,
+    val error: String? = null
+)
 
+class TarrahRepository(
+    private val sessionManager: SessionManager,
+    context: Context
+) {
+    private val cache = LocalCacheStore(context.applicationContext)
     private val gson = Gson()
+
     @Volatile
     private var cachedBaseUrl: String? = null
     @Volatile
@@ -29,7 +40,7 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         val authInterceptor = Interceptor { chain ->
             val requestBuilder = chain.request().newBuilder()
                 .addHeader("Accept", "application/json")
-                .addHeader("X-Client-Platform", "android")
+                .addHeader("X-Client-Platform", "android-native")
                 .addHeader("X-Client-Version", ApiConfig.APP_VERSION)
             val tok = cachedToken
             if (tok.isNotBlank()) {
@@ -44,8 +55,8 @@ class TarrahRepository(private val sessionManager: SessionManager) {
 
         return OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(30, TimeUnit.SECONDS)
-            .writeTimeout(30, TimeUnit.SECONDS)
+            .readTimeout(45, TimeUnit.SECONDS)
+            .writeTimeout(45, TimeUnit.SECONDS)
             .addInterceptor(authInterceptor)
             .addInterceptor(logger)
             .build()
@@ -56,9 +67,7 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         cachedToken = state.token
         val url = ApiConfig.normalizeBaseUrl(state.baseUrl)
         val existing = cachedService
-        if (existing != null && cachedBaseUrl == url) {
-            return existing
-        }
+        if (existing != null && cachedBaseUrl == url) return existing
         val retrofit = Retrofit.Builder()
             .baseUrl(url)
             .client(buildClient())
@@ -146,9 +155,7 @@ class TarrahRepository(private val sessionManager: SessionManager) {
             if (res.isSuccessful && body?.user != null) {
                 sessionManager.saveUser(body.user)
                 body.user
-            } else {
-                throw IllegalStateException(body?.error ?: parseError(res, "دریافت پروفایل ناموفق بود"))
-            }
+            } else throw IllegalStateException(body?.error ?: parseError(res, "دریافت پروفایل ناموفق بود"))
         }
     }
 
@@ -159,23 +166,29 @@ class TarrahRepository(private val sessionManager: SessionManager) {
             if (res.isSuccessful && body?.user != null) {
                 sessionManager.saveUser(body.user)
                 body.user
-            } else {
-                throw IllegalStateException(body?.error ?: parseError(res, "بروزرسانی پروفایل ناموفق بود"))
-            }
+            } else throw IllegalStateException(body?.error ?: parseError(res, "بروزرسانی پروفایل ناموفق بود"))
         }
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
         runCatching { api().logout() }
         cachedToken = ""
+        cache.clearAll()
         sessionManager.clearAuth()
     }
 
-    suspend fun listExams(): Result<List<ExamSummary>> = withContext(Dispatchers.IO) {
+    // Exams with offline cache fallback
+    suspend fun listExamsCached(): CachedResult<List<ExamSummary>> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().listExams()
-            if (res.isSuccessful) res.body()?.exams ?: emptyList()
-            else throw IllegalStateException(parseError(res, "خطا در دریافت آزمون‌ها"))
+            if (res.isSuccessful) {
+                val list = res.body()?.exams ?: emptyList()
+                cache.saveExams(list)
+                CachedResult(list, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "خطا در دریافت آزمون‌ها"))
+        }.getOrElse { err ->
+            val cached = cache.loadExams()
+            CachedResult(cached, fromCache = true, error = err.message)
         }
     }
 
@@ -188,12 +201,16 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         }
     }
 
-    suspend fun getExam(id: String): Result<ExamDetail> = withContext(Dispatchers.IO) {
+    suspend fun getExamCached(id: String): CachedResult<ExamDetail?> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().getExam(id)
             val exam = res.body()?.exam
-            if (res.isSuccessful && exam != null) exam
-            else throw IllegalStateException(res.body()?.error ?: parseError(res, "آزمون یافت نشد"))
+            if (res.isSuccessful && exam != null) {
+                cache.saveExamDetail(exam)
+                CachedResult(exam, fromCache = false)
+            } else throw IllegalStateException(res.body()?.error ?: parseError(res, "آزمون یافت نشد"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadExamDetail(id), fromCache = true, error = err.message)
         }
     }
 
@@ -252,12 +269,25 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         }
     }
 
-    suspend fun publicBank(
+    suspend fun downloadExamExport(examId: String, format: String): Result<ByteArray> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().exportExam(examId, format)
+            if (res.isSuccessful && res.body() != null) res.body()!!.bytes()
+            else throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP ${res.code()})")
+        }
+    }
+
+    fun cacheExamLocally(exam: ExamDetail) {
+        cache.saveExamDetail(exam)
+    }
+
+    // Public Bank
+    suspend fun publicBankCached(
         query: String? = null,
         grade: String? = null,
         term: String? = null,
         track: String? = null
-    ): Result<List<ExamSummary>> = withContext(Dispatchers.IO) {
+    ): CachedResult<List<ExamSummary>> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().publicBank(
                 query?.takeIf { it.isNotBlank() },
@@ -265,8 +295,15 @@ class TarrahRepository(private val sessionManager: SessionManager) {
                 term?.takeIf { it.isNotBlank() },
                 track?.takeIf { it.isNotBlank() }
             )
-            if (res.isSuccessful) res.body()?.items ?: emptyList()
-            else throw IllegalStateException(parseError(res, "خطا در بارگذاری بانک عمومی"))
+            if (res.isSuccessful) {
+                val items = res.body()?.items ?: emptyList()
+                if (query.isNullOrBlank() && grade.isNullOrBlank() && term.isNullOrBlank()) {
+                    cache.savePublicBank(items)
+                }
+                CachedResult(items, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "خطا در بارگذاری بانک عمومی"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadPublicBank(), fromCache = true, error = err.message)
         }
     }
 
@@ -279,12 +316,77 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         }
     }
 
+    // Media Library
+    suspend fun listMediaCached(): CachedResult<MediaListResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().listMedia()
+            val body = res.body()
+            if (res.isSuccessful && body != null) {
+                cache.saveMedia(body)
+                CachedResult(body, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "خطا در دریافت کتابخانه تصاویر"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadMedia() ?: MediaListResponse(), fromCache = true, error = err.message)
+        }
+    }
+
+    suspend fun uploadMedia(fileName: String, dataUrl: String): Result<MediaItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().uploadMedia(UploadMediaBody(fileName, dataUrl))
+            val item = res.body()?.item
+            if (res.isSuccessful && item != null) item
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "آپلود تصویر ناموفق بود"))
+        }
+    }
+
+    suspend fun deleteMedia(id: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().deleteMedia(id)
+            if (res.isSuccessful) Unit
+            else throw IllegalStateException(parseError(res, "حذف تصویر ناموفق بود"))
+        }
+    }
+
+    // Colleagues & Shares
+    suspend fun listSharesCached(): CachedResult<SharesResponse> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().listShares()
+            val body = res.body()
+            if (res.isSuccessful && body != null) {
+                cache.saveShares(body)
+                CachedResult(body, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "خطا در دریافت لیست اشتراک‌ها"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadShares() ?: SharesResponse(), fromCache = true, error = err.message)
+        }
+    }
+
+    suspend fun createShare(examId: String, target: String, permission: String): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().createShare(CreateShareBody(examId, target.trim(), permission))
+            if (res.isSuccessful && res.body()?.ok != false) res.body()?.id.orEmpty()
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "اشتراک‌گذاری ناموفق بود"))
+        }
+    }
+
+    suspend fun deleteShare(id: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().deleteShare(id)
+            if (res.isSuccessful) Unit
+            else throw IllegalStateException(parseError(res, "لغو اشتراک ناموفق بود"))
+        }
+    }
+
+    // Plans & Changelog
     suspend fun getPlans(): Result<List<PlanInfo>> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().getPlans()
-            if (res.isSuccessful) res.body()?.plans ?: emptyList()
-            else throw IllegalStateException(parseError(res, "دریافت تعرفه‌ها ناموفق بود"))
-        }
+            if (res.isSuccessful) {
+                val list = res.body()?.plans ?: emptyList()
+                cache.savePlans(list)
+                list
+            } else throw IllegalStateException(parseError(res, "دریافت تعرفه‌ها ناموفق بود"))
+        }.recoverCatching { cache.loadPlans() }
     }
 
     suspend fun getChangelog(): Result<List<ChangelogEntry>> = withContext(Dispatchers.IO) {
@@ -300,28 +402,32 @@ class TarrahRepository(private val sessionManager: SessionManager) {
         runCatching {
             val res = api().adminOverview()
             val data = res.body()?.overview
-            if (res.isSuccessful && data != null) data
-            else throw IllegalStateException(res.body()?.error ?: parseError(res, "دریافت آمار مدیریت ناموفق بود"))
-        }
+            if (res.isSuccessful && data != null) {
+                cache.saveAdminOverview(data)
+                data
+            } else throw IllegalStateException(res.body()?.error ?: parseError(res, "دریافت آمار مدیریت ناموفق بود"))
+        }.recoverCatching { cache.loadAdminOverview() ?: throw it }
     }
 
     suspend fun adminUsers(query: String? = null): Result<List<AdminUser>> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().adminListUsers(query?.takeIf { it.isNotBlank() })
-            if (res.isSuccessful) res.body()?.users ?: emptyList()
-            else throw IllegalStateException(parseError(res, "دریافت لیست کاربران ناموفق بود"))
-        }
+            if (res.isSuccessful) {
+                val list = res.body()?.users ?: emptyList()
+                if (query.isNullOrBlank()) cache.saveAdminUsers(list)
+                list
+            } else throw IllegalStateException(parseError(res, "دریافت لیست کاربران ناموفق بود"))
+        }.recoverCatching { cache.loadAdminUsers() }
     }
 
-    suspend fun adminUpdateUser(id: String, body: AdminUpdateUserBody): Result<AdminUser> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val res = api().adminUpdateUser(id, body)
-                val data = res.body()?.user
-                if (res.isSuccessful && data != null) data
-                else throw IllegalStateException(res.body()?.error ?: parseError(res, "بروزرسانی کاربر ناموفق بود"))
-            }
+    suspend fun adminUpdateUser(id: String, body: AdminUpdateUserBody): Result<AdminUser> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminUpdateUser(id, body)
+            val data = res.body()?.user
+            if (res.isSuccessful && data != null) data
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "بروزرسانی کاربر ناموفق بود"))
         }
+    }
 
     suspend fun adminDeleteUser(id: String): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
@@ -334,20 +440,70 @@ class TarrahRepository(private val sessionManager: SessionManager) {
     suspend fun adminExams(query: String? = null): Result<List<AdminExam>> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().adminListExams(query?.takeIf { it.isNotBlank() })
-            if (res.isSuccessful) res.body()?.exams ?: emptyList()
-            else throw IllegalStateException(parseError(res, "دریافت آزمون‌های سامانه ناموفق بود"))
+            if (res.isSuccessful) {
+                val list = res.body()?.exams ?: emptyList()
+                if (query.isNullOrBlank()) cache.saveAdminExams(list)
+                list
+            } else throw IllegalStateException(parseError(res, "دریافت آزمون‌های سامانه ناموفق بود"))
+        }.recoverCatching { cache.loadAdminExams() }
+    }
+
+    suspend fun adminUpdateExam(id: String, body: AdminUpdateExamBody): Result<AdminExam> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminUpdateExam(id, body)
+            val data = res.body()?.exam
+            if (res.isSuccessful && data != null) data
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "بروزرسانی آزمون ناموفق بود"))
         }
     }
 
-    suspend fun adminUpdateExam(id: String, body: AdminUpdateExamBody): Result<AdminExam> =
-        withContext(Dispatchers.IO) {
-            runCatching {
-                val res = api().adminUpdateExam(id, body)
-                val data = res.body()?.exam
-                if (res.isSuccessful && data != null) data
-                else throw IllegalStateException(res.body()?.error ?: parseError(res, "بروزرسانی آزمون ناموفق بود"))
-            }
+    // Landing CMS
+    suspend fun getLandingSettings(): CachedResult<LandingSettings> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminGetLanding()
+            val cfg = res.body()?.settings
+            if (res.isSuccessful && cfg != null) {
+                cache.saveLanding(cfg)
+                CachedResult(cfg, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "دریافت تنظیمات صفحه اصلی ناموفق بود"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadLanding() ?: LandingSettings(), fromCache = true, error = err.message)
         }
+    }
+
+    suspend fun saveLandingSettings(cfg: LandingSettings): Result<LandingSettings> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminSaveLanding(SaveLandingBody(cfg))
+            val saved = res.body()?.settings ?: cfg
+            if (res.isSuccessful) {
+                cache.saveLanding(saved)
+                saved
+            } else throw IllegalStateException(res.body()?.error ?: parseError(res, "ذخیره تنظیمات صفحه اصلی ناموفق بود"))
+        }
+    }
+
+    // Backups
+    suspend fun listBackups(): CachedResult<List<BackupItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminListBackups()
+            if (res.isSuccessful) {
+                val list = res.body()?.backups ?: emptyList()
+                cache.saveBackups(list)
+                CachedResult(list, fromCache = false)
+            } else throw IllegalStateException(parseError(res, "دریافت لیست پشتیبان‌ها ناموفق بود"))
+        }.getOrElse { err ->
+            CachedResult(cache.loadBackups(), fromCache = true, error = err.message)
+        }
+    }
+
+    suspend fun createBackup(): Result<BackupItem> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().adminCreateBackup()
+            val item = res.body()?.backup
+            if (res.isSuccessful && item != null) item
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "ساخت پشتیبان ناموفق بود"))
+        }
+    }
 
     fun toJson(obj: Any): String = gson.toJson(obj)
 }

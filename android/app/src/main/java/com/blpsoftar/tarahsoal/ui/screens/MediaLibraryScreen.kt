@@ -1,0 +1,300 @@
+package com.blpsoftar.tarahsoal.ui.screens
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.CloudOff
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.blpsoftar.tarahsoal.config.ApiConfig
+import com.blpsoftar.tarahsoal.data.MediaItem
+import com.blpsoftar.tarahsoal.data.MediaListResponse
+import com.blpsoftar.tarahsoal.data.SessionState
+import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
+import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
+import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
+import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
+import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
+import com.blpsoftar.tarahsoal.ui.components.ImageCropperDialog
+import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
+import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
+import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import kotlinx.coroutines.launch
+
+@Composable
+fun MediaLibraryScreen(
+    session: SessionState,
+    repository: TarrahRepository
+) {
+    val s = LocalAppStrings.current
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    var mediaData by remember { mutableStateOf(MediaListResponse()) }
+    var fromCache by remember { mutableStateOf(false) }
+    var loading by remember { mutableStateOf(true) }
+    var search by remember { mutableStateOf("") }
+    var unusedOnly by remember { mutableStateOf(false) }
+    var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
+    var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        if (uri != null) pendingCropUri = uri
+    }
+
+    fun load() {
+        loading = true
+        scope.launch {
+            val res = repository.listMediaCached()
+            loading = false
+            mediaData = res.data
+            fromCache = res.fromCache
+        }
+    }
+
+    LaunchedEffect(Unit) { load() }
+
+    val filtered = remember(mediaData.items, search, unusedOnly) {
+        val q = search.trim().lowercase()
+        mediaData.items.filter { item ->
+            (!unusedOnly || item.usageCount == 0) &&
+                (q.isEmpty() || item.fileName.lowercase().contains(q))
+        }
+    }
+
+    val usedMb = mediaData.usedBytes / (1024.0 * 1024.0)
+    val quotaMb = (mediaData.quotaBytes.coerceAtLeast(1L)) / (1024.0 * 1024.0)
+    val ratio = (mediaData.usedBytes.toFloat() / mediaData.quotaBytes.coerceAtLeast(1L).toFloat()).coerceIn(0f, 1f)
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        snackbarHost = { SnackbarHost(snackbar) },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { picker.launch("image/*") },
+                containerColor = EduColors.PrimaryBlue,
+                contentColor = Color.White,
+                shape = RoundedCornerShape(18.dp)
+            ) {
+                Icon(Icons.Rounded.AddPhotoAlternate, contentDescription = "آپلود تصویر")
+            }
+        }
+    ) { padding ->
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            item(span = { GridItemSpan(2) }) {
+                AnimatedEntrance {
+                    EduHeroBanner(
+                        title = s.sideMedia,
+                        subtitle = "مدیریت تصاویر سوالات، برش حرفه‌ای و سهمیه فضا",
+                        badgeText = "${mediaData.items.size} فایل",
+                        trailing = {
+                            IconButton(onClick = { load() }) {
+                                Icon(Icons.Rounded.Refresh, null, tint = Color.White)
+                            }
+                        }
+                    )
+                }
+            }
+
+            if (fromCache) {
+                item(span = { GridItemSpan(2) }) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = EduColors.Terracotta.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, EduColors.Terracotta.copy(alpha = 0.4f))
+                    ) {
+                        Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Icon(Icons.Rounded.CloudOff, null, tint = EduColors.Terracotta, modifier = Modifier.size(16.dp))
+                            Text("حالت آفلاین: نمایش آخرین تصاویر ذخیره‌شده در کش", style = MaterialTheme.typography.labelSmall, color = EduColors.Terracotta)
+                        }
+                    }
+                }
+            }
+
+            item(span = { GridItemSpan(2) }) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("فضای مصرفی کتابخانه", style = MaterialTheme.typography.labelLarge)
+                            Text("%.1f / %.0f MB".format(usedMb, quotaMb), style = MaterialTheme.typography.labelMedium, color = EduColors.PrimaryBlue)
+                        }
+                        LinearProgressIndicator(
+                            progress = { ratio },
+                            modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
+                            color = if (ratio > 0.85f) EduColors.Terracotta else EduColors.PrimaryBlue
+                        )
+                    }
+                }
+            }
+
+            item(span = { GridItemSpan(2) }) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = search,
+                        onValueChange = { search = it },
+                        placeholder = { Text(s.search) },
+                        leadingIcon = { Icon(Icons.Rounded.Search, null) },
+                        singleLine = true,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.weight(1f)
+                    )
+                    FilterChip(
+                        selected = unusedOnly,
+                        onClick = { unusedOnly = !unusedOnly },
+                        label = { Text("استفاده‌نشده", style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+
+            when {
+                loading -> item(span = { GridItemSpan(2) }) { EduLoadingBox(s.loading) }
+                filtered.isEmpty() -> item(span = { GridItemSpan(2) }) {
+                    EduEmptyState(
+                        icon = Icons.Rounded.Image,
+                        message = "تصویری در کتابخانه یافت نشد.",
+                        actionLabel = "آپلود و برش تصویر",
+                        onAction = { picker.launch("image/*") }
+                    )
+                }
+                else -> items(filtered, key = { it.id }) { item ->
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                    ) {
+                        Column {
+                            Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                                NetworkImageBox(
+                                    src = ApiConfig.resolveMediaUrl(session.baseUrl, item.url),
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
+                                )
+                                Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                                    EduTagBadge(
+                                        text = if (item.usageCount > 0) "${item.usageCount} بار" else "آزاد",
+                                        containerColor = if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f),
+                                        contentColor = Color.White
+                                    )
+                                }
+                            }
+                            Row(
+                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(item.fileName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(30.dp)) {
+                                    Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            item(span = { GridItemSpan(2) }) { Spacer(Modifier.height(72.dp)) }
+        }
+    }
+
+    pendingCropUri?.let { uri ->
+        ImageCropperDialog(
+            imageUri = uri,
+            onDismiss = { pendingCropUri = null },
+            onCropped = { dataUrl, fileName ->
+                pendingCropUri = null
+                scope.launch {
+                    repository.uploadMedia(fileName, dataUrl).onSuccess {
+                        snackbar.showSnackbar("تصویر با موفقیت آپلود شد")
+                        load()
+                    }.onFailure { err ->
+                        snackbar.showSnackbar(err.message ?: "خطا در آپلود تصویر")
+                    }
+                }
+            }
+        )
+    }
+
+    deleteTarget?.let { target ->
+        AlertDialog(
+            onDismissRequest = { deleteTarget = null },
+            title = { Text(s.delete) },
+            text = { Text("آیا از حذف تصویر «${target.fileName}» مطمئن هستید؟") },
+            confirmButton = {
+                Button(onClick = {
+                    scope.launch {
+                        repository.deleteMedia(target.id).onSuccess {
+                            deleteTarget = null
+                            load()
+                        }.onFailure { snackbar.showSnackbar(it.message ?: "خطا در حذف") }
+                    }
+                }) { Text(s.delete) }
+            },
+            dismissButton = { TextButton(onClick = { deleteTarget = null }) { Text(s.cancel) } }
+        )
+    }
+}

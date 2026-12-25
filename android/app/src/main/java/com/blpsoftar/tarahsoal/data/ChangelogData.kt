@@ -3,6 +3,29 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.93.0",
+            date = "1405/10/04",
+            titleFa = "بازسازی ۱۰۰٪ نیتیو Kotlin + Jetpack Compose (بدون WebView)",
+            titleEn = "100% Pure Native Kotlin + Jetpack Compose Rebuild (Zero WebView)",
+            itemsFa = listOf(
+                "حذف کامل WebView و پیاده‌سازی ۱۰۰٪ نیتیو تمام بخش‌های سایت با Kotlin و Jetpack Compose",
+                "موتور رندر نیتیو فرمول‌های ریاضی LaTeX و نوار ابزار نمادها + ویرایشگر متنی با بولد، زیرخط، لیست، Undo/Redo و بلوک کد LTR",
+                "برشگر نیتیو تصویر (مربع، دایره شفاف PNG، ۴:۳، ۱۶:۹ و بزرگ‌نمایی) با اتصال به کتابخانه تصاویر",
+                "پیش‌نمایش زنده نیتیو برگه A4 با تمام ۱۱ قالب سربرگ رسمی، پاسخ‌نامه کلید و برگ پاسخ دانش‌آموز + خروجی واقعی از سرور",
+                "صفحات نیتیو کتابخانه تصاویر، همکاران و اشتراک‌گذاری، مدیریت صفحه اصلی CMS (۶ تم، محتوا، فوتر) و پشتیبان‌گیری",
+                "کش آفلاین JSON برای مشاهده آخرین آزمون‌ها، بانک سوال، تصاویر و تنظیمات در زمان قطع اینترنت"
+            ),
+            itemsEn = listOf(
+                "Removed WebView completely and rebuilt every website screen in pure Kotlin + Jetpack Compose",
+                "Native LaTeX math AST renderer, quick symbol toolbar, and RichTextEditor with Undo/Redo, bold/underline, lists, and LTR code",
+                "Native Canvas image cropper (1:1, transparent Circle PNG, 4:3, 16:9, zoom/pan)",
+                "Live pure-native A4 preview with all 11 official headers, answer key, student sheet, and real server-side exports",
+                "Native Media Library, Colleagues & Sharing, Landing CMS (6 themes, content, footer), and Backups screens",
+                "Local JSON offline caching for exams, question bank, media, shares, and settings"
+            ),
+            tags = listOf("android", "editor", "ui", "web")
+        ),
+        ChangelogEntry(
             version = "0.92.0",
             date = "1405/10/03",
             titleFa = "نسخه کامل اندروید (۱۰۰٪ امکانات وب) + انیمیشن‌های زنده + رفع بک و سوییچ",

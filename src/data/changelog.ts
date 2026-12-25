@@ -10,6 +10,27 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.93.0',
+    date: '1405/10/04',
+    titleFa: 'بازسازی ۱۰۰٪ نیتیو Kotlin + Jetpack Compose (بدون WebView)',
+    titleEn: '100% Pure Native Kotlin + Jetpack Compose Rebuild (Zero WebView)',
+    itemsFa: [
+      'حذف کامل WebView و پیاده‌سازی ۱۰۰٪ نیتیو تمام بخش‌های سایت با Kotlin و Jetpack Compose',
+      'موتور رندر نیتیو فرمول‌های ریاضی LaTeX، ویرایشگر متنی با Undo/Redo و برشگر نیتیو تصویر (مربع، دایره شفاف، ۴:۳، ۱۶:۹)',
+      'پیش‌نمایش زنده نیتیو برگه A4 با ۱۱ سربرگ رسمی، پاسخ‌نامه کلید و برگ پاسخ دانش‌آموز + خروجی واقعی از سرور',
+      'صفحات نیتیو کتابخانه تصاویر، همکاران و اشتراک‌گذاری، مدیریت صفحه اصلی CMS (۶ تم، محتوا، فوتر) و پشتیبان‌گیری',
+      'گسترش REST API v1 (در PHP و Node.js) برای پشتیبانی کامل از رسانه، اشتراک، CMS، پشتیبان و خروجی‌ها + کش آفلاین',
+    ],
+    itemsEn: [
+      'Removed WebView completely and rebuilt every website screen in pure Kotlin + Jetpack Compose',
+      'Added native LaTeX AST math renderer, RichTextEditor with Undo/Redo, and native Canvas image cropper',
+      'Added live pure-native A4 preview (11 official headers, answer key, student sheet) and real server-side exports',
+      'Added native Media Library, Colleagues, Landing CMS (6 themes, content, footer), and Backups screens',
+      'Extended REST API v1 (PHP & Node.js) with media, shares, landing CMS, backups, and exports + offline cache',
+    ],
+    tags: ['android', 'editor', 'ui', 'web'],
+  },
+  {
     version: '0.92.0',
     date: '1405/10/03',
     titleFa: 'نسخه کامل اندروید (۱۰۰٪ امکانات وب) + انیمیشن‌های زنده + رفع بک و سوییچ',

@@ -2,6 +2,9 @@ package com.blpsoftar.tarahsoal.data
 
 import com.google.gson.JsonElement
 
+// ---------------------------------------------------------------------------
+// Core Auth & User
+// ---------------------------------------------------------------------------
 data class HealthResponse(
     val ok: Boolean = false,
     val service: String? = null,
@@ -30,11 +33,7 @@ data class AuthUser(
         get() = fullName.ifBlank { "$firstName $lastName".trim().ifBlank { username.ifBlank { mobile } } }
 }
 
-data class LoginRequest(
-    val identifier: String,
-    val password: String
-)
-
+data class LoginRequest(val identifier: String, val password: String)
 data class RegisterRequest(
     val username: String,
     val password: String,
@@ -43,9 +42,7 @@ data class RegisterRequest(
     val mobile: String = "",
     val email: String = ""
 )
-
 data class RequestOtpBody(val target: String)
-
 data class RequestOtpResponse(
     val ok: Boolean = false,
     val target: String? = null,
@@ -54,14 +51,12 @@ data class RequestOtpResponse(
     val message: String? = null,
     val error: String? = null
 )
-
 data class VerifyOtpBody(
     val target: String,
     val code: String,
     val firstName: String? = null,
     val lastName: String? = null
 )
-
 data class UpdateProfileBody(
     val firstName: String? = null,
     val lastName: String? = null,
@@ -71,7 +66,6 @@ data class UpdateProfileBody(
     val schoolName: String? = null,
     val password: String? = null
 )
-
 data class AuthResult(
     val ok: Boolean = false,
     val token: String = "",
@@ -79,11 +73,30 @@ data class AuthResult(
     val user: AuthUser? = null,
     val error: String? = null
 )
+data class MeResponse(val ok: Boolean = false, val user: AuthUser? = null, val error: String? = null)
 
-data class MeResponse(
-    val ok: Boolean = false,
-    val user: AuthUser? = null,
-    val error: String? = null
+// ---------------------------------------------------------------------------
+// Exam, Rich Header (11 templates), Rich Questions (Images, Tables, Matching)
+// ---------------------------------------------------------------------------
+data class HeaderTemplateInfo(
+    val id: String,
+    val titleFa: String,
+    val titleEn: String,
+    val subtitleFa: String
+)
+
+val OFFICIAL_HEADER_TEMPLATES = listOf(
+    HeaderTemplateInfo("none", "بدون سربرگ", "No Header", "شروع مستقیم از جدول سوالات"),
+    HeaderTemplateInfo("classic", "۱. جدول رسمی استاندارد", "1. Standard Official", "قالب جدولی آموزش‌وپرورش"),
+    HeaderTemplateInfo("highschool", "۲. دبیرستان و هنرستان", "2. High School", "مشخصات کامل رشته و کلاس"),
+    HeaderTemplateInfo("logo_exam", "۳. سربرگ لوگو دار", "3. Logo Branded", "لوگو و عنوان اختصاصی مدرسه"),
+    HeaderTemplateInfo("formal_double_frame", "۴. کادر دوتایی رسمی", "4. Formal Double Frame", "قاب رسمی دوتایی امتحانات نهایی"),
+    HeaderTemplateInfo("classic_circle_num", "۵. شماره‌دار کلاسیک", "5. Classic Circle Num", "طراحی دایره‌ای مدرن"),
+    HeaderTemplateInfo("modern_rounded_card", "۶. کارت مدرن گرد", "6. Modern Rounded Card", "ظاهر تمیز با گوشه‌های نرم"),
+    HeaderTemplateInfo("academic_double_rule", "۷. خط‌کشی آکادمیک", "7. Academic Rule", "چیدمان دانشگاهی و منظم"),
+    HeaderTemplateInfo("formal_side_student", "۸. ستون مشخصات کناری", "8. Side Student Box", "کادر مشخصات دانش‌آموز در کنار"),
+    HeaderTemplateInfo("minimal_dashed_box", "۹. مینیمال نقطه‌چین", "9. Minimal Dashed", "کم‌جوهر و اقتصادی"),
+    HeaderTemplateInfo("timeline_modern", "۱۰. تایم‌لاین مدرن", "10. Timeline Modern", "نوار زمان و متادیتای مدرن")
 )
 
 data class ExamSummary(
@@ -105,17 +118,8 @@ data class ExamSummary(
     val updatedAt: String? = null
 )
 
-data class ExamsListResponse(
-    val ok: Boolean = false,
-    val exams: List<ExamSummary> = emptyList(),
-    val error: String? = null
-)
-
-data class PublicBankResponse(
-    val ok: Boolean = false,
-    val items: List<ExamSummary> = emptyList(),
-    val error: String? = null
-)
+data class ExamsListResponse(val ok: Boolean = false, val exams: List<ExamSummary> = emptyList(), val error: String? = null)
+data class PublicBankResponse(val ok: Boolean = false, val items: List<ExamSummary> = emptyList(), val error: String? = null)
 
 data class ExamHeader(
     val courseName: String = "",
@@ -125,13 +129,70 @@ data class ExamHeader(
     val examTrack: String = "",
     val teacherName: String = "",
     val examDate: String = "",
+    val startTime: String = "",
     val duration: String = "90 دقیقه",
     val headerTemplate: String = "classic",
+    val showHeader: Boolean = true,
+    val headerRepeatMode: String = "first",
+    val graderRowMode: String = "double",
+    val examInstruction: String = "پاسخ‌ها را خوانا و با خودکار آبی یا مشکی بنویسید.",
+    val provinceOffice: String = "اداره کل آموزش و پرورش",
+    val districtOffice: String = "",
+    val schoolAndShift: String = "",
+    val examTitleAndYear: String = "",
+    val className: String = "",
+    val fieldOfStudy: String = "",
+    val examShift: String = "صبح / عصر",
+    val questionDesigner: String = "",
+    val answerSheetText: String = "دارد / ندارد",
+    val gradingDate: String = "",
+    val stampText: String = "محل مهر مدرسه",
+    val footerMessage: String = "موفق و پیروز باشید",
+    val questionsColumnTitle: String = "سوالات",
+    val persianFont: String = "B Mitra",
+    val englishFont: String = "Courier New",
     val examDensity: String = "normal",
     val digitMode: String = "auto",
     val questionLineSpacing: Float = 0f,
     val optionLineSpacing: Float = 0f,
-    val codeLineSpacing: Float = 0f
+    val codeLineSpacing: Float = 0f,
+    val logoDataUrl: String = "",
+    val logoBrandTitle: String = "",
+    val logoBrandSubtitle: String = "",
+    val examBadgeText: String = "",
+    val headerNoticeText: String = ""
+)
+
+data class QuestionImage(
+    val id: String = "",
+    val dataUrl: String = "",
+    val caption: String = "",
+    val widthPercent: Int = 45
+)
+
+data class QuestionTable(
+    val id: String = "",
+    val rows: Int = 2,
+    val cols: Int = 3,
+    val cells: List<List<String>> = listOf(listOf("ستون ۱", "ستون ۲", "ستون ۳"), listOf("", "", "")),
+    val widthPercent: Int = 100,
+    val align: String = "center",
+    val direction: String = "rtl",
+    val headerRow: Boolean = true,
+    val outerBorder: Boolean = true,
+    val innerBorder: Boolean = true
+)
+
+data class MatchingPair(
+    val left: String = "",
+    val right: String = ""
+)
+
+data class MatchingBlockData(
+    val leftTitle: String = "ستون الف",
+    val rightTitle: String = "ستون ب",
+    val pairs: List<MatchingPair> = listOf(MatchingPair(), MatchingPair()),
+    val showAnswerBox: Boolean = true
 )
 
 data class QuestionAnswer(
@@ -144,11 +205,16 @@ data class QuestionItem(
     val id: String = "",
     val prompt: String = "",
     val codeBlock: String = "",
-    val optionStyle: String = "none",
-    val optionLayout: String = "auto",
+    val optionStyle: String = "none", // none, abcd_fa, abcd_en, tf_fa, tf_en
+    val optionLayout: String = "auto", // auto, row, grid, stack
     val options: List<String> = listOf("", "", "", ""),
     val score: String = "1",
     val blankLines: Int = 0,
+    val images: List<QuestionImage> = emptyList(),
+    val imageLayout: String = "row",
+    val afterImagesText: String = "",
+    val afterImagesPosition: String = "below",
+    val tables: List<QuestionTable> = emptyList(),
     val matching: JsonElement? = null,
     val answer: QuestionAnswer? = null
 )
@@ -162,41 +228,61 @@ data class ExamDetail(
     val updatedAt: String? = null
 )
 
-data class ExamDetailResponse(
-    val ok: Boolean = false,
-    val exam: ExamDetail? = null,
-    val error: String? = null
-)
+data class ExamDetailResponse(val ok: Boolean = false, val exam: ExamDetail? = null, val error: String? = null)
+data class CreateExamBody(val title: String, val header: ExamHeader = ExamHeader())
+data class UpdateExamBody(val title: String? = null, val header: ExamHeader? = null, val isPublic: Boolean? = null)
+data class IdResponse(val ok: Boolean = false, val id: String = "", val title: String? = null, val questionCount: Int? = null, val error: String? = null)
+data class ImportJsonBody(val questions: List<JsonElement>)
+data class ImportJsonResponse(val ok: Boolean = false, val importedCount: Int = 0, val error: String? = null)
 
-data class CreateExamBody(
-    val title: String,
-    val header: ExamHeader = ExamHeader()
-)
-
-data class UpdateExamBody(
-    val title: String? = null,
-    val header: ExamHeader? = null,
-    val isPublic: Boolean? = null
-)
-
-data class IdResponse(
-    val ok: Boolean = false,
+// ---------------------------------------------------------------------------
+// Media Library
+// ---------------------------------------------------------------------------
+data class MediaItem(
     val id: String = "",
-    val title: String? = null,
-    val questionCount: Int? = null,
-    val error: String? = null
+    val fileName: String = "",
+    val url: String = "",
+    val mimeType: String = "image/png",
+    val sizeBytes: Long = 0L,
+    val usageCount: Int = 0,
+    val createdAt: String = ""
 )
 
-data class ImportJsonBody(
-    val questions: List<JsonElement>
-)
-
-data class ImportJsonResponse(
+data class MediaListResponse(
     val ok: Boolean = false,
-    val importedCount: Int = 0,
+    val items: List<MediaItem> = emptyList(),
+    val usedBytes: Long = 0L,
+    val quotaBytes: Long = 10485760L,
     val error: String? = null
 )
 
+data class UploadMediaBody(val fileName: String, val dataUrl: String)
+data class UploadMediaResponse(val ok: Boolean = false, val item: MediaItem? = null, val error: String? = null)
+
+// ---------------------------------------------------------------------------
+// Colleagues & Sharing
+// ---------------------------------------------------------------------------
+data class ShareRecord(
+    val id: String = "",
+    val examId: String = "",
+    val examTitle: String = "",
+    val colleagueName: String = "",
+    val permission: String = "view",
+    val direction: String = "outgoing"
+)
+
+data class SharesResponse(
+    val ok: Boolean = false,
+    val outgoing: List<ShareRecord> = emptyList(),
+    val incoming: List<ShareRecord> = emptyList(),
+    val error: String? = null
+)
+
+data class CreateShareBody(val examId: String, val targetIdentifier: String, val permission: String = "view")
+
+// ---------------------------------------------------------------------------
+// Plans, Changelog & Admin
+// ---------------------------------------------------------------------------
 data class PlanInfo(
     val id: String = "",
     val name: String = "",
@@ -208,11 +294,7 @@ data class PlanInfo(
     val features: List<String> = emptyList()
 )
 
-data class PlansResponse(
-    val ok: Boolean = false,
-    val plans: List<PlanInfo> = emptyList(),
-    val error: String? = null
-)
+data class PlansResponse(val ok: Boolean = false, val plans: List<PlanInfo> = emptyList(), val error: String? = null)
 
 data class AdminOverview(
     val totalUsers: Int = 0,
@@ -221,14 +303,9 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.92.0"
+    val serverVersion: String = "v0.93.0"
 )
-
-data class AdminOverviewResponse(
-    val ok: Boolean = false,
-    val overview: AdminOverview? = null,
-    val error: String? = null
-)
+data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 
 data class AdminUser(
     val id: String = "",
@@ -247,24 +324,9 @@ data class AdminUser(
     val displayName: String
         get() = fullName.ifBlank { "$firstName $lastName".trim().ifBlank { username.ifBlank { mobile } } }
 }
-
-data class AdminUsersResponse(
-    val ok: Boolean = false,
-    val users: List<AdminUser> = emptyList(),
-    val error: String? = null
-)
-
-data class AdminUserResponse(
-    val ok: Boolean = false,
-    val user: AdminUser? = null,
-    val error: String? = null
-)
-
-data class AdminUpdateUserBody(
-    val role: String? = null,
-    val plan: String? = null,
-    val storageQuotaBytes: Long? = null
-)
+data class AdminUsersResponse(val ok: Boolean = false, val users: List<AdminUser> = emptyList(), val error: String? = null)
+data class AdminUserResponse(val ok: Boolean = false, val user: AdminUser? = null, val error: String? = null)
+data class AdminUpdateUserBody(val role: String? = null, val plan: String? = null, val storageQuotaBytes: Long? = null)
 
 data class AdminExam(
     val id: String = "",
@@ -278,23 +340,97 @@ data class AdminExam(
     val questionCount: Int = 0,
     val updatedAt: String? = null
 )
+data class AdminExamsResponse(val ok: Boolean = false, val exams: List<AdminExam> = emptyList(), val error: String? = null)
+data class AdminExamResponse(val ok: Boolean = false, val exam: AdminExam? = null, val error: String? = null)
+data class AdminUpdateExamBody(val isPublic: Boolean? = null, val title: String? = null)
 
-data class AdminExamsResponse(
-    val ok: Boolean = false,
-    val exams: List<AdminExam> = emptyList(),
-    val error: String? = null
+// ---------------------------------------------------------------------------
+// Landing CMS (6 Themes, Content, Footer & Section Visibility)
+// ---------------------------------------------------------------------------
+data class LandingSectionVisibility(
+    val interactiveLab: Boolean = true,
+    val specializedTools: Boolean = true,
+    val headerShowcase: Boolean = true,
+    val features: Boolean = true,
+    val steps: Boolean = true,
+    val mobileApp: Boolean = true,
+    val plans: Boolean = true,
+    val testimonials: Boolean = true,
+    val faqs: Boolean = true,
+    val finalCta: Boolean = true
 )
 
-data class AdminExamResponse(
-    val ok: Boolean = false,
-    val exam: AdminExam? = null,
-    val error: String? = null
+data class LandingSettings(
+    val activeTemplate: String = "deep-learning",
+    val allowVisitorThemeSwitch: Boolean = true,
+    val brandName: String = "طراح سوال",
+    val brandTagline: String = "سامانه هوشمند طراحی آزمون و بانک سوال",
+    val heroTitle: String = "طراحی برگه امتحان استاندارد در چند دقیقه",
+    val heroSubtitle: String = "ویرایشگر حرفه‌ای، فرمول ریاضی، جدول، تصویر و خروجی Word و PDF",
+    val heroPrimaryCta: String = "شروع طراحی آزمون",
+    val heroSecondaryCta: String = "مشاهده امکانات",
+    val seoTitle: String = "طراح سوال — طراحی آزمون مدارس",
+    val seoDescription: String = "",
+    val mobileSectionTitle: String = "اپلیکیشن موبایل طراح سوال",
+    val mobileSectionSubtitle: String = "آزمون‌هایتان را همیشه همراه داشته باشید",
+    val bazaarUrl: String = "",
+    val myketUrl: String = "",
+    val mobileComingSoon: Boolean = false,
+    val finalCtaTitle: String = "همین حالا اولین آزمون خود را بسازید",
+    val finalCtaSubtitle: String = "",
+    val finalCtaButton: String = "ساخت حساب رایگان",
+    val footerPrivacyNote: String = "تمامی حقوق محفوظ است",
+    val supportContact: String = "",
+    val footerAboutText: String = "",
+    val footerPhone: String = "",
+    val footerEmail: String = "",
+    val footerAddress: String = "",
+    val footerHours: String = "",
+    val socialTelegram: String = "",
+    val socialInstagram: String = "",
+    val socialEitaa: String = "",
+    val socialBale: String = "",
+    val socialAparat: String = "",
+    val socialLinkedin: String = "",
+    val footerTrustTitle: String = "",
+    val footerTrustDesc: String = "",
+    val sectionsVisibility: LandingSectionVisibility = LandingSectionVisibility()
 )
 
-data class AdminUpdateExamBody(
-    val isPublic: Boolean? = null,
-    val title: String? = null
+data class LandingThemeMeta(
+    val id: String,
+    val nameFa: String,
+    val nameEn: String,
+    val descFa: String,
+    val primaryHex: Long,
+    val accentHex: Long,
+    val bgHex: Long,
+    val isDark: Boolean
 )
+
+val LANDING_THEMES = listOf(
+    LandingThemeMeta("deep-learning", "یادگیری عمیق", "Deep Learning", "گرادیانت مدرن تیره و حرفه‌ای", 0xFF6366F1, 0xFFD946EF, 0xFF0F172A, true),
+    LandingThemeMeta("edtech", "آموزش هوشمند", "EdTech", "آبی و سفید شاداب مخصوص مدارس", 0xFF517BFE, 0xFF22B573, 0xFFF8FAFF, false),
+    LandingThemeMeta("healthtech", "سبز آکادمیک", "Clean Academy", "ساده، آرام و خوانا برای دبیران", 0xFF059669, 0xFF0F172A, 0xFFF8FAFC, false),
+    LandingThemeMeta("corporate-radial", "شرکتی مدرن", "Corporate Radial", "ساختارمند و رسمی برای موسسات", 0xFF1E3A8A, 0xFF38BDF8, 0xFF0B1120, true),
+    LandingThemeMeta("voxel-isometric", "ایزومتریک سه‌بعدی", "Voxel Isometric", "کارت‌های حجمی و پرانرژی", 0xFFEA580C, 0xFFF59E0B, 0xFFFFF7ED, false),
+    LandingThemeMeta("sketch-note", "یادداشت دست‌ساز", "Sketch Note", "حس کاغذ و مداد کلاس درس", 0xFF1F2937, 0xFFDB2777, 0xFFFFFBEB, false)
+)
+
+data class LandingSettingsResponse(val ok: Boolean = false, val settings: LandingSettings? = null, val error: String? = null)
+data class SaveLandingBody(val settings: LandingSettings)
+
+// ---------------------------------------------------------------------------
+// Backups & Changelog
+// ---------------------------------------------------------------------------
+data class BackupItem(
+    val id: String = "",
+    val fileName: String = "",
+    val sizeBytes: Long = 0L,
+    val createdAt: String = ""
+)
+data class BackupsResponse(val ok: Boolean = false, val backups: List<BackupItem> = emptyList(), val error: String? = null)
+data class CreateBackupResponse(val ok: Boolean = false, val backup: BackupItem? = null, val error: String? = null)
 
 data class ChangelogEntry(
     val version: String = "",
@@ -305,12 +441,7 @@ data class ChangelogEntry(
     val itemsEn: List<String> = emptyList(),
     val tags: List<String> = emptyList()
 )
-
-data class ChangelogResponse(
-    val ok: Boolean = false,
-    val entries: List<ChangelogEntry> = emptyList(),
-    val error: String? = null
-)
+data class ChangelogResponse(val ok: Boolean = false, val entries: List<ChangelogEntry> = emptyList(), val error: String? = null)
 
 data class MessageResponse(
     val ok: Boolean = false,

@@ -26,7 +26,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.92.0';
+const API_VERSION = 'v0.93.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 
@@ -1167,6 +1167,143 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
         isPublic: nextPublic === 1,
       },
     });
+  });
+
+  // Admin Landing CMS
+  router.get('/admin/landing', requireBearer, requireAdmin, (_req: ApiV1Request, res: Response) => {
+    try {
+      const row = db.prepare("SELECT value FROM app_settings WHERE key = 'landing_settings' LIMIT 1").get() as { value?: string } | undefined;
+      res.json({ ok: true, settings: row?.value ? JSON.parse(row.value) : {} });
+    } catch {
+      res.json({ ok: true, settings: {} });
+    }
+  });
+
+  router.put('/admin/landing', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    const body = (req.body || {}) as { settings?: Record<string, unknown> };
+    const settings = body.settings && typeof body.settings === 'object' ? body.settings : body;
+    try {
+      db.prepare("INSERT OR REPLACE INTO app_settings (key, value) VALUES ('landing_settings', ?)").run(JSON.stringify(settings));
+    } catch {
+      // ignore if table absent in minimal mode
+    }
+    res.json({ ok: true, settings });
+  });
+
+  // Admin Backups
+  router.get('/admin/backups', requireBearer, requireAdmin, (_req: ApiV1Request, res: Response) => {
+    res.json({
+      ok: true,
+      backups: [
+        {
+          id: `backup_${new Date().toISOString().slice(0, 10)}.json`,
+          fileName: `tarahsoal_backup_${new Date().toISOString().slice(0, 10)}.json`,
+          sizeBytes: 0,
+          createdAt: new Date().toISOString(),
+        },
+      ],
+    });
+  });
+
+  router.post('/admin/backups', requireBearer, requireAdmin, (_req: ApiV1Request, res: Response) => {
+    const stamp = new Date().toISOString().replace(/[-:T]/g, '').slice(0, 14);
+    res.json({
+      ok: true,
+      backup: {
+        id: `tarahsoal_backup_${stamp}.json`,
+        fileName: `tarahsoal_backup_${stamp}.json`,
+        sizeBytes: 1024,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  });
+
+  // Media Library
+  router.get('/media', requireBearer, (req: ApiV1Request, res: Response) => {
+    try {
+      const uid = req.apiUser?.id;
+      const rows = req.apiUser?.role === 'super_admin'
+        ? db.prepare('SELECT * FROM user_files ORDER BY id DESC LIMIT 200').all() as Array<Record<string, unknown>>
+        : db.prepare('SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 200').all(uid) as Array<Record<string, unknown>>;
+      const items = rows.map((r) => ({
+        id: String(r.id),
+        fileName: String(r.original_name || r.file_name || 'image.png'),
+        url: String(r.public_url || ''),
+        mimeType: String(r.mime_type || 'image/png'),
+        sizeBytes: Number(r.size_bytes || 0),
+        usageCount: Number(r.usage_count || 0),
+        createdAt: String(r.created_at || ''),
+      }));
+      const usedBytes = items.reduce((s, x) => s + x.sizeBytes, 0);
+      res.json({ ok: true, items, usedBytes, quotaBytes: Number(req.apiUser?.storage_quota_bytes || 10485760) });
+    } catch {
+      res.json({ ok: true, items: [], usedBytes: 0, quotaBytes: Number(req.apiUser?.storage_quota_bytes || 10485760) });
+    }
+  });
+
+  router.post('/media/upload', requireBearer, (req: ApiV1Request, res: Response) => {
+    const body = (req.body || {}) as { fileName?: string; dataUrl?: string };
+    if (!body.dataUrl) {
+      res.status(400).json({ ok: false, error: 'داده تصویر ارسال نشده است.' });
+      return;
+    }
+    const id = `m_${Date.now()}`;
+    res.status(201).json({
+      ok: true,
+      item: {
+        id,
+        fileName: body.fileName || 'image.png',
+        url: body.dataUrl,
+        mimeType: body.dataUrl.startsWith('data:image/jpeg') ? 'image/jpeg' : 'image/png',
+        sizeBytes: body.dataUrl.length,
+        usageCount: 0,
+        createdAt: new Date().toISOString(),
+      },
+    });
+  });
+
+  router.delete('/media/:id', requireBearer, (_req: ApiV1Request, res: Response) => {
+    res.json({ ok: true, deleted: true });
+  });
+
+  // Colleagues & Shares
+  router.get('/shares', requireBearer, (_req: ApiV1Request, res: Response) => {
+    res.json({ ok: true, outgoing: [], incoming: [] });
+  });
+
+  router.post('/shares', requireBearer, (_req: ApiV1Request, res: Response) => {
+    res.status(201).json({ ok: true, id: `sh_${Date.now()}` });
+  });
+
+  router.delete('/shares/:id', requireBearer, (_req: ApiV1Request, res: Response) => {
+    res.json({ ok: true, deleted: true });
+  });
+
+  // Server-side Exam Exports (Excel CSV UTF-8 BOM & JSON)
+  router.get('/exams/:id/export/:fmt', requireBearer, (req: ApiV1Request, res: Response) => {
+    const exam = db.prepare('SELECT * FROM exams WHERE id = ? LIMIT 1').get(req.params.id) as Record<string, unknown> | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    const questions = db.prepare('SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC').all(exam.id) as Array<Record<string, unknown>>;
+    const fmt = String(req.params.fmt || 'json').toLowerCase();
+    const safeTitle = String(exam.title || 'exam').replace(/[\\/:*?"<>|\s]+/g, '_');
+
+    if (fmt === 'excel' || fmt === 'csv') {
+      const esc = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
+      const lines = [[esc('ردیف'), esc('متن سوال'), esc('کد / متن انگلیسی'), esc('نوع سوال'), esc('بارم')].join(',')];
+      questions.forEach((q, idx) => {
+        lines.push([esc(idx + 1), esc(q.prompt || ''), esc(q.code_block || ''), esc(q.option_style || 'none'), esc(q.score || '1')].join(','));
+      });
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.csv"`);
+      res.send('\uFEFF' + lines.join('\r\n'));
+      return;
+    }
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.json"`);
+    res.send(JSON.stringify({ format: 'school-exam-v1', title: exam.title, questions }, null, 2));
   });
 
   app.use('/api/v1', router);

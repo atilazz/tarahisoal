@@ -70,7 +70,9 @@ import kotlinx.coroutines.launch
 @Composable
 fun AdminScreen(
     session: SessionState,
-    repository: TarrahRepository
+    repository: TarrahRepository,
+    onOpenLandingCms: (Int) -> Unit = {},
+    onOpenBackups: () -> Unit = {}
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -199,6 +201,25 @@ fun AdminScreen(
                             Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp))
                             Spacer(Modifier.width(8.dp))
                             Text(s.exportBackupJson)
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(
+                                onClick = { onOpenLandingCms(0) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("تم‌های سایت") }
+                            OutlinedButton(
+                                onClick = { onOpenLandingCms(1) },
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("محتوای سایت") }
+                            OutlinedButton(
+                                onClick = onOpenBackups,
+                                shape = RoundedCornerShape(14.dp),
+                                modifier = Modifier.weight(1f)
+                            ) { Text("بکاپ‌ها") }
                         }
                     }
                 }

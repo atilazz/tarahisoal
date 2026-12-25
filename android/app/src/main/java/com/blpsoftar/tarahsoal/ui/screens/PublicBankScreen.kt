@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Search
@@ -43,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.blpsoftar.tarahsoal.data.ExamSummary
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
@@ -64,6 +66,7 @@ fun PublicBankScreen(
     var search by remember { mutableStateOf("") }
     var selectedGrade by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var fromCache by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     val grades = listOf("", "دهم", "یازدهم", "دوازدهم", "نهم", "هشتم", "هفتم")
@@ -72,10 +75,13 @@ fun PublicBankScreen(
         loading = true
         errorMsg = null
         scope.launch {
-            val res = repository.publicBank(query = search, grade = selectedGrade)
+            val res = repository.publicBankCached(query = search, grade = selectedGrade)
             loading = false
-            res.onSuccess { items = it }
-                .onFailure { errorMsg = it.message }
+            items = res.data
+            fromCache = res.fromCache
+            if (res.data.isEmpty() && res.error != null) {
+                errorMsg = res.error
+            }
         }
     }
 
@@ -93,11 +99,23 @@ fun PublicBankScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {
-                EduHeroBanner(
-                    title = s.bankTitle,
-                    subtitle = s.bankSubtitle,
-                    badgeText = "${items.size}"
-                )
+                AnimatedEntrance {
+                    EduHeroBanner(
+                        title = s.bankTitle,
+                        subtitle = s.bankSubtitle,
+                        badgeText = "${items.size}"
+                    )
+                }
+            }
+            if (fromCache) {
+                item {
+                    Surface(shape = RoundedCornerShape(14.dp), color = EduColors.Terracotta.copy(alpha = 0.12f)) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Rounded.CloudOff, null, tint = EduColors.Terracotta, modifier = Modifier.size(16.dp))
+                            Text("حالت آفلاین: نمایش آخرین لیست ذخیره‌شده بانک سوال", style = MaterialTheme.typography.labelSmall, color = EduColors.Terracotta)
+                        }
+                    }
+                }
             }
 
             item {

@@ -165,6 +165,15 @@ function api_normalize_question(array $raw): array {
     $answerJson = !empty($answerObj) ? json_encode($answerObj, JSON_UNESCAPED_UNICODE) : '';
     $rawBodyHtml = trim((string)($raw['bodyHtml'] ?? $raw['body_html'] ?? ''));
     $bodyHtml = $rawBodyHtml !== '' ? preg_replace('#<script\\b[^>]*>.*?</script>#is', '', $rawBodyHtml) : '';
+    $imagesJson = isset($raw['images']) && is_array($raw['images'])
+        ? json_encode(array_values($raw['images']), JSON_UNESCAPED_UNICODE)
+        : '';
+    $tablesJson = isset($raw['tables']) && is_array($raw['tables'])
+        ? json_encode(array_values($raw['tables']), JSON_UNESCAPED_UNICODE)
+        : '';
+    $imgLayout = in_array((string)($raw['imageLayout'] ?? 'row'), ['row', 'stack', 'free'], true) ? (string)$raw['imageLayout'] : 'row';
+    $afterImgText = trim((string)($raw['afterImagesText'] ?? ''));
+    $afterImgPos = in_array((string)($raw['afterImagesPosition'] ?? 'below'), ['below', 'beside'], true) ? (string)$raw['afterImagesPosition'] : 'below';
     return [
         'prompt' => $prompt,
         'body_html' => $bodyHtml,
@@ -177,6 +186,11 @@ function api_normalize_question(array $raw): array {
         'opt4' => $o4,
         'score' => $score,
         'blank_lines' => $blankLines,
+        'images_json' => $imagesJson,
+        'image_layout' => $imgLayout,
+        'after_images_text' => $afterImgText,
+        'after_images_position' => $afterImgPos,
+        'tables_json' => $tablesJson,
         'matching_json' => $matchingJson,
         'answer_json' => $answerJson,
     ];
@@ -212,7 +226,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.92.0',
+        'appVersion' => 'v0.93.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -352,7 +366,7 @@ if ($method === 'GET' && $route === '/changelog') {
         'ok' => true,
         'entries' => [
             [
-                'version' => '0.92.0',
+                'version' => '0.93.0',
                 'date' => '1405/10/03',
                 'titleFa' => 'نسخه کامل اندروید (۱۰۰٪ امکانات وب) + انیمیشن‌های زنده + رفع بک و سوییچ',
                 'titleEn' => 'Full Web Parity Android App + Lively Animations + Back & Switch Fixes',
@@ -632,6 +646,11 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
                 'options' => [(string)$r['opt1'], (string)$r['opt2'], (string)$r['opt3'], (string)$r['opt4']],
                 'score' => (string)$r['score'],
                 'blankLines' => (int)$r['blank_lines'],
+                'images' => json_decode((string)($r['images_json'] ?? '[]'), true) ?: [],
+                'imageLayout' => (string)($r['image_layout'] ?? 'row'),
+                'afterImagesText' => (string)($r['after_images_text'] ?? ''),
+                'afterImagesPosition' => (string)($r['after_images_position'] ?? 'below'),
+                'tables' => json_decode((string)($r['tables_json'] ?? '[]'), true) ?: [],
                 'matching' => json_decode((string)($r['matching_json'] ?? '{}'), true) ?: [],
                 'answer' => json_decode((string)($r['answer_json'] ?? '{}'), true) ?: [],
             ];
@@ -649,18 +668,103 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
                     'examTrack' => (string)($exam['exam_track'] ?? ''),
                     'teacherName' => (string)($exam['teacher_name'] ?? ''),
                     'examDate' => (string)($exam['exam_date'] ?? ''),
+                    'startTime' => (string)($exam['start_time'] ?? ''),
                     'duration' => (string)($exam['duration'] ?? ''),
                     'headerTemplate' => (string)($exam['header_template'] ?? 'classic'),
+                    'showHeader' => !isset($exam['show_header']) || (int)$exam['show_header'] === 1,
+                    'headerRepeatMode' => (string)($exam['header_repeat_mode'] ?? 'first'),
+                    'graderRowMode' => (string)($exam['grader_row_mode'] ?? 'double'),
+                    'examInstruction' => (string)($exam['exam_instruction'] ?? ''),
+                    'provinceOffice' => (string)($exam['province_office'] ?? ''),
+                    'districtOffice' => (string)($exam['district_office'] ?? ''),
+                    'schoolAndShift' => (string)($exam['school_and_shift'] ?? ''),
+                    'examTitleAndYear' => (string)($exam['exam_title_and_year'] ?? ''),
+                    'className' => (string)($exam['class_name'] ?? ''),
+                    'fieldOfStudy' => (string)($exam['field_of_study'] ?? ''),
+                    'examShift' => (string)($exam['exam_shift'] ?? ''),
+                    'questionDesigner' => (string)($exam['question_designer'] ?? ''),
+                    'answerSheetText' => (string)($exam['answer_sheet_text'] ?? ''),
+                    'gradingDate' => (string)($exam['grading_date'] ?? ''),
+                    'stampText' => (string)($exam['stamp_text'] ?? ''),
+                    'footerMessage' => (string)($exam['footer_message'] ?? ''),
+                    'questionsColumnTitle' => (string)($exam['questions_column_title'] ?? 'سوالات'),
+                    'persianFont' => (string)($exam['persian_font'] ?? 'B Mitra'),
+                    'englishFont' => (string)($exam['english_font'] ?? 'Courier New'),
                     'examDensity' => (string)($exam['exam_density'] ?? 'normal'),
                     'digitMode' => (string)($exam['digit_mode'] ?? 'auto'),
                     'questionLineSpacing' => (float)($exam['question_line_spacing'] ?? 0),
                     'optionLineSpacing' => (float)($exam['option_line_spacing'] ?? 0),
                     'codeLineSpacing' => (float)($exam['code_line_spacing'] ?? 0),
+                    'logoDataUrl' => (string)($exam['logo_data_url'] ?? ''),
+                    'logoBrandTitle' => (string)($exam['logo_brand_title'] ?? ''),
+                    'logoBrandSubtitle' => (string)($exam['logo_brand_subtitle'] ?? ''),
+                    'examBadgeText' => (string)($exam['exam_badge_text'] ?? ''),
+                    'headerNoticeText' => (string)($exam['header_notice_text'] ?? ''),
                 ],
                 'isPublic' => ((int)($exam['is_public'] ?? 0) === 1),
                 'questions' => $qs,
             ],
         ]);
+    }
+
+    if (preg_match('#^export/([a-z_]+)$#', $sub, $em) && $method === 'GET') {
+        $fmt = $em[1];
+        $qStmt2 = $pdo->prepare("SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC");
+        $qStmt2->execute([$examId]);
+        $rows2 = $qStmt2->fetchAll(PDO::FETCH_ASSOC);
+        $safeTitle = preg_replace('/[\\\\\\/:*?"<>|\\s]+/u', '_', (string)($exam['title'] ?? 'exam'));
+        if ($safeTitle === '') $safeTitle = 'exam_' . $examId;
+
+        if ($fmt === 'excel' || $fmt === 'csv') {
+            header('Content-Type: text/csv; charset=utf-8');
+            header("Content-Disposition: attachment; filename=\\"" . $safeTitle . ".csv\\"; filename*=UTF-8''" . rawurlencode($safeTitle . '.csv'));
+            echo "\\xEF\\xBB\\xBF";
+            $out = fopen('php://output', 'w');
+            fputcsv($out, ['ردیف', 'متن سوال', 'کد / متن انگلیسی', 'نوع سوال', 'گزینه ۱', 'گزینه ۲', 'گزینه ۳', 'گزینه ۴', 'بارم', 'پاسخ']);
+            $i2 = 1;
+            foreach ($rows2 as $rq) {
+                $ad = json_decode((string)($rq['answer_json'] ?? '{}'), true) ?: [];
+                $at = trim((string)($ad['answerText'] ?? ($ad['text'] ?? ($ad['correctOption'] ?? ''))));
+                fputcsv($out, [
+                    $i2++,
+                    trim(strip_tags((string)($rq['prompt'] ?? ''))),
+                    trim(strip_tags((string)($rq['code_block'] ?? ''))),
+                    (string)($rq['option_style'] ?? 'none'),
+                    trim(strip_tags((string)($rq['opt1'] ?? ''))),
+                    trim(strip_tags((string)($rq['opt2'] ?? ''))),
+                    trim(strip_tags((string)($rq['opt3'] ?? ''))),
+                    trim(strip_tags((string)($rq['opt4'] ?? ''))),
+                    (string)($rq['score'] ?? ''),
+                    trim(strip_tags($at)),
+                ]);
+            }
+            fclose($out);
+            exit;
+        }
+        if ($fmt === 'json') {
+            header('Content-Type: application/json; charset=utf-8');
+            header("Content-Disposition: attachment; filename=\\"" . $safeTitle . ".json\\"; filename*=UTF-8''" . rawurlencode($safeTitle . '.json'));
+            echo json_encode(['format' => 'school-exam-v1', 'title' => (string)$exam['title'], 'questions' => $rows2], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            exit;
+        }
+        // Delegate Word/HTML/Answer Key/Student Sheet exports via internal PHP session bridge
+        $scriptMap = [
+            'docx' => 'export_word.php',
+            'doc' => 'export_word.php',
+            'html' => 'export_html.php',
+            'answer_docx' => 'export_answer_word.php',
+            'answer_html' => 'export_answer_html.php',
+            'sheet_docx' => 'export_sheet_word.php',
+            'sheet_html' => 'export_sheet_html.php',
+        ];
+        if (isset($scriptMap[$fmt]) && file_exists(__DIR__ . '/' . $scriptMap[$fmt])) {
+            $_SESSION['user_id'] = (int)$authUser['id'];
+            $_GET['exam_id'] = $examId;
+            if ($fmt === 'doc') $_GET['format'] = 'doc';
+            require __DIR__ . '/' . $scriptMap[$fmt];
+            exit;
+        }
+        api_json_out(['ok' => false, 'error' => 'فرمت خروجی پشتیبانی نمی‌شود.'], 400);
     }
 
     if (!$isOwner) api_json_out(['ok' => false, 'error' => 'شما مجوز تغییر این آزمون را ندارید.'], 403);
@@ -675,7 +779,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
         $exGrade = array_key_exists('examGrade', $h) ? tarrah_normalize_exam_grade($h['examGrade']) : (array_key_exists('examGrade', $body) ? tarrah_normalize_exam_grade($body['examGrade']) : (string)($exam['exam_grade'] ?? ''));
         $exTerm = array_key_exists('examTerm', $h) ? tarrah_normalize_exam_term($h['examTerm']) : (array_key_exists('examTerm', $body) ? tarrah_normalize_exam_term($body['examTerm']) : (string)($exam['exam_term'] ?? ''));
         $exTrack = array_key_exists('examTrack', $h) ? tarrah_normalize_exam_track($h['examTrack']) : (array_key_exists('examTrack', $body) ? tarrah_normalize_exam_track($body['examTrack']) : (string)($exam['exam_track'] ?? ''));
-        $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, duration = ?, header_template = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ? WHERE id = ?")
+        $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
             ->execute([
                 $nextTitle,
                 (string)($h['courseName'] ?? ($exam['course_name'] ?? '')),
@@ -683,13 +787,38 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
                 $exGrade,
                 $exTerm,
                 $exTrack,
+                (string)($h['teacherName'] ?? ($exam['teacher_name'] ?? '')),
+                (string)($h['examDate'] ?? ($exam['exam_date'] ?? '')),
+                (string)($h['startTime'] ?? ($exam['start_time'] ?? '')),
                 (string)($h['duration'] ?? ($exam['duration'] ?? '')),
                 (string)($h['headerTemplate'] ?? ($exam['header_template'] ?? 'classic')),
+                array_key_exists('showHeader', $h) ? (!empty($h['showHeader']) ? 1 : 0) : (int)($exam['show_header'] ?? 1),
+                (string)($h['examInstruction'] ?? ($exam['exam_instruction'] ?? '')),
+                (string)($h['provinceOffice'] ?? ($exam['province_office'] ?? '')),
+                (string)($h['districtOffice'] ?? ($exam['district_office'] ?? '')),
+                (string)($h['schoolAndShift'] ?? ($exam['school_and_shift'] ?? '')),
+                (string)($h['examTitleAndYear'] ?? ($exam['exam_title_and_year'] ?? '')),
+                (string)($h['className'] ?? ($exam['class_name'] ?? '')),
+                (string)($h['fieldOfStudy'] ?? ($exam['field_of_study'] ?? '')),
+                (string)($h['examShift'] ?? ($exam['exam_shift'] ?? '')),
+                (string)($h['questionDesigner'] ?? ($exam['question_designer'] ?? '')),
+                (string)($h['answerSheetText'] ?? ($exam['answer_sheet_text'] ?? '')),
+                (string)($h['gradingDate'] ?? ($exam['grading_date'] ?? '')),
+                (string)($h['stampText'] ?? ($exam['stamp_text'] ?? '')),
+                (string)($h['footerMessage'] ?? ($exam['footer_message'] ?? '')),
+                (string)($h['questionsColumnTitle'] ?? ($exam['questions_column_title'] ?? 'سوالات')),
+                (string)($h['persianFont'] ?? ($exam['persian_font'] ?? 'B Mitra')),
+                (string)($h['englishFont'] ?? ($exam['english_font'] ?? 'Courier New')),
                 $density,
                 $dMode,
                 (float)($h['questionLineSpacing'] ?? ($exam['question_line_spacing'] ?? 0)),
                 (float)($h['optionLineSpacing'] ?? ($exam['option_line_spacing'] ?? 0)),
                 (float)($h['codeLineSpacing'] ?? ($exam['code_line_spacing'] ?? 0)),
+                array_key_exists('isPublic', $body) ? (!empty($body['isPublic']) ? 1 : 0) : (int)($exam['is_public'] ?? 0),
+                (string)($h['logoBrandTitle'] ?? ($exam['logo_brand_title'] ?? '')),
+                (string)($h['logoBrandSubtitle'] ?? ($exam['logo_brand_subtitle'] ?? '')),
+                (string)($h['examBadgeText'] ?? ($exam['exam_badge_text'] ?? '')),
+                (string)($h['headerNoticeText'] ?? ($exam['header_notice_text'] ?? '')),
                 $examId,
             ]);
         api_json_out(['ok' => true, 'id' => (string)$examId, 'title' => $nextTitle]);
@@ -702,17 +831,17 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
 
     if ($sub === 'questions' && $method === 'POST') {
         $nq = api_normalize_question(api_read_json_body());
-        if ($nq['prompt'] === '' && $nq['code_block'] === '' && $nq['body_html'] === '') api_json_out(['ok' => false, 'error' => 'متن سؤال خالی است.'], 400);
+        if ($nq['prompt'] === '' && $nq['code_block'] === '' && $nq['body_html'] === '' && $nq['images_json'] === '' && $nq['tables_json'] === '') api_json_out(['ok' => false, 'error' => 'متن سؤال خالی است.'], 400);
         $maxOrd = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), -1) FROM questions WHERE exam_id = " . (int)$examId)->fetchColumn();
-        $pdo->prepare("INSERT INTO questions (exam_id, sort_order, prompt, body_html, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines, matching_json, answer_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$examId, $maxOrd + 1, $nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['matching_json'], $nq['answer_json']]);
+        $pdo->prepare("INSERT INTO questions (exam_id, sort_order, prompt, body_html, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+            ->execute([$examId, $maxOrd + 1, $nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json']]);
         api_json_out(['ok' => true, 'id' => (string)$pdo->lastInsertId()], 201);
     }
 
     if ($sub === 'questions' && $qId > 0 && $method === 'PUT') {
         $nq = api_normalize_question(api_read_json_body());
-        $pdo->prepare("UPDATE questions SET prompt = ?, body_html = ?, code_block = ?, option_style = ?, option_layout = ?, opt1 = ?, opt2 = ?, opt3 = ?, opt4 = ?, score = ?, blank_lines = ?, matching_json = ?, answer_json = ? WHERE id = ? AND exam_id = ?")
-            ->execute([$nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['matching_json'], $nq['answer_json'], $qId, $examId]);
+        $pdo->prepare("UPDATE questions SET prompt = ?, body_html = ?, code_block = ?, option_style = ?, option_layout = ?, opt1 = ?, opt2 = ?, opt3 = ?, opt4 = ?, score = ?, blank_lines = ?, images_json = ?, image_layout = ?, after_images_text = ?, after_images_position = ?, tables_json = ?, matching_json = ?, answer_json = ? WHERE id = ? AND exam_id = ?")
+            ->execute([$nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json'], $qId, $examId]);
         api_json_out(['ok' => true, 'id' => (string)$qId]);
     }
 
@@ -765,7 +894,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.92.0',
+                'serverVersion' => 'v0.93.0',
             ],
         ]);
     }
@@ -839,6 +968,184 @@ if (strpos($route, '/admin/') === 0) {
         $pdo->prepare("UPDATE exams SET title = ?, is_public = ? WHERE id = ?")->execute([$nextTitle, $nextPub, $eid]);
         api_json_out(['ok' => true, 'exam' => ['id' => (string)$eid, 'title' => $nextTitle, 'isPublic' => ($nextPub === 1)]]);
     }
+    if ($route === '/admin/landing') {
+        if ($method === 'GET') {
+            $cfg = function_exists('auth_get_landing_settings') ? auth_get_landing_settings($pdo) : [];
+            api_json_out(['ok' => true, 'settings' => $cfg]);
+        }
+        if ($method === 'PUT') {
+            $body = api_read_json_body();
+            $settings = is_array($body['settings'] ?? null) ? $body['settings'] : $body;
+            if (function_exists('auth_save_landing_settings')) {
+                auth_save_landing_settings($pdo, $settings);
+            }
+            api_json_out(['ok' => true, 'settings' => function_exists('auth_get_landing_settings') ? auth_get_landing_settings($pdo) : $settings]);
+        }
+    }
+    if ($route === '/admin/backups') {
+        if ($method === 'GET') {
+            $bDir = __DIR__ . '/backups';
+            $list = [];
+            if (is_dir($bDir)) {
+                foreach (scandir($bDir) ?: [] as $f) {
+                    if ($f === '.' || $f === '..' || !preg_match('/\\.(json|zip|sql|db)$/i', $f)) continue;
+                    $full = $bDir . '/' . $f;
+                    $list[] = [
+                        'id' => $f,
+                        'fileName' => $f,
+                        'sizeBytes' => (int)@filesize($full),
+                        'createdAt' => date('c', (int)@filemtime($full)),
+                    ];
+                }
+            }
+            usort($list, fn($a, $b) => strcmp($b['createdAt'], $a['createdAt']));
+            api_json_out(['ok' => true, 'backups' => $list]);
+        }
+        if ($method === 'POST') {
+            $bDir = __DIR__ . '/backups';
+            if (!is_dir($bDir)) @mkdir($bDir, 0755, true);
+            $fname = 'tarahsoal_backup_' . date('Ymd_His') . '.json';
+            $users = $pdo->query("SELECT id, username, first_name, last_name, mobile, email, role, plan FROM users")->fetchAll(PDO::FETCH_ASSOC);
+            $exams = $pdo->query("SELECT * FROM exams")->fetchAll(PDO::FETCH_ASSOC);
+            $qs = $pdo->query("SELECT * FROM questions")->fetchAll(PDO::FETCH_ASSOC);
+            $payload = json_encode(['exportedAt' => date('c'), 'users' => $users, 'exams' => $exams, 'questions' => $qs], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
+            @file_put_contents($bDir . '/' . $fname, $payload);
+            api_json_out(['ok' => true, 'backup' => ['id' => $fname, 'fileName' => $fname, 'sizeBytes' => strlen((string)$payload), 'createdAt' => date('c')]]);
+        }
+    }
+}
+
+// Media Library (authenticated teacher/admin)
+if ($route === '/media' && $method === 'GET') {
+    $rows = [];
+    try {
+        $stM = $isAdmin
+            ? $pdo->query("SELECT * FROM user_files ORDER BY id DESC LIMIT 200")
+            : $pdo->prepare("SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 200");
+        if (!$isAdmin) { $stM->execute([$uid]); }
+        $rows = $stM->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        $rows = [];
+    }
+    $items = [];
+    $used = 0;
+    foreach ($rows as $r) {
+        $sz = (int)($r['size_bytes'] ?? 0);
+        $used += $sz;
+        $items[] = [
+            'id' => (string)$r['id'],
+            'fileName' => (string)($r['original_name'] ?? $r['file_name'] ?? 'image.png'),
+            'url' => (string)($r['public_url'] ?? ('media.php?id=' . (int)$r['id'])),
+            'mimeType' => (string)($r['mime_type'] ?? 'image/png'),
+            'sizeBytes' => $sz,
+            'usageCount' => (int)($r['usage_count'] ?? 0),
+            'createdAt' => (string)($r['created_at'] ?? ''),
+        ];
+    }
+    api_json_out([
+        'ok' => true,
+        'items' => $items,
+        'usedBytes' => $used,
+        'quotaBytes' => (int)($authUser['storage_quota_bytes'] ?? 10485760),
+    ]);
+}
+if ($route === '/media/upload' && $method === 'POST') {
+    $body = api_read_json_body();
+    $name = trim((string)($body['fileName'] ?? 'image.png'));
+    $dataUrl = (string)($body['dataUrl'] ?? '');
+    if ($dataUrl === '') api_json_out(['ok' => false, 'error' => 'داده تصویر ارسال نشده است.'], 400);
+    $mime = 'image/png';
+    $b64 = $dataUrl;
+    if (str_contains($dataUrl, ',')) {
+        [$meta, $b64] = explode(',', $dataUrl, 2);
+        if (preg_match('#data:([^;]+);#', $meta, $mm)) $mime = $mm[1];
+    }
+    $bytes = base64_decode($b64, true);
+    if ($bytes === false || strlen($bytes) === 0) api_json_out(['ok' => false, 'error' => 'فرمت تصویر نامعتبر است.'], 400);
+    $ext = str_contains($mime, 'jpeg') || str_contains($mime, 'jpg') ? 'jpg' : 'png';
+    $uDir = __DIR__ . '/uploads';
+    if (!is_dir($uDir)) @mkdir($uDir, 0755, true);
+    $storedName = 'img_' . $uid . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
+    @file_put_contents($uDir . '/' . $storedName, $bytes);
+    $pubUrl = 'uploads/' . $storedName;
+    try {
+        $pdo->prepare("INSERT INTO user_files (user_id, original_name, file_name, public_url, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+            ->execute([$uid, $name, $storedName, $pubUrl, $mime, strlen($bytes), date('c')]);
+        $fid = (string)$pdo->lastInsertId();
+    } catch (Throwable $e) {
+        $fid = $storedName;
+    }
+    api_json_out(['ok' => true, 'item' => ['id' => $fid, 'fileName' => $name, 'url' => $pubUrl, 'mimeType' => $mime, 'sizeBytes' => strlen($bytes), 'usageCount' => 0, 'createdAt' => date('c')]], 201);
+}
+if (preg_match('#^/media/([^/]+)$#', $route, $m) && $method === 'DELETE') {
+    $mid = (string)$m[1];
+    try {
+        $stD = $pdo->prepare("SELECT * FROM user_files WHERE id = ? LIMIT 1");
+        $stD->execute([$mid]);
+        $row = $stD->fetch(PDO::FETCH_ASSOC);
+        if ($row && ($isAdmin || (int)$row['user_id'] === $uid)) {
+            $pdo->prepare("DELETE FROM user_files WHERE id = ?")->execute([$row['id']]);
+            if (!empty($row['file_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row['file_name']));
+        }
+    } catch (Throwable $e) {}
+    api_json_out(['ok' => true, 'deleted' => true]);
+}
+
+// Colleagues & Sharing
+if ($route === '/shares' && $method === 'GET') {
+    $outgoing = [];
+    $incoming = [];
+    try {
+        $stO = $pdo->prepare("SELECT s.*, e.title AS exam_title, u.first_name, u.last_name, u.username FROM exam_shares s JOIN exams e ON e.id = s.exam_id JOIN users u ON u.id = s.shared_with_user_id WHERE s.owner_user_id = ? ORDER BY s.id DESC");
+        $stO->execute([$uid]);
+        foreach ($stO->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $outgoing[] = [
+                'id' => (string)$r['id'],
+                'examId' => (string)$r['exam_id'],
+                'examTitle' => (string)$r['exam_title'],
+                'colleagueName' => trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')) ?: (string)($r['username'] ?? ''),
+                'permission' => (string)($r['permission'] ?? 'view'),
+                'direction' => 'outgoing',
+            ];
+        }
+        $stI = $pdo->prepare("SELECT s.*, e.title AS exam_title, u.first_name, u.last_name, u.username FROM exam_shares s JOIN exams e ON e.id = s.exam_id JOIN users u ON u.id = s.owner_user_id WHERE s.shared_with_user_id = ? ORDER BY s.id DESC");
+        $stI->execute([$uid]);
+        foreach ($stI->fetchAll(PDO::FETCH_ASSOC) as $r) {
+            $incoming[] = [
+                'id' => (string)$r['id'],
+                'examId' => (string)$r['exam_id'],
+                'examTitle' => (string)$r['exam_title'],
+                'colleagueName' => trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')) ?: (string)($r['username'] ?? ''),
+                'permission' => (string)($r['permission'] ?? 'view'),
+                'direction' => 'incoming',
+            ];
+        }
+    } catch (Throwable $e) {}
+    api_json_out(['ok' => true, 'outgoing' => $outgoing, 'incoming' => $incoming]);
+}
+if ($route === '/shares' && $method === 'POST') {
+    $body = api_read_json_body();
+    $exId = (int)($body['examId'] ?? 0);
+    $targetUser = trim((string)($body['targetIdentifier'] ?? ''));
+    $perm = in_array((string)($body['permission'] ?? 'view'), ['view', 'edit'], true) ? (string)$body['permission'] : 'view';
+    if ($exId <= 0 || $targetUser === '') api_json_out(['ok' => false, 'error' => 'آزمون و نام همکار الزامی است.'], 400);
+    $stU = $pdo->prepare("SELECT id, first_name, last_name, username FROM users WHERE username = ? OR mobile = ? OR email = ? LIMIT 1");
+    $stU->execute([$targetUser, $targetUser, $targetUser]);
+    $tu = $stU->fetch(PDO::FETCH_ASSOC);
+    if (!$tu) api_json_out(['ok' => false, 'error' => 'همکار مورد نظر یافت نشد.'], 404);
+    try {
+        $pdo->prepare("INSERT INTO exam_shares (exam_id, owner_user_id, shared_with_user_id, permission, created_at) VALUES (?, ?, ?, ?, ?)")
+            ->execute([$exId, $uid, (int)$tu['id'], $perm, date('c')]);
+        api_json_out(['ok' => true, 'id' => (string)$pdo->lastInsertId()], 201);
+    } catch (Throwable $e) {
+        api_json_out(['ok' => false, 'error' => 'این آزمون قبلاً به اشتراک گذاشته شده است.'], 409);
+    }
+}
+if (preg_match('#^/shares/(\\d+)$#', $route, $m) && $method === 'DELETE') {
+    try {
+        $pdo->prepare("DELETE FROM exam_shares WHERE id = ? AND (owner_user_id = ? OR shared_with_user_id = ?)")->execute([(int)$m[1], $uid, $uid]);
+    } catch (Throwable $e) {}
+    api_json_out(['ok' => true, 'deleted' => true]);
 }
 
 api_json_out(['ok' => false, 'error' => 'مسیر API یافت نشد: ' . $route], 404);
