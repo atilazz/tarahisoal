@@ -576,6 +576,9 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
   const [diagramModalOpen, setDiagramModalOpen] = useState(false);
   const [shapeModalOpen, setShapeModalOpen] = useState(false);
   const [matchingModalOpen, setMatchingModalOpen] = useState(false);
+  const [matchingInsertTarget, setMatchingInsertTarget] = useState<
+    'prompt' | 'codeBlock' | 'afterImagesText'
+  >('prompt');
   const [visualTargetSlot, setVisualTargetSlot] = useState<
     'question' | 'opt0' | 'opt1' | 'opt2' | 'opt3'
   >('question');
@@ -1964,6 +1967,12 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
     }
 
     if (field === 'answerText') {
+      if (!editRange && answerTextRef.current) {
+        answerTextRef.current.insertTokenBlock(token);
+        setTableModalTarget(null);
+        showToast('جدول بردردار در محل نشانگر پاسخ تشریحی درج شد.');
+        return;
+      }
       const current = draft.answer?.answerText || '';
       const nextVal = applyToString(current, current.length);
       recordFieldHistory('answerText', nextVal, false);
@@ -1996,6 +2005,22 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
       setTableModalTarget(null);
       showToast(editRange ? 'تغییرات جدول گزینه ذخیره شد.' : 'جدول بردردار در گزینه درج شد.');
       return;
+    }
+
+    // Insert NEW table right at the saved caret position inside the active WYSIWYG editor!
+    if (!editRange) {
+      const targetRef =
+        field === 'prompt'
+          ? promptTextareaRef.current
+          : field === 'codeBlock'
+            ? codeTextareaRef.current
+            : afterTextRef.current;
+      if (targetRef) {
+        targetRef.insertTokenBlock(token);
+        setTableModalTarget(null);
+        showToast('جدول بردردار دقیقاً در محل نشانگر درج شد.');
+        return;
+      }
     }
 
     const current =
@@ -2396,9 +2421,14 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
         {supportsMatching && !hasMatching && (
           <button
             type="button"
-            onClick={() => setMatchingModalOpen(true)}
+            onClick={() => {
+              if (field === 'prompt' || field === 'codeBlock' || field === 'afterImagesText') {
+                setMatchingInsertTarget(field);
+              }
+              setMatchingModalOpen(true);
+            }}
             className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border border-teal-300 bg-teal-50 hover:bg-teal-100 text-teal-800 text-[10.5px] font-bold transition-colors cursor-pointer"
-            title="ساخت جدول دو ستونی وصل‌کردنی با نقاط هم‌تراز ●"
+            title="ساخت جدول دو ستونی وصل‌کردنی با نقاط هم‌تراز ● در محل نشانگر"
           >
             <ArrowLeftRight className="w-3 h-3" />
             <span>+ جدول وصل‌کردنی</span>
@@ -2423,7 +2453,14 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
           </button>
         )}
 
-        {supportsMatching && hasMatching && (field === 'prompt' || field === 'codeBlock') && (() => {
+        {supportsMatching &&
+          hasMatching &&
+          (field === 'prompt' || field === 'codeBlock') &&
+          !(
+            (draft.prompt || '').includes('[[MATCHING]]') ||
+            (draft.codeBlock || '').includes('[[MATCHING]]') ||
+            (draft.afterImagesText || '').includes('[[MATCHING]]')
+          ) && (() => {
           const m = draft.matching!;
           const isLtr = m.direction === 'ltr';
           const rItems = m.rightItems || [];
@@ -2435,12 +2472,24 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
               title="برای ویرایش ویژوال جدول وصل‌کردنی کلیک کنید"
               className="w-full mt-1.5 rounded-xl border border-teal-300 bg-teal-50/70 overflow-hidden cursor-pointer hover:border-teal-500 transition-colors"
             >
-              <div className="flex items-center justify-between px-2.5 py-1.5 bg-teal-100/80 border-b border-teal-200 text-[11px] font-bold text-teal-900">
+              <div className="flex items-center justify-between px-2.5 py-1.5 bg-teal-100/80 border-b border-teal-200 text-[11px] font-bold text-teal-900 flex-wrap gap-1">
                 <span className="inline-flex items-center gap-1.5">
                   <ArrowLeftRight className="w-3.5 h-3.5 text-teal-700" />
-                  جدول وصل‌کردنی ({toPersianDigits(maxRows)} ردیف) — کلیک برای ویرایش
+                  جدول وصل‌کردنی ({toPersianDigits(maxRows)} ردیف) — خارج از متن
                 </span>
                 <span className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      const ref = field === 'codeBlock' ? codeTextareaRef.current : promptTextareaRef.current;
+                      if (ref) ref.insertTokenBlock('[[MATCHING]]');
+                      showToast('جدول وصل‌کردنی به داخل ویرایشگر منتقل شد.');
+                    }}
+                    className="px-2 py-0.5 rounded-md border border-emerald-400 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[10px] font-bold cursor-pointer"
+                  >
+                    انتقال به داخل متن
+                  </button>
                   <button
                     type="button"
                     onClick={(e) => {
@@ -5574,7 +5623,10 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
                             </button>
                             <button
                               type="button"
-                              onClick={() => setMatchingModalOpen(true)}
+                              onClick={() => {
+                                setMatchingInsertTarget('prompt');
+                                setMatchingModalOpen(true);
+                              }}
                               className="inline-flex items-center gap-1 px-2 py-1 rounded border border-teal-300 bg-teal-50 hover:bg-teal-100 text-[11px] font-bold text-teal-800 cursor-pointer"
                               title="ساخت یا ویرایش جدول سوال وصل‌کردنی (نقاط اتصال ●)"
                             >
@@ -5624,6 +5676,29 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
                                   : { ...prev, prompt: st }
                               )
                             }
+                            matchingPreview={draft.matching ?? null}
+                            onEditTableToken={(_raw, tblIdx) => {
+                              const found = findInlineTablesInText(draft.prompt || '');
+                              const hit = found[tblIdx];
+                              if (hit) {
+                                setTableModalTarget({
+                                  field: 'prompt',
+                                  editRange: { start: hit.startIndex, end: hit.endIndex },
+                                  initialSpec: hit.spec,
+                                });
+                              }
+                            }}
+                            onEditMatching={() => setMatchingModalOpen(true)}
+                            onDeleteMatching={() => {
+                              updateDraftLive((prev) => ({
+                                ...prev,
+                                matching: undefined,
+                                prompt: (prev.prompt || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                codeBlock: (prev.codeBlock || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                afterImagesText: (prev.afterImagesText || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                              }));
+                              showToast('جدول وصل‌کردنی حذف شد.');
+                            }}
                             minHeightClass="min-h-[84px] max-h-[240px]"
                             placeholder="متن سوال را وارد کنید... (از دکمه بولد/زیرخط یا Ctrl+B و Ctrl+U استفاده کنید؛ از $فرمول$ برای فرمول و ... برای جای خالی)"
                           />
@@ -5745,6 +5820,29 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
                                   : { ...prev, codeBlock: st }
                               )
                             }
+                            matchingPreview={draft.matching ?? null}
+                            onEditTableToken={(_raw, tblIdx) => {
+                              const found = findInlineTablesInText(draft.codeBlock || '');
+                              const hit = found[tblIdx];
+                              if (hit) {
+                                setTableModalTarget({
+                                  field: 'codeBlock',
+                                  editRange: { start: hit.startIndex, end: hit.endIndex },
+                                  initialSpec: hit.spec,
+                                });
+                              }
+                            }}
+                            onEditMatching={() => setMatchingModalOpen(true)}
+                            onDeleteMatching={() => {
+                              updateDraftLive((prev) => ({
+                                ...prev,
+                                matching: undefined,
+                                prompt: (prev.prompt || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                codeBlock: (prev.codeBlock || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                afterImagesText: (prev.afterImagesText || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                              }));
+                              showToast('جدول وصل‌کردنی حذف شد.');
+                            }}
                             placeholder="English passage, listening sentences, or source code..."
                             minHeightClass="min-h-[82px] max-h-[240px]"
                             className="font-courier text-left leading-5"
@@ -6444,6 +6542,29 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
                                   : { ...prev, afterImagesText: st }
                               )
                             }
+                            matchingPreview={draft.matching ?? null}
+                            onEditTableToken={(_raw, tblIdx) => {
+                              const found = findInlineTablesInText(draft.afterImagesText || '');
+                              const hit = found[tblIdx];
+                              if (hit) {
+                                setTableModalTarget({
+                                  field: 'afterImagesText',
+                                  editRange: { start: hit.startIndex, end: hit.endIndex },
+                                  initialSpec: hit.spec,
+                                });
+                              }
+                            }}
+                            onEditMatching={() => setMatchingModalOpen(true)}
+                            onDeleteMatching={() => {
+                              updateDraftLive((prev) => ({
+                                ...prev,
+                                matching: undefined,
+                                prompt: (prev.prompt || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                codeBlock: (prev.codeBlock || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                                afterImagesText: (prev.afterImagesText || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+                              }));
+                              showToast('جدول وصل‌کردنی حذف شد.');
+                            }}
                             minHeightClass="min-h-[60px] max-h-[180px]"
                             placeholder="A: Hurting the animals is bad work."
                           />
@@ -6922,6 +7043,17 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
                                       : { ...prev, answerText: st }
                                   )
                                 }
+                                onEditTableToken={(_raw, tblIdx) => {
+                                  const found = findInlineTablesInText(draft.answer?.answerText || '');
+                                  const hit = found[tblIdx];
+                                  if (hit) {
+                                    setTableModalTarget({
+                                      field: 'answerText',
+                                      editRange: { start: hit.startIndex, end: hit.endIndex },
+                                      initialSpec: hit.spec,
+                                    });
+                                  }
+                                }}
                                 minHeightClass="min-h-[60px] max-h-[180px]"
                                 placeholder="پاسخ تشریحی صحیح برای نمایش در پاسخ‌نامه..."
                               />
@@ -8484,16 +8616,44 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
         localImages={localLibraryImages}
         onClose={() => setMatchingModalOpen(false)}
         onSave={(nextMatching) => {
+          const alreadyInline =
+            (draft.prompt || '').includes('[[MATCHING]]') ||
+            (draft.codeBlock || '').includes('[[MATCHING]]') ||
+            (draft.afterImagesText || '').includes('[[MATCHING]]');
           updateDraftLive((prev) => ({
             ...prev,
             matching: nextMatching,
           }));
-          showToast('جدول سوال وصل‌کردنی ذخیره و در برگه اعمال شد.');
+          if (!alreadyInline) {
+            const targetRef =
+              matchingInsertTarget === 'codeBlock'
+                ? codeTextareaRef.current
+                : matchingInsertTarget === 'afterImagesText'
+                  ? afterTextRef.current
+                  : promptTextareaRef.current;
+            if (targetRef) {
+              // Defer slightly so matchingPreview state updates before chip HTML builds
+              window.setTimeout(() => {
+                targetRef.insertTokenBlock('[[MATCHING]]');
+              }, 30);
+            } else {
+              updateDraftLive((prev) => ({
+                ...prev,
+                prompt: prev.prompt.trim()
+                  ? `${prev.prompt.replace(/\s+$/, '')}\n[[MATCHING]]\n`
+                  : '[[MATCHING]]\n',
+              }));
+            }
+          }
+          showToast('جدول سوال وصل‌کردنی ذخیره و در محل نشانگر درج شد.');
         }}
         onDelete={() => {
           updateDraftLive((prev) => ({
             ...prev,
             matching: undefined,
+            prompt: (prev.prompt || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+            codeBlock: (prev.codeBlock || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
+            afterImagesText: (prev.afterImagesText || '').replace(/\n?\[\[MATCHING\]\]\n?/g, '\n').trim(),
           }));
           showToast('بخش وصل‌کردنی از سوال حذف شد.');
         }}

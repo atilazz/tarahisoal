@@ -1091,7 +1091,7 @@ export default function App() {
         >
           <span>سامانه طراح سوال</span>
           <span dir="ltr" className="font-mono-num underline decoration-dotted">
-            v0.100.0
+            v0.101.0
           </span>
         </button>
       </div>

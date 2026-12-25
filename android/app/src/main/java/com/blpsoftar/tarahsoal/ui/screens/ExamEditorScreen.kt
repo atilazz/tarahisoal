@@ -1204,6 +1204,61 @@ private fun QuestionEditorFullScreen(
         promptCursorTarget = nextCursor
     }
 
+    fun insertBlockTokenAtPromptCursor(token: String) {
+        val clean = token.trim()
+        if (clean.isBlank()) return
+        val start = promptCursorStart.coerceIn(0, prompt.length)
+        val end = promptCursorEnd.coerceIn(start, prompt.length)
+        val before = prompt.substring(0, start)
+        val after = prompt.substring(end)
+        val prefix = when {
+            before.isEmpty() -> ""
+            before.endsWith("\n") -> ""
+            else -> "\n"
+        }
+        val suffix = when {
+            after.isEmpty() -> "\n"
+            after.startsWith("\n") -> "\n"
+            else -> "\n"
+        }
+        val insertion = "$prefix$clean$suffix"
+        prompt = "$before$insertion$after"
+        val nextCursor = before.length + insertion.length
+        promptCursorStart = nextCursor
+        promptCursorEnd = nextCursor
+        promptCursorTarget = nextCursor
+    }
+
+    fun moveTokenInPromptByLine(token: String, direction: Int) {
+        val target = token.trim()
+        if (target.isBlank()) return
+        val lines = prompt.split("\n").toMutableList()
+        val idx = lines.indexOfFirst { it.trim() == target || it.contains(target) }
+        if (idx < 0) return
+        val newIdx = (idx + direction).coerceIn(0, lines.lastIndex)
+        if (newIdx == idx) return
+        val line = lines.removeAt(idx)
+        lines.add(newIdx, line)
+        prompt = lines.joinToString("\n")
+    }
+
+    fun jumpCursorAfterTokenInPrompt(token: String) {
+        val target = token.trim()
+        if (target.isBlank()) return
+        val idx = prompt.indexOf(target)
+        if (idx < 0) return
+        val afterToken = idx + target.length
+        val nextCursor = if (afterToken < prompt.length && prompt[afterToken] == '\n') {
+            afterToken + 1
+        } else {
+            prompt = prompt.substring(0, afterToken) + "\n" + prompt.substring(afterToken)
+            afterToken + 1
+        }
+        promptCursorStart = nextCursor
+        promptCursorEnd = nextCursor
+        promptCursorTarget = nextCursor
+    }
+
     fun appendToField(target: String, snippet: String) {
         if (snippet.isBlank()) return
         when (target) {
@@ -1368,7 +1423,7 @@ private fun QuestionEditorFullScreen(
                         OutlinedTextField(blankLines, { blankLines = it.filter { c -> c.isDigit() } }, label = { Text(s.blankLinesLabel) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
 
-                    // Inline [[TABLE ...]] previews inside prompt
+                    // Inline [[TABLE ...]] previews inside prompt (with move ↑/↓ & cursor-after buttons!)
                     promptInlineTables.forEachIndexed { idx, match ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1379,15 +1434,31 @@ private fun QuestionEditorFullScreen(
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("جدول درون متن ${toPersianDigits("${idx + 1}")}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                    Row {
-                                        TextButton(onClick = {
-                                            editingStructuredTableIdx = null
-                                            editingInlineTable = "prompt" to match
-                                            showTableDialog = true
-                                        }) { Text("ویرایش جدول") }
-                                        TextButton(onClick = {
-                                            prompt = prompt.replaceFirst(match.fullToken, "").trim()
-                                        }) { Text("حذف", color = EduColors.Terracotta) }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        IconButton(onClick = { moveTokenInPromptByLine(match.fullToken, -1) }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.ArrowUpward, "انتقال به بالا", modifier = Modifier.size(16.dp), tint = EduColors.PrimaryBlue)
+                                        }
+                                        IconButton(onClick = { moveTokenInPromptByLine(match.fullToken, 1) }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.ArrowDownward, "انتقال به پایین", modifier = Modifier.size(16.dp), tint = EduColors.PrimaryBlue)
+                                        }
+                                        TextButton(
+                                            onClick = { jumpCursorAfterTokenInPrompt(match.fullToken) },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) { Text("خط بعد", fontSize = 11.sp) }
+                                        TextButton(
+                                            onClick = {
+                                                editingStructuredTableIdx = null
+                                                editingInlineTable = "prompt" to match
+                                                showTableDialog = true
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) { Text("ویرایش", fontSize = 11.sp) }
+                                        TextButton(
+                                            onClick = {
+                                                prompt = prompt.replaceFirst(match.fullToken, "").trim()
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) { Text("حذف", fontSize = 11.sp, color = EduColors.Terracotta) }
                                     }
                                 }
                                 NativeInlineTableView(table = match.parsed, baseUrl = baseUrl, fontSize = 10.sp)
@@ -1443,10 +1514,20 @@ private fun QuestionEditorFullScreen(
                     }
 
                     matchingData?.let { md ->
+                        val hasMatchInPrompt = prompt.contains("[[MATCHING]]")
                         VisualMatchingPreviewCard(
                             data = md,
+                            isInlineInPrompt = hasMatchInPrompt,
+                            onMoveUp = if (hasMatchInPrompt) { { moveTokenInPromptByLine("[[MATCHING]]", -1) } } else null,
+                            onMoveDown = if (hasMatchInPrompt) { { moveTokenInPromptByLine("[[MATCHING]]", 1) } } else null,
+                            onJumpAfter = if (hasMatchInPrompt) { { jumpCursorAfterTokenInPrompt("[[MATCHING]]") } } else null,
+                            onMoveIntoPrompt = if (!hasMatchInPrompt) { { insertBlockTokenAtPromptCursor("[[MATCHING]]") } } else null,
                             onEdit = { showMatchingDialog = true },
-                            onDelete = { matchingData = null }
+                            onDelete = {
+                                matchingData = null
+                                prompt = prompt.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
+                                codeBlock = codeBlock.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
+                            }
                         )
                     }
                 }
@@ -1717,7 +1798,8 @@ private fun QuestionEditorFullScreen(
                         tables = tables.mapIndexed { i, old -> if (i == structIdx) structured.copy(id = old.id) else old }
                     }
                     tableInsertTarget == "prompt" -> {
-                        tables = tables + structured
+                        val tok = serializeInlineTableToken(parsed, cellAlign)
+                        insertBlockTokenAtPromptCursor(tok)
                     }
                     else -> {
                         val tok = serializeInlineTableToken(parsed, cellAlign)
@@ -1766,6 +1848,9 @@ private fun QuestionEditorFullScreen(
             onDismiss = { showMatchingDialog = false },
             onSave = { data ->
                 matchingData = data
+                if (!prompt.contains("[[MATCHING]]") && !codeBlock.contains("[[MATCHING]]") && !afterImagesText.contains("[[MATCHING]]")) {
+                    insertBlockTokenAtPromptCursor("[[MATCHING]]")
+                }
                 showMatchingDialog = false
             }
         )
@@ -1932,6 +2017,11 @@ private fun IconTooltipBtn(
 @Composable
 private fun VisualMatchingPreviewCard(
     data: MatchingBlockData,
+    isInlineInPrompt: Boolean = false,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null,
+    onJumpAfter: (() -> Unit)? = null,
+    onMoveIntoPrompt: (() -> Unit)? = null,
     onEdit: () -> Unit,
     onDelete: () -> Unit
 ) {
@@ -1950,17 +2040,37 @@ private fun VisualMatchingPreviewCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    "⇄ جدول وصل‌کردنی (${toPersianDigits("${data.pairs.size}")} ردیف) — کلیک برای ویرایش",
+                    "⇄ جدول وصل‌کردنی (${toPersianDigits("${data.pairs.size}")} ردیف)${if (isInlineInPrompt) " • داخل متن" else ""}",
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = FontWeight.Bold,
                     color = Color(0xFF0F766E),
                     modifier = Modifier.weight(1f)
                 )
-                Row {
-                    TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (onMoveUp != null) {
+                        IconButton(onClick = onMoveUp, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.ArrowUpward, "انتقال به بالا", modifier = Modifier.size(16.dp), tint = Color(0xFF0F766E))
+                        }
+                    }
+                    if (onMoveDown != null) {
+                        IconButton(onClick = onMoveDown, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Rounded.ArrowDownward, "انتقال به پایین", modifier = Modifier.size(16.dp), tint = Color(0xFF0F766E))
+                        }
+                    }
+                    if (onJumpAfter != null) {
+                        TextButton(onClick = onJumpAfter, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)) {
+                            Text("خط بعد", fontSize = 10.5.sp, color = Color(0xFF0F766E))
+                        }
+                    }
+                    if (onMoveIntoPrompt != null) {
+                        TextButton(onClick = onMoveIntoPrompt, contentPadding = PaddingValues(horizontal = 5.dp, vertical = 2.dp)) {
+                            Text("درج در متن", fontSize = 10.5.sp, color = EduColors.PrimaryBlue)
+                        }
+                    }
+                    TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                         Text("ویرایش", fontSize = 11.sp, color = Color(0xFF0F766E))
                     }
-                    TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                    TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)) {
                         Text("حذف", fontSize = 11.sp, color = EduColors.Terracotta)
                     }
                 }

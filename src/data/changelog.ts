@@ -10,6 +10,27 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.101.0',
+    date: '1405/10/05',
+    titleFa: 'درج جدول و وصل‌کردنی دقیقاً در محل نشانگر داخل متن، کشیدن و رها کردن (Drag & Drop) و دکمه خط بعد',
+    titleEn: 'Cursor-Aware Inline Table & Matching Insertion, Drag-and-Drop Reordering & After-Block Cursor Jump',
+    itemsFa: [
+      'درج جدول معمولی و جدول وصل‌کردنی دقیقاً در محل نشانگر داخل متن سوال (بین دو متن/پاراگراف) در وب، PHP و اندروید',
+      'انتقال جدول وصل‌کردنی ([[MATCHING]]) به داخل ادیتور با کارت ویژوال قابل جابه‌جایی و جلوگیری از تکرار آن در پایین سوال (با سازگاری کامل با آزمون‌های قدیمی)',
+      'افزودن قابلیت کشیدن و رها کردن (Drag & Drop) با خط راهنمای مقصد برای جابه‌جایی جدول‌ها و وصل‌کردنی بین خطوط در وب و PHP',
+      'افزودن دکمه‌های بالا/پایین، ویرایش، حذف و «↳ خط بعد» روی هر جدول و وصل‌کردنی برای قرار دادن فوری نشانگر بعد از آن و ادامه تایپ در وب، PHP و اندروید',
+      'اصلاح شناسه‌های فیلدهای فرم در پکیج PHP و همگام‌سازی پیش‌نمایش زنده تک‌سوال و برگه A4 با توکن [[MATCHING]]',
+    ],
+    itemsEn: [
+      'Inserted tables and matching blocks exactly at the editor cursor position between lines across Web, PHP, and Android',
+      'Moved matching blocks ([[MATCHING]]) inline inside the editor as draggable visual cards without bottom duplication (backward-compatible with older exams)',
+      'Added HTML5 drag-and-drop with drop indicator bar to reposition table and matching chips in Web and PHP editors',
+      'Added move up/down, edit, delete, and after-line caret jump buttons on every table and matching card across Web, PHP, and Android',
+      'Fixed form element IDs in the PHP package and synced live preview and A4 paper rendering with inline [[MATCHING]] tokens',
+    ],
+    tags: ['web', 'android', 'editor', 'ui'],
+  },
+  {
     version: '0.100.0',
     date: '1405/10/05',
     titleFa: 'تغییر ترتیب سوالات با کشیدن و رها کردن (Drag & Drop) و ذخیره دائمی در سرور + رفع خطای کامپایل اندروید',

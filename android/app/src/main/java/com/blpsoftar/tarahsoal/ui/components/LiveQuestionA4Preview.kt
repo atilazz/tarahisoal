@@ -237,9 +237,14 @@ private fun resolveSrcForWebView(baseUrl: String, src: String): String {
     return baseUrl.trimEnd('/') + "/" + t.trimStart('/')
 }
 
-private fun renderRichInlineHtml(raw: String, baseUrl: String, digitMode: String): String {
+private fun renderRichInlineHtml(
+    raw: String,
+    baseUrl: String,
+    digitMode: String,
+    matching: MatchingBlockData? = null
+): String {
     if (raw.isEmpty()) return ""
-    val tokenRx = Regex("(\\[\\[TABLE[\\s\\S]*?\\]\\]|\\{\\{IMG:(\\d+):([^}]+)\\}\\}|\\\$\\$[\\s\\S]+?\\\$\\$|\\\$[^\\$\\n]+?\\\$)")
+    val tokenRx = Regex("(\\[\\[MATCHING\\]\\]|\\[\\[TABLE[\\s\\S]*?\\]\\]|\\{\\{IMG:(\\d+):([^}]+)\\}\\}|\\\$\\$[\\s\\S]+?\\\$\\$|\\\$[^\\$\\n]+?\\\$)")
     val sb = StringBuilder()
     var last = 0
     for (m in tokenRx.findAll(raw)) {
@@ -248,6 +253,11 @@ private fun renderRichInlineHtml(raw: String, baseUrl: String, digitMode: String
         }
         val tok = m.value
         when {
+            tok == "[[MATCHING]]" -> {
+                if (matching != null && matching.pairs.isNotEmpty()) {
+                    sb.append(renderMatchingHtml(matching, baseUrl, digitMode))
+                }
+            }
             tok.startsWith("[[TABLE") -> {
                 val parsed = findInlineTableTokens(tok).firstOrNull()?.parsed
                 if (parsed != null) {
@@ -353,16 +363,20 @@ private fun buildSingleQuestionA4Html(
     val enCss = resolveEnglishFontCss(englishFont)
     val bodySb = StringBuilder()
 
+    val hasInlineMatching = q.prompt.contains("[[MATCHING]]") ||
+        q.codeBlock.contains("[[MATCHING]]") ||
+        q.afterImagesText.contains("[[MATCHING]]")
+
     // Prompt
     if (q.prompt.isNotBlank()) {
-        bodySb.append("<div class=\"q-prompt-fa\">${renderRichInlineHtml(q.prompt, baseUrl, digitMode)}</div>")
+        bodySb.append("<div class=\"q-prompt-fa\">${renderRichInlineHtml(q.prompt, baseUrl, digitMode, matching)}</div>")
     } else {
         bodySb.append("<div style=\"color:#94a3b8;font-size:11pt;\">متن سوال را وارد کنید تا پیش‌نمایش زنده نمایش داده شود...</div>")
     }
 
     // Code / English block
     if (q.codeBlock.isNotBlank()) {
-        bodySb.append("<div class=\"q-code\" dir=\"ltr\">${renderRichInlineHtml(q.codeBlock, baseUrl, "en")}</div>")
+        bodySb.append("<div class=\"q-code\" dir=\"ltr\">${renderRichInlineHtml(q.codeBlock, baseUrl, "en", matching)}</div>")
     }
 
     // Structured images
@@ -381,7 +395,7 @@ private fun buildSingleQuestionA4Html(
     }
 
     if (q.afterImagesText.isNotBlank()) {
-        bodySb.append("<div class=\"q-prompt-fa\" style=\"margin-top:4px;\">${renderRichInlineHtml(q.afterImagesText, baseUrl, digitMode)}</div>")
+        bodySb.append("<div class=\"q-prompt-fa\" style=\"margin-top:4px;\">${renderRichInlineHtml(q.afterImagesText, baseUrl, digitMode, matching)}</div>")
     }
 
     // Structured tables
@@ -401,8 +415,8 @@ private fun buildSingleQuestionA4Html(
         }
     }
 
-    // Matching block
-    if (matching != null && matching.pairs.isNotEmpty()) {
+    // Matching block (only at bottom if no inline [[MATCHING]] token exists in text)
+    if (!hasInlineMatching && matching != null && matching.pairs.isNotEmpty()) {
         bodySb.append(renderMatchingHtml(matching, baseUrl, digitMode))
     }
 

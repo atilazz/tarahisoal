@@ -2291,6 +2291,16 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                             }
                             const lineMathBase = promptMathRunningIdx;
                             promptMathRunningIdx += extractFormulasInText(line).length;
+                            if (line.trim() === '[[MATCHING]]' && q.matching?.enabled) {
+                              return (
+                                <MatchingBlockView
+                                  key={`pm-${lineIdx}`}
+                                  matching={q.matching}
+                                  useEnglishDigits={useEnglishDigits}
+                                  onEdit={onEditMatching ? () => onEditMatching(q.id) : undefined}
+                                />
+                              );
+                            }
                             const richNode = (
                               <RichText
                                 text={line}
@@ -2374,20 +2384,32 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
 
                     {/* Code / English Block */}
                     {q.codeBlock.trim() && (
-                      q.codeBlock.includes('[[TABLE') ? (
+                      q.codeBlock.includes('[[TABLE') || q.codeBlock.includes('[[MATCHING]]') ? (
                         <div
                           className="my-0.5 space-y-1"
                           style={{ marginTop: `${densityMetrics.sectionGapPx}px` }}
                         >
                           {(() => {
                             let codeTblIdx = 0;
-                            return splitTextWithInlineTables(q.codeBlock).map((part, pIdx) => {
+                            const chunks = q.codeBlock.split(/(\[\[MATCHING\]\])/g);
+                            return chunks.flatMap((chunk, cIdx) => {
+                              if (chunk === '[[MATCHING]]') {
+                                return q.matching?.enabled ? [
+                                  <MatchingBlockView
+                                    key={`cm-${cIdx}`}
+                                    matching={q.matching}
+                                    useEnglishDigits={useEnglishDigits}
+                                    onEdit={onEditMatching ? () => onEditMatching(q.id) : undefined}
+                                  />,
+                                ] : [];
+                              }
+                              return splitTextWithInlineTables(chunk).map((part, pIdx) => {
                               if (part.type === 'table' && part.spec) {
                                 const myCodeTblIdx = codeTblIdx++;
                                 const mySpec = part.spec;
                                 return (
                                   <InlineBorderedTableView
-                                    key={pIdx}
+                                    key={`${cIdx}-${pIdx}`}
                                     spec={mySpec}
                                     useEnglishDigits={useEnglishDigits}
                                     onClickTable={
@@ -2415,7 +2437,7 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                               return wrappedPartText && wrappedPartText.trim() ? (
                                 partHasRich ? (
                                   <div
-                                    key={pIdx}
+                                    key={`${cIdx}-${pIdx}`}
                                     dir="ltr"
                                     style={{ lineHeight: codeLineHeight }}
                                     className="font-courier text-[10pt] text-left whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-w-full pl-1"
@@ -2429,7 +2451,7 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                                   </div>
                                 ) : (
                                   <pre
-                                    key={pIdx}
+                                    key={`${cIdx}-${pIdx}`}
                                     dir="ltr"
                                     style={{ lineHeight: codeLineHeight }}
                                     className="font-courier text-[10pt] text-left whitespace-pre-wrap break-words [overflow-wrap:anywhere] max-w-full pl-1"
@@ -2438,6 +2460,7 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                                   </pre>
                                 )
                               ) : null;
+                              });
                             });
                           })()}
                         </div>
@@ -2481,12 +2504,18 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                       })()
                     )}
 
-                    {/* Matching Columns Block */}
-                    <MatchingBlockView
-                      matching={q.matching}
-                      useEnglishDigits={useEnglishDigits}
-                      onEdit={onEditMatching ? () => onEditMatching(q.id) : undefined}
-                    />
+                    {/* Matching Columns Block (only at bottom if no inline [[MATCHING]] token exists in text!) */}
+                    {!(
+                      (q.prompt || '').includes('[[MATCHING]]') ||
+                      (q.codeBlock || '').includes('[[MATCHING]]') ||
+                      (q.afterImagesText || '').includes('[[MATCHING]]')
+                    ) && (
+                      <MatchingBlockView
+                        matching={q.matching}
+                        useEnglishDigits={useEnglishDigits}
+                        onEdit={onEditMatching ? () => onEditMatching(q.id) : undefined}
+                      />
+                    )}
 
                     {/* Per-Question Attached Images + After Text */}
                     {(() => {
@@ -2504,6 +2533,16 @@ export const StandardExamSheet: React.FC<StandardExamSheetProps> = React.memo(({
                           <div className="space-y-0.5 pt-0.5 min-w-0 flex-1">
                             {(q.afterImagesText || '').split('\n').map((line, lIdx) => {
                               if (!line.trim()) return <div key={lIdx} className="h-2" />;
+                              if (line.trim() === '[[MATCHING]]' && q.matching?.enabled) {
+                                return (
+                                  <MatchingBlockView
+                                    key={`am-${lIdx}`}
+                                    matching={q.matching}
+                                    useEnglishDigits={useEnglishDigits}
+                                    onEdit={onEditMatching ? () => onEditMatching(q.id) : undefined}
+                                  />
+                                );
+                              }
                               const lineIsEn = isPrimarilyEnglish(line);
                               const lineHasBold = hasExplicitBoldMarkup(line);
                               const lineMathBase = afterMathRunningIdx;
@@ -4037,12 +4076,18 @@ export function generateStandaloneExamHtml(
 
         const promptHasBold = hasExplicitBoldMarkup(q.prompt);
         const promptHasMath = hasMathFormula(q.prompt) || hasMathFormula(autoWrapBareLatex(q.prompt));
+        const rawMatchingHtml = renderMatchingBlockHtml(q.matching);
+        const hasInlineMatchingExport =
+          (q.prompt || '').includes('[[MATCHING]]') ||
+          (q.codeBlock || '').includes('[[MATCHING]]') ||
+          (q.afterImagesText || '').includes('[[MATCHING]]');
         const promptHtml = q.prompt.trim()
           ? `<div dir="${promptIsEn ? 'ltr' : 'rtl'}" class="${
               promptIsEn ? 'q-prompt-en' : 'q-prompt-fa'
             }${promptHasBold ? ' q-prompt-regular' : ''}">${q.prompt
               .split('\n')
               .map((rawLine) => {
+                if (rawLine.trim() === '[[MATCHING]]') return rawMatchingHtml;
                 const special = parsePromptSpecialLine(rawLine);
                 const line = autoWrapBareLatex(special.text);
                 const lineIsMathOnly = isMathOnlyLine(line);
@@ -4083,25 +4128,31 @@ export function generateStandaloneExamHtml(
           : '';
 
         const codeHtml = q.codeBlock.trim()
-          ? q.codeBlock.includes('[[TABLE')
-            ? splitTextWithInlineTables(q.codeBlock)
-                .map((p) => {
-                  if (p.type === 'table' && p.raw) {
-                    return renderRichTextToHtml(p.raw, { defaultBold: false, useEnglishDigits });
-                  }
-                  const wrapped = p.text ? autoWrapBareLatex(p.text) : '';
-                  const pNoDunder = wrapped.replace(
-                    /\b__(?:init|name|main|str|repr|len|eq|call|dict|class|module|file|new|del|add|sub|mul|truediv|floordiv|mod|pow|iter|next|enter|exit|getitem|setitem|contains|doc)__\b/gi,
-                    ''
-                  );
-                  const pHasRich =
-                    hasMathFormula(wrapped) ||
-                    /\*\*[^*\n]+?\*\*|__[^_\n]+?__/.test(pNoDunder);
-                  return wrapped && wrapped.trim()
-                    ? pHasRich
-                      ? `<div dir="ltr" class="q-code">${renderRichTextToHtml(wrapped, { defaultBold: false, forceEnglish: false, useEnglishDigits: true })}</div>`
-                      : `<pre dir="ltr" class="q-code">${escapeHtml(p.text || '')}</pre>`
-                    : '';
+          ? q.codeBlock.includes('[[TABLE') || q.codeBlock.includes('[[MATCHING]]')
+            ? q.codeBlock
+                .split(/(\[\[MATCHING\]\])/g)
+                .map((chunk) => {
+                  if (chunk === '[[MATCHING]]') return rawMatchingHtml;
+                  return splitTextWithInlineTables(chunk)
+                    .map((p) => {
+                      if (p.type === 'table' && p.raw) {
+                        return renderRichTextToHtml(p.raw, { defaultBold: false, useEnglishDigits });
+                      }
+                      const wrapped = p.text ? autoWrapBareLatex(p.text) : '';
+                      const pNoDunder = wrapped.replace(
+                        /\b__(?:init|name|main|str|repr|len|eq|call|dict|class|module|file|new|del|add|sub|mul|truediv|floordiv|mod|pow|iter|next|enter|exit|getitem|setitem|contains|doc)__\b/gi,
+                        ''
+                      );
+                      const pHasRich =
+                        hasMathFormula(wrapped) ||
+                        /\*\*[^*\n]+?\*\*|__[^_\n]+?__/.test(pNoDunder);
+                      return wrapped && wrapped.trim()
+                        ? pHasRich
+                          ? `<div dir="ltr" class="q-code">${renderRichTextToHtml(wrapped, { defaultBold: false, forceEnglish: false, useEnglishDigits: true })}</div>`
+                          : `<pre dir="ltr" class="q-code">${escapeHtml(p.text || '')}</pre>`
+                        : '';
+                    })
+                    .join('');
                 })
                 .join('')
             : (() => {
@@ -4119,7 +4170,7 @@ export function generateStandaloneExamHtml(
               })()
           : '';
 
-        const matchingHtml = renderMatchingBlockHtml(q.matching);
+        const matchingHtml = hasInlineMatchingExport ? '' : rawMatchingHtml;
 
         const hasAfterText = Boolean(q.afterImagesText && q.afterImagesText.trim());
         const isBeside =

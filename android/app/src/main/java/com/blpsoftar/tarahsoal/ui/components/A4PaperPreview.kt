@@ -1008,16 +1008,51 @@ private fun ExamQuestionsSheet(exam: ExamDetail, templateKey: String, baseUrl: S
 
 @Composable
 private fun QuestionInnerContent(q: QuestionItem, baseUrl: String, d: String, isCompact: Boolean) {
-    RichFormattedText(
-        text = q.prompt,
-        color = PaperInk,
-        fontSize = if (isCompact) 11.sp else 11.5.sp,
-        lineHeight = if (isCompact) 16.sp else 18.sp,
-        digitMode = d,
-        baseUrl = baseUrl
-    )
+    val matchingData = remember(q.matching) { parseMatchingData(q) }
+    val hasInlineMatching = remember(q.prompt, q.codeBlock, q.afterImagesText) {
+        q.prompt.contains("[[MATCHING]]") ||
+            q.codeBlock.contains("[[MATCHING]]") ||
+            q.afterImagesText.contains("[[MATCHING]]")
+    }
+    if (q.prompt.contains("[[MATCHING]]")) {
+        val parts = q.prompt.split("[[MATCHING]]")
+        parts.forEachIndexed { pi, seg ->
+            if (seg.isNotBlank()) {
+                RichFormattedText(
+                    text = seg.trim('\n'),
+                    color = PaperInk,
+                    fontSize = if (isCompact) 11.sp else 11.5.sp,
+                    lineHeight = if (isCompact) 16.sp else 18.sp,
+                    digitMode = d,
+                    baseUrl = baseUrl
+                )
+            }
+            if (pi < parts.lastIndex && matchingData != null && matchingData.pairs.isNotEmpty()) {
+                PreviewMatchingBlock(matchingData, d)
+            }
+        }
+    } else {
+        RichFormattedText(
+            text = q.prompt,
+            color = PaperInk,
+            fontSize = if (isCompact) 11.sp else 11.5.sp,
+            lineHeight = if (isCompact) 16.sp else 18.sp,
+            digitMode = d,
+            baseUrl = baseUrl
+        )
+    }
     if (q.codeBlock.isNotBlank()) {
-        LtrCodeBlockView(q.codeBlock, compact = false, baseUrl = baseUrl)
+        if (q.codeBlock.contains("[[MATCHING]]")) {
+            val cParts = q.codeBlock.split("[[MATCHING]]")
+            cParts.forEachIndexed { ci, seg ->
+                if (seg.isNotBlank()) LtrCodeBlockView(seg.trim('\n'), compact = false, baseUrl = baseUrl)
+                if (ci < cParts.lastIndex && matchingData != null && matchingData.pairs.isNotEmpty()) {
+                    PreviewMatchingBlock(matchingData, d)
+                }
+            }
+        } else {
+            LtrCodeBlockView(q.codeBlock, compact = false, baseUrl = baseUrl)
+        }
     }
     val qImgs = q.images.filter { it.slot == "question" || it.slot.isBlank() }
     if (qImgs.isNotEmpty()) {
@@ -1043,13 +1078,22 @@ private fun QuestionInnerContent(q: QuestionItem, baseUrl: String, d: String, is
         }
     }
     if (q.afterImagesText.isNotBlank()) {
-        RichFormattedText(q.afterImagesText, color = PaperInk, fontSize = 11.sp, digitMode = d, baseUrl = baseUrl)
+        if (q.afterImagesText.contains("[[MATCHING]]")) {
+            val aParts = q.afterImagesText.split("[[MATCHING]]")
+            aParts.forEachIndexed { ai, seg ->
+                if (seg.isNotBlank()) RichFormattedText(seg.trim('\n'), color = PaperInk, fontSize = 11.sp, digitMode = d, baseUrl = baseUrl)
+                if (ai < aParts.lastIndex && matchingData != null && matchingData.pairs.isNotEmpty()) {
+                    PreviewMatchingBlock(matchingData, d)
+                }
+            }
+        } else {
+            RichFormattedText(q.afterImagesText, color = PaperInk, fontSize = 11.sp, digitMode = d, baseUrl = baseUrl)
+        }
     }
     q.tables.forEach { tbl ->
         PreviewQuestionTable(tbl, d, baseUrl)
     }
-    val matchingData = remember(q.matching) { parseMatchingData(q) }
-    if (matchingData != null && matchingData.pairs.isNotEmpty()) {
+    if (!hasInlineMatching && matchingData != null && matchingData.pairs.isNotEmpty()) {
         PreviewMatchingBlock(matchingData, d)
     }
     if (q.optionStyle != "none") {

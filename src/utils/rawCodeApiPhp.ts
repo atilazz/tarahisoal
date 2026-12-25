@@ -231,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.100.0',
+        'appVersion' => 'v0.101.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -370,6 +370,24 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.101.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'درج جدول و وصل‌کردنی دقیقاً در محل نشانگر داخل متن، کشیدن و رها کردن و دکمه خط بعد',
+                'titleEn' => 'Cursor-aware inline table & matching insertion, drag-and-drop reordering & after-line caret jump',
+                'itemsFa' => [
+                    'درج جدول معمولی و جدول وصل‌کردنی دقیقاً در محل نشانگر داخل متن سوال در وب، PHP و اندروید',
+                    'انتقال جدول وصل‌کردنی ([[MATCHING]]) به داخل ادیتور با کارت ویژوال قابل کشیدن و رها کردن و حذف تکرار در پایین سوال',
+                    'افزودن دکمه‌های بالا/پایین، ویرایش، حذف و «↳ خط بعد» برای ادامه فوری تایپ پس از جدول',
+                    'اصلاح شناسه‌های فرم در پکیج PHP و همگام‌سازی پیش‌نمایش زنده و چاپ با توکن [[MATCHING]]',
+                ],
+                'itemsEn' => [
+                    'Inserted tables and matching blocks at the exact caret position across Web, PHP, and Android',
+                    'Moved matching blocks ([[MATCHING]]) inline inside editors as draggable visual cards without duplication',
+                    'Added up/down, edit, delete, and after-line caret jump buttons on every table and matching card',
+                    'Fixed PHP form element IDs and synced live preview and print output with inline [[MATCHING]] tokens',
+                ],
+            ],
             [
                 'version' => '0.100.0',
                 'date' => '1405/10/05',
@@ -1033,7 +1051,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.100.0',
+                'serverVersion' => 'v0.101.0',
             ],
         ]);
     }

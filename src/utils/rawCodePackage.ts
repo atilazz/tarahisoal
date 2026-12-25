@@ -3919,6 +3919,8 @@ function render_exam_sheet_html($exam, $questions, $forWord = false, $interactiv
             $azBodyHtml = trim((string)($q['body_html'] ?? ''));
             $azHasChoices = ($azBodyHtml !== '' && stripos($azBodyHtml, 'data-choices-block') !== false);
             $azHasMatching = ($azBodyHtml !== '' && stripos($azBodyHtml, 'data-matching-block') !== false);
+            $hasInlineMatchingPhp = (strpos((string)$q['prompt'], '[[MATCHING]]') !== false || strpos((string)$q['code_block'], '[[MATCHING]]') !== false || strpos((string)($q['after_images_text'] ?? ''), '[[MATCHING]]') !== false);
+            $inlineMatchingHtmlPhp = ($qMatching && !empty($qMatching['enabled'])) ? render_matching_block_html($qMatching, $forWord, $faFont, $enFont, $useEnDigits, $interactive) : '';
             if ($azBodyHtml !== '') {
                 echo render_azmoon_html_php($azBodyHtml, $forWord, $showInlineKey, $useEnDigits, $faFont, $enFont);
             }
@@ -3927,6 +3929,10 @@ function render_exam_sheet_html($exam, $questions, $forWord = false, $interactiv
                 $promptCleanNl = preg_replace('/\\x5cn(?![a-zA-Z])/u', "\\n", str_replace("\\r", "", $q['prompt']));
                 if (!is_string($promptCleanNl)) $promptCleanNl = str_replace("\\r", "", $q['prompt']);
                 foreach (explode("\\n", $promptCleanNl) as $rawLine) {
+                    if (trim($rawLine) === '[[MATCHING]]') {
+                        $promptLinesHtml .= $inlineMatchingHtmlPhp;
+                        continue;
+                    }
                     $spLine = parse_prompt_special_line_php($rawLine);
                     $line = auto_wrap_bare_latex_php($spLine['text']);
                     $lineIsMathOnly = is_math_only_line_php($line);
@@ -3976,11 +3982,15 @@ function render_exam_sheet_html($exam, $questions, $forWord = false, $interactiv
                     }
                     return '<pre dir="ltr" class="q-code" style="line-height:' . $codeLhCss . ';">' . htmlspecialchars($rawCb, ENT_QUOTES, 'UTF-8') . '</pre>';
                 };
-                if (strpos($cbStr, '[[TABLE') !== false) {
-                    $cbParts = preg_split('/(\\[\\[TABLE(?:\\s+[^\\]|]*)?\\|[\\s\\S]*?\\]\\])/u', $cbStr, -1, PREG_SPLIT_DELIM_CAPTURE);
+                if (strpos($cbStr, '[[TABLE') !== false || strpos($cbStr, '[[MATCHING]]') !== false) {
+                    $cbParts = preg_split('/(\\[\\[MATCHING\\]\\]|\\[\\[TABLE(?:\\s+[^\\]|]*)?\\|[\\s\\S]*?\\]\\])/u', $cbStr, -1, PREG_SPLIT_DELIM_CAPTURE);
                     foreach ($cbParts as $cbIdx => $cbPart) {
                         if ($cbPart === '') continue;
                         if ($cbIdx % 2 === 1) {
+                            if ($cbPart === '[[MATCHING]]') {
+                                echo $inlineMatchingHtmlPhp;
+                                continue;
+                            }
                             $sp = parse_inline_table_token_php($cbPart);
                             if ($sp !== null) {
                                 echo render_inline_table_html_php($sp, $forWord);
@@ -4098,7 +4108,7 @@ function render_exam_sheet_html($exam, $questions, $forWord = false, $interactiv
                     }
                 }
             }
-            if (!$azHasMatching && $qMatching && !empty($qMatching['enabled'])) {
+            if (!$azHasMatching && !$hasInlineMatchingPhp && $qMatching && !empty($qMatching['enabled'])) {
                 echo render_matching_block_html($qMatching, $forWord, $faFont, $enFont, $useEnDigits, $interactive);
             }
             if (!$azHasChoices && $isTfOpts) {
@@ -8949,7 +8959,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.100.0)</title>
+  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.101.0)</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -9282,13 +9292,19 @@ $flashMsg = trim($_GET['msg'] ?? '');
     .itbl-cell-img-size { font-size: 10px; font-weight: 700; color: #475569; min-width: 30px; text-align: center; font-family: monospace; direction: ltr; }
     .itbl-cell-img-del { position: absolute; top: -6px; left: -6px; width: 19px; height: 19px; padding: 0; border-radius: 999px; border: 1px solid #fecdd3; background: #fff; color: #e11d48; font-size: 13px; font-weight: 800; line-height: 1; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(15,23,42,.12); }
     .itbl-cell-img-del:hover { background: #e11d48; color: #fff; border-color: #e11d48; }
-    .wys-table-chip { display: block; margin: 6px 0; padding: 6px 8px; border: 1px solid #99f6e4; border-radius: 9px; background: #f0fdfa; cursor: pointer; user-select: none; transition: border-color .15s, background .15s; }
-    .wys-table-chip:hover { border-color: #0d9488; background: #ccfbf1; }
-    .wys-table-chip-hdr { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 10.5px; font-weight: 800; color: #0f766e; margin-bottom: 4px; direction: rtl; }
+    .wys-table-chip, .wys-matching-chip { display: block; margin: 6px 0; padding: 6px 8px; border: 1.5px solid #99f6e4; border-radius: 9px; background: #f0fdfa; cursor: grab; user-select: none; transition: border-color .15s, background .15s, opacity .15s; }
+    .wys-table-chip:hover, .wys-matching-chip:hover { border-color: #0d9488; background: #e6fffa; }
+    .wys-table-chip.is-dragging, .wys-matching-chip.is-dragging { opacity: 0.42; }
+    .wys-table-chip-hdr { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 10.5px; font-weight: 800; color: #0f766e; margin-bottom: 4px; direction: rtl; flex-wrap: wrap; }
+    .wys-chip-acts { display: inline-flex; align-items: center; gap: 3px; flex-wrap: wrap; }
+    .wys-chip-btn { font-size: 10px; font-weight: 700; color: #065f46; background: #fff; border: 1px solid #5eead4; border-radius: 5px; padding: 1px 6px; cursor: pointer; line-height: 1.35; }
+    .wys-chip-btn:hover { background: #ccfbf1; }
+    .wys-chip-del { font-size: 11px; font-weight: 800; color: #be123c; background: #fff1f2; border: 1px solid #fda4af; border-radius: 5px; padding: 0px 5px; cursor: pointer; line-height: 1.35; }
     .wys-table-chip-edit { font-size: 10px; font-weight: 700; color: #065f46; background: #fff; border: 1px solid #99f6e4; border-radius: 5px; padding: 1px 6px; }
-    .wys-table-chip-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; border-radius: 5px; overflow: hidden; }
+    .wys-table-chip-tbl { width: 100%; border-collapse: collapse; table-layout: fixed; background: #fff; border-radius: 5px; overflow: hidden; pointer-events: none; }
     .wys-table-chip-tbl td { border: 1px solid #cbd5e1; padding: 3px 4px; text-align: center; vertical-align: middle; font-size: 10px; color: #334155; word-break: break-word; }
     .wys-table-chip-tbl img { max-height: 40px; max-width: 62px; width: auto; height: auto; object-fit: contain; border-radius: 4px; display: inline-block; margin: 1px; vertical-align: middle; }
+    .wys-drop-marker { height: 3px; background: #0d9488; border-radius: 3px; margin: 4px 0; pointer-events: none; box-shadow: 0 0 0 2px rgba(13,148,136,.2); }
     .wys-img-chip { display: inline-flex; align-items: center; vertical-align: middle; padding: 2px 3px; margin: 1px 2px; border: 1px solid #cbd5e1; border-radius: 6px; background: #f8fafc; user-select: none; }
     .wys-img-chip img { max-height: 42px; width: auto; height: auto; object-fit: contain; border-radius: 4px; display: block; }
     .hdr-chk-label { display: flex; align-items: center; gap: 7px; cursor: pointer; user-select: none; margin: 0; font-size: 11.5px; font-weight: 600; color: var(--ui-text); }
@@ -9712,7 +9728,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
               <button type="button" class="rt-btn" data-rt-target="prompt" data-rt-cmd="ul" title="لیست نقطه‌ای (۴ مورد)">• نقطه‌ای</button>
               <button type="button" class="rt-btn rt-btn-accent" data-open-formula="prompt" title="افزودن یا چسباندن فرمول ریاضی/فیزیک/شیمی">Σ فرمول</button>
               <button type="button" class="rt-btn rt-btn-table" data-open-table="prompt" title="ساخت و درج جدول بردردار در متن سوال">⊞ جدول</button>
-              <button type="button" class="rt-btn" data-open-matching="1" style="border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی (دو ستون هم‌تراز با ●)">⇄ وصل‌کردنی</button>
+              <button type="button" class="rt-btn" data-open-matching="prompt" style="border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی (دو ستون هم‌تراز با ●)">⇄ وصل‌کردنی</button>
               <button type="button" class="rt-btn rt-btn-accent" id="openShapeStudioBtn" data-open-diagram="shape" data-diagram-slot="question" title="طراحی شکل هندسی، بردار و مدار الکتریکی">طراحی شکل</button>
               <button type="button" class="rt-btn rt-btn-accent" id="openDiagramModalBtn" data-open-diagram="parabola" data-diagram-slot="question" title="رسم نمودار سهمی، خط، تابع و محور">رسم نمودار</button>
             </div>
@@ -9730,7 +9746,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
               <button type="button" class="rt-btn" data-rt-target="code_block" data-rt-cmd="tab">فاصله (۴ فضا)</button>
               <button type="button" class="rt-btn rt-btn-accent" data-open-formula="code_block">Σ فرمول</button>
               <button type="button" class="rt-btn rt-btn-table" data-open-table="code_block" title="ساخت و درج جدول بردردار در بخش کد">⊞ جدول</button>
-              <button type="button" class="rt-btn" data-open-matching="1" style="border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی">⇄ وصل‌کردنی</button>
+              <button type="button" class="rt-btn" data-open-matching="code_block" style="border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی">⇄ وصل‌کردنی</button>
             </div>
             <textarea name="code_block" id="qCodeInput" dir="ltr" rows="3" data-wysiwyg="1" placeholder="English passage, listening sentences, or source code..." style="font-family:'Courier New',monospace;"><?= htmlspecialchars($editQ['code_block'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
             <div class="itbl-chips-row" data-table-chips="code_block"></div>
@@ -9856,7 +9872,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
                 <button type="button" class="rt-btn" data-rt-target="after_images_text" data-rt-cmd="ol_fa" style="padding:2px 6px;font-size:10px;" title="لیست شمارشی (۴ مورد)">۱.</button>
                 <button type="button" class="rt-btn" data-rt-target="after_images_text" data-rt-cmd="ul" style="padding:2px 6px;font-size:10px;" title="لیست نقطه‌ای (۴ مورد)">•</button>
                 <button type="button" class="rt-btn rt-btn-table" data-open-table="after_images_text" style="padding:2px 6px;font-size:10px;" title="ساخت و درج جدول بردردار">⊞ جدول</button>
-                <button type="button" class="rt-btn" data-open-matching="1" style="padding:2px 6px;font-size:10px;border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی">⇄ وصل‌کردنی</button>
+                <button type="button" class="rt-btn" data-open-matching="after_images_text" style="padding:2px 6px;font-size:10px;border-color:#99f6e4;background:#f0fdfa;color:#0f766e;font-weight:700;" title="ساخت و ویرایش جدول وصل‌کردنی">⇄ وصل‌کردنی</button>
                 <button type="button" class="rt-btn rt-btn-accent" data-open-formula="after_images_text" style="padding:2px 6px;font-size:10px;">Σ فرمول</button>
                 <select name="after_images_position" id="qAfterPosInput" style="width:auto;padding:2px 6px;font-size:11px;">
                   <option value="below" <?= ($editQ['after_images_position'] ?? 'below') === 'below' ? 'selected' : '' ?>>پایین تصاویر</option>
@@ -13187,7 +13203,52 @@ $flashMsg = trim($_GET['msg'] ?? '');
           tbl += '</tr>';
         }
         tbl += '</tbody></table>';
-        return '<div class="wys-table-chip" contenteditable="false" data-raw-table="' + escapeHtml(rawTok) + '" title="برای ویرایش جدول کلیک کنید"><div class="wys-table-chip-hdr"><span>جدول (' + toFa(rCnt) + '×' + toFa(cCnt) + ')</span><span class="wys-table-chip-edit">ویرایش جدول</span></div>' + tbl + '</div>';
+        return '<div class="wys-table-chip" contenteditable="false" draggable="true" data-raw-table="' + escapeHtml(rawTok) + '" title="بکشید و بین دو متن رها کنید">'
+          + '<div class="wys-table-chip-hdr">'
+          + '<span><span style="letter-spacing:-1px;margin-left:4px;cursor:grab;">⋮⋮</span>جدول (' + toFa(rCnt) + '×' + toFa(cCnt) + ')</span>'
+          + '<span class="wys-chip-acts">'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="up" title="انتقال یک خط به بالا">↑</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="down" title="انتقال یک خط به پایین">↓</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="after" title="گذاشتن نشانگر بعد از جدول">↳ خط بعد</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="edit">ویرایش</button>'
+          + '<button type="button" class="wys-chip-del" data-chip-act="del" title="حذف">×</button>'
+          + '</span></div>' + tbl + '</div>';
+      }
+
+      function buildWysiwygMatchingChipHtmlJs() {
+        var inp = document.getElementById('qMatchingJsonInput');
+        var m = null;
+        try { m = (inp && inp.value) ? JSON.parse(inp.value) : null; } catch (e) { m = null; }
+        var isLtr = m && m.direction === 'ltr';
+        var rItems = (m && Array.isArray(m.rightItems)) ? m.rightItems : [];
+        var lItems = (m && Array.isArray(m.leftItems)) ? m.leftItems : [];
+        var maxR = Math.max(rItems.length, lItems.length);
+        var tbl = '';
+        if (m && m.enabled && maxR > 0) {
+          var showH = (m.showTitles !== false && m.showColumnTitles !== false);
+          tbl = '<table class="wys-table-chip-tbl" dir="' + (isLtr ? 'ltr' : 'rtl') + '"><tbody>';
+          if (showH) {
+            tbl += '<tr style="background:#e6fffa;"><th colspan="2" style="border:1px solid #cbd5e1;padding:2px 4px;font-size:10px;">' + escapeHtml(m.rightTitle || (isLtr ? 'A' : 'ستون اول')) + '</th><th style="width:10%;border:0;"></th><th colspan="2" style="border:1px solid #cbd5e1;padding:2px 4px;font-size:10px;">' + escapeHtml(m.leftTitle || (isLtr ? 'B' : 'ستون دوم')) + '</th></tr>';
+          }
+          for (var mi = 0; mi < Math.min(maxR, 10); mi++) {
+            var rv = String(rItems[mi] || '').replace(/\\{\\{\\s*IMG:\\d+:[^}]+\\}\\}/g, ' [تصویر] ').trim() || '—';
+            var lv = String(lItems[mi] || '').replace(/\\{\\{\\s*IMG:\\d+:[^}]+\\}\\}/g, ' [تصویر] ').trim() || '—';
+            tbl += '<tr><td style="text-align:' + (isLtr ? 'left' : 'right') + ';">' + escapeHtml(rv) + '</td><td style="width:16px;color:#0d9488;font-weight:900;">•</td><td style="width:10%;border:0;"></td><td style="width:16px;color:#0d9488;font-weight:900;">•</td><td style="text-align:' + (isLtr ? 'left' : 'right') + ';">' + escapeHtml(lv) + '</td></tr>';
+          }
+          tbl += '</tbody></table>';
+        } else {
+          tbl = '<div dir="rtl" style="background:#fff;border:1px dashed #5eead4;border-radius:6px;padding:6px;text-align:center;font-size:10.5px;color:#0f766e;">جدول وصل‌کردنی — برای تنظیم روی ویرایش کلیک کنید</div>';
+        }
+        return '<div class="wys-matching-chip" contenteditable="false" draggable="true" data-raw-matching="[[MATCHING]]" title="بکشید و بین دو متن رها کنید">'
+          + '<div class="wys-table-chip-hdr">'
+          + '<span><span style="letter-spacing:-1px;margin-left:4px;cursor:grab;">⋮⋮</span>⇄ جدول وصل‌کردنی' + (maxR > 0 ? (' (' + toFa(maxR) + ' ردیف)') : '') + '</span>'
+          + '<span class="wys-chip-acts">'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="up" title="انتقال یک خط به بالا">↑</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="down" title="انتقال یک خط به پایین">↓</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="after" title="گذاشتن نشانگر بعد از جدول">↳ خط بعد</button>'
+          + '<button type="button" class="wys-chip-btn" data-chip-act="edit">ویرایش</button>'
+          + '<button type="button" class="wys-chip-del" data-chip-act="del" title="حذف">×</button>'
+          + '</span></div>' + tbl + '</div>';
       }
 
       function mdToWysiwygHtml(mdStr) {
@@ -13198,6 +13259,11 @@ $flashMsg = trim($_GET['msg'] ?? '');
           var i = 0;
           var n = str.length;
           while (i < n) {
+            if (str.slice(i, i + 12) === '[[MATCHING]]') {
+              out += buildWysiwygMatchingChipHtmlJs();
+              i += 12;
+              continue;
+            }
             if (str.slice(i, i + 7) === '[[TABLE') {
               var tEnd = str.indexOf(']]', i);
               if (tEnd !== -1) {
@@ -13311,6 +13377,14 @@ $flashMsg = trim($_GET['msg'] ?? '');
             if (nd.nodeType === 3) {
               pushText(nd.nodeValue, curB, curU);
             } else if (nd.nodeType === 1) {
+              if (nd.hasAttribute && nd.hasAttribute('data-wys-drop-marker')) continue;
+              var rawMatch = nd.getAttribute ? nd.getAttribute('data-raw-matching') : null;
+              if (rawMatch !== null) {
+                if (tokens.length > 0 && tokens[tokens.length - 1].t !== 'nl') pushNl();
+                pushRaw('[[MATCHING]]');
+                if (i < list.length - 1) pushNl();
+                continue;
+              }
               var rawTbl = nd.getAttribute ? nd.getAttribute('data-raw-table') : null;
               if (rawTbl !== null) {
                 if (tokens.length > 0 && tokens[tokens.length - 1].t !== 'nl') pushNl();
@@ -13588,20 +13662,204 @@ $flashMsg = trim($_GET['msg'] ?? '');
             }
           });
 
-          ed.addEventListener('keyup', refreshActiveFormatButtons);
-          ed.addEventListener('mouseup', refreshActiveFormatButtons);
-          ed.addEventListener('focus', refreshActiveFormatButtons);
-          ed.addEventListener('click', function(ev) {
-            var tChip = ev.target && ev.target.closest ? ev.target.closest('.wys-table-chip') : null;
-            if (tChip) {
-              ev.preventDefault();
-              var rawT = tChip.getAttribute('data-raw-table') || '';
-              if (rawT && typeof window.__openInlineTableByToken === 'function') {
-                window.__openInlineTableByToken(key, rawT);
+          function isChipNodeJs(node) {
+            return node && node.nodeType === 1 && ((node.hasAttribute && node.hasAttribute('data-raw-table')) || (node.hasAttribute && node.hasAttribute('data-raw-matching')));
+          }
+          function saveEdRange() {
+            var s = window.getSelection();
+            if (!s || s.rangeCount === 0) return;
+            var r = s.getRangeAt(0);
+            if (!ed.contains(r.commonAncestorContainer)) return;
+            var anc = r.commonAncestorContainer;
+            while (anc && anc !== ed) {
+              if (isChipNodeJs(anc)) return;
+              anc = anc.parentNode;
+            }
+            ed.__savedRange = r.cloneRange();
+          }
+          function placeCaretAfterChipJs(node) {
+            if (!node || !node.parentNode) return;
+            var after = node.nextSibling;
+            if (!after || isChipNodeJs(after)) {
+              var zws = document.createTextNode('\\u200B');
+              var br = document.createElement('br');
+              if (after) { node.parentNode.insertBefore(br, after); node.parentNode.insertBefore(zws, br); }
+              else { node.parentNode.appendChild(br); node.parentNode.appendChild(zws); }
+              after = zws;
+            } else if (after.nodeType === 1 && after.tagName === 'BR') {
+              var zws2 = document.createTextNode('\\u200B');
+              node.parentNode.insertBefore(zws2, after.nextSibling);
+              after = zws2;
+            }
+            ed.focus();
+            var r = document.createRange();
+            if (after.nodeType === 3) r.setStart(after, after.nodeValue ? after.nodeValue.length : 0);
+            else r.setStartAfter(node);
+            r.collapse(true);
+            var s = window.getSelection();
+            if (s) { s.removeAllRanges(); s.addRange(r); ed.__savedRange = r.cloneRange(); }
+          }
+          function syncEdNow() {
+            var md = wysiwygDomToMd(ed);
+            ed.__lastMd = md;
+            ta.value = md;
+            pushFieldHistory(key, md, false);
+            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            ta.dispatchEvent(new Event('change', { bubbles: true }));
+            if (typeof syncFullLiveQuestionPreview === 'function') syncFullLiveQuestionPreview();
+            if (typeof window.__tarrahRefreshTableChips === 'function') window.__tarrahRefreshTableChips();
+          }
+          ed.__insertBlockToken = function(tok) {
+            ed.focus();
+            var s = window.getSelection();
+            var r = (ed.__savedRange && ed.contains(ed.__savedRange.commonAncestorContainer)) ? ed.__savedRange.cloneRange() : null;
+            if (!r && s && s.rangeCount > 0 && ed.contains(s.getRangeAt(0).commonAncestorContainer)) r = s.getRangeAt(0).cloneRange();
+            var tmp = document.createElement('div');
+            tmp.innerHTML = (tok === '[[MATCHING]]') ? buildWysiwygMatchingChipHtmlJs() : buildWysiwygTableChipHtmlJs(tok);
+            var chipNode = tmp.firstElementChild;
+            if (!chipNode) return;
+            var trailBr = document.createElement('br');
+            var trailZws = document.createTextNode('\\u200B');
+            if (!r) {
+              if (ed.lastChild && !(ed.lastChild.nodeType === 1 && ed.lastChild.tagName === 'BR')) ed.appendChild(document.createElement('br'));
+              ed.appendChild(chipNode);
+              ed.appendChild(trailZws);
+              ed.appendChild(trailBr);
+            } else {
+              r.deleteContents();
+              r.insertNode(trailBr);
+              r.insertNode(trailZws);
+              r.insertNode(chipNode);
+              var prev = chipNode.previousSibling;
+              if (prev && prev.nodeType === 3 && (prev.nodeValue || '').replace(/\\u200B/g, '') !== '') {
+                chipNode.parentNode.insertBefore(document.createElement('br'), chipNode);
+              }
+            }
+            placeCaretAfterChipJs(chipNode);
+            syncEdNow();
+          };
+          var dropMarkerEl = null;
+          function removeDropMarkerJs() {
+            if (dropMarkerEl && dropMarkerEl.parentNode) dropMarkerEl.parentNode.removeChild(dropMarkerEl);
+          }
+          var draggedChipJs = null;
+          ed.addEventListener('dragstart', function(ev) {
+            var ch = ev.target && ev.target.closest ? ev.target.closest('.wys-table-chip, .wys-matching-chip') : null;
+            if (!ch || !ed.contains(ch)) return;
+            draggedChipJs = ch;
+            ch.classList.add('is-dragging');
+            try { ev.dataTransfer.effectAllowed = 'move'; ev.dataTransfer.setData('text/plain', 'wys-chip'); } catch (e) {}
+          });
+          ed.addEventListener('dragover', function(ev) {
+            if (!draggedChipJs) return;
+            ev.preventDefault();
+            if (!dropMarkerEl) {
+              dropMarkerEl = document.createElement('div');
+              dropMarkerEl.className = 'wys-drop-marker';
+              dropMarkerEl.setAttribute('data-wys-drop-marker', '1');
+              dropMarkerEl.setAttribute('contenteditable', 'false');
+            }
+            var hChip = ev.target && ev.target.closest ? ev.target.closest('.wys-table-chip, .wys-matching-chip') : null;
+            if (hChip && ed.contains(hChip) && hChip !== draggedChipJs) {
+              var rc = hChip.getBoundingClientRect();
+              if (ev.clientY < rc.top + rc.height / 2) hChip.parentNode.insertBefore(dropMarkerEl, hChip);
+              else hChip.parentNode.insertBefore(dropMarkerEl, hChip.nextSibling);
+              return;
+            }
+            var rPt = document.caretRangeFromPoint ? document.caretRangeFromPoint(ev.clientX, ev.clientY) : null;
+            if (rPt && ed.contains(rPt.startContainer)) {
+              var nd = rPt.startContainer;
+              while (nd && nd.parentNode !== ed) nd = nd.parentNode;
+              if (nd && nd !== dropMarkerEl && nd !== draggedChipJs) {
+                var nr = nd.nodeType === 1 ? nd.getBoundingClientRect() : rPt.getBoundingClientRect();
+                if (ev.clientY < nr.top + nr.height / 2) ed.insertBefore(dropMarkerEl, nd);
+                else ed.insertBefore(dropMarkerEl, nd.nextSibling);
               }
             }
           });
+          ed.addEventListener('drop', function(ev) {
+            if (!draggedChipJs) return;
+            ev.preventDefault();
+            draggedChipJs.classList.remove('is-dragging');
+            if (dropMarkerEl && dropMarkerEl.parentNode && ed.contains(dropMarkerEl)) {
+              dropMarkerEl.parentNode.insertBefore(draggedChipJs, dropMarkerEl);
+              var prev = draggedChipJs.previousSibling;
+              if (prev && prev.nodeType === 3 && (prev.nodeValue || '').trim() !== '') draggedChipJs.parentNode.insertBefore(document.createElement('br'), draggedChipJs);
+              var nxt = draggedChipJs.nextSibling;
+              if (nxt && nxt.nodeType === 3 && (nxt.nodeValue || '').trim() !== '') draggedChipJs.parentNode.insertBefore(document.createElement('br'), nxt);
+            }
+            removeDropMarkerJs();
+            var moved = draggedChipJs;
+            draggedChipJs = null;
+            placeCaretAfterChipJs(moved);
+            syncEdNow();
+          });
+          ed.addEventListener('dragend', function() {
+            if (draggedChipJs) { draggedChipJs.classList.remove('is-dragging'); draggedChipJs = null; }
+            removeDropMarkerJs();
+          });
+
+          ed.addEventListener('keyup', function() { saveEdRange(); refreshActiveFormatButtons(); });
+          ed.addEventListener('mouseup', function() { saveEdRange(); refreshActiveFormatButtons(); });
+          ed.addEventListener('focus', function() { saveEdRange(); refreshActiveFormatButtons(); });
+          ed.addEventListener('click', function(ev) {
+            var actBtn = ev.target && ev.target.closest ? ev.target.closest('[data-chip-act]') : null;
+            var chEl = ev.target && ev.target.closest ? ev.target.closest('.wys-table-chip, .wys-matching-chip') : null;
+            if (actBtn && chEl && ed.contains(chEl)) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              var act = actBtn.getAttribute('data-chip-act');
+              var isM = chEl.hasAttribute('data-raw-matching');
+              if (act === 'after') { placeCaretAfterChipJs(chEl); return; }
+              if (act === 'up' || act === 'down') {
+                var dirS = act === 'up' ? -1 : 1;
+                var lines = wysiwygDomToMd(ed).split('\\n');
+                var rv = isM ? '[[MATCHING]]' : (chEl.getAttribute('data-raw-table') || '');
+                var allC = Array.prototype.slice.call(ed.querySelectorAll(isM ? '[data-raw-matching]' : '[data-raw-table]')).filter(function(x){ return isM || x.getAttribute('data-raw-table') === rv; });
+                var oIdx = Math.max(0, allC.indexOf(chEl));
+                var seen = 0, lIdx = -1;
+                for (var li = 0; li < lines.length; li++) {
+                  if (lines[li].trim() === rv.trim()) { if (seen === oIdx) { lIdx = li; break; } seen++; }
+                }
+                if (lIdx >= 0 && lIdx + dirS >= 0 && lIdx + dirS < lines.length) {
+                  var sw = lines[lIdx]; lines[lIdx] = lines[lIdx + dirS]; lines[lIdx + dirS] = sw;
+                  var nMd = lines.join('\\n');
+                  ed.innerHTML = mdToWysiwygHtml(nMd);
+                  ed.__lastMd = nMd;
+                  ta.value = nMd;
+                  syncEdNow();
+                }
+                return;
+              }
+              if (act === 'del') {
+                if (chEl.parentNode) chEl.parentNode.removeChild(chEl);
+                syncEdNow();
+                if (isM && typeof window.__deleteQuestionMatchingFromForm === 'function') window.__deleteQuestionMatchingFromForm();
+                return;
+              }
+              if (act === 'edit') {
+                if (isM && typeof window.__openMatchingTableModal === 'function') { window.__openMatchingTableModal(); return; }
+                var rawT0 = chEl.getAttribute('data-raw-table') || '';
+                if (rawT0 && typeof window.__openInlineTableByToken === 'function') window.__openInlineTableByToken(key, rawT0);
+                return;
+              }
+            }
+            if (chEl) {
+              ev.preventDefault();
+              if (chEl.hasAttribute('data-raw-matching')) {
+                if (typeof window.__openMatchingTableModal === 'function') window.__openMatchingTableModal();
+              } else {
+                var rawT = chEl.getAttribute('data-raw-table') || '';
+                if (rawT && typeof window.__openInlineTableByToken === 'function') window.__openInlineTableByToken(key, rawT);
+              }
+              return;
+            }
+            if (ev.target === ed && isChipNodeJs(ed.lastChild)) {
+              placeCaretAfterChipJs(ed.lastChild);
+            }
+          });
           ed.addEventListener('blur', function() {
+            saveEdRange();
             var md = wysiwygDomToMd(ed);
             if (md !== ta.value) {
               ed.__lastMd = md;
@@ -13612,6 +13870,20 @@ $flashMsg = trim($_GET['msg'] ?? '');
             refreshActiveFormatButtons();
           });
         });
+
+        window.__tarrahInsertBlockInWysiwyg = function(taEl, tok) {
+          if (!taEl) return false;
+          var fk = '';
+          Object.keys(WYSIWYG_FIELDS).forEach(function(k) {
+            if (WYSIWYG_FIELDS[k].elId === taEl.id) fk = k;
+          });
+          var ed = fk ? wysiwygEditors[fk] : null;
+          if (ed && typeof ed.__insertBlockToken === 'function') {
+            ed.__insertBlockToken(tok);
+            return true;
+          }
+          return false;
+        };
 
         document.addEventListener('selectionchange', refreshActiveFormatButtons);
       })();
@@ -13910,20 +14182,35 @@ $flashMsg = trim($_GET['msg'] ?? '');
         var promptHasBold = hasExplicitBoldJs(prompt);
         var pWeight = promptHasBold ? 'normal' : 'bold';
 
+        var hasInlineMatchingJs = (prompt.indexOf('[[MATCHING]]') !== -1 || code.indexOf('[[MATCHING]]') !== -1 || afterText.indexOf('[[MATCHING]]') !== -1);
+        var inlineMatchHtmlJs = (qMatching && qMatching.enabled) ? renderMatchingHtmlJs(qMatching) : '';
         if (prompt.trim()) {
           var pLines = prompt.replace(/\\r/g, '').split('\\n');
           if (promptIsEn) {
             html += '<div dir="ltr" class="q-prompt-en" style="text-align:left;font-weight:' + pWeight + ';">';
-            pLines.forEach(function(ln) { html += '<div style="white-space:pre-wrap;">' + (ln === '' ? '&nbsp;' : renderRichTextJs(ln, !promptHasBold, true)) + '</div>'; });
+            pLines.forEach(function(ln) {
+              if (ln.trim() === '[[MATCHING]]') { html += inlineMatchHtmlJs; return; }
+              html += '<div style="white-space:pre-wrap;">' + (ln === '' ? '&nbsp;' : renderRichTextJs(ln, !promptHasBold, true)) + '</div>';
+            });
             html += '</div>';
           } else {
             html += '<div dir="rtl" class="q-prompt-fa" style="text-align:right;font-weight:' + pWeight + ';">';
-            pLines.forEach(function(ln) { html += '<div style="white-space:pre-wrap;">' + (ln === '' ? '&nbsp;' : renderRichTextJs(ln, !promptHasBold, false)) + '</div>'; });
+            pLines.forEach(function(ln) {
+              if (ln.trim() === '[[MATCHING]]') { html += inlineMatchHtmlJs; return; }
+              html += '<div style="white-space:pre-wrap;">' + (ln === '' ? '&nbsp;' : renderRichTextJs(ln, !promptHasBold, false)) + '</div>';
+            });
             html += '</div>';
           }
         }
         if (code.trim()) {
-          html += '<pre dir="ltr" class="q-code">' + escapeHtml(code) + '</pre>';
+          if (code.indexOf('[[MATCHING]]') !== -1) {
+            code.split('[[MATCHING]]').forEach(function(seg, si) {
+              if (si > 0) html += inlineMatchHtmlJs;
+              if (seg.trim()) html += '<pre dir="ltr" class="q-code">' + escapeHtml(seg) + '</pre>';
+            });
+          } else {
+            html += '<pre dir="ltr" class="q-code">' + escapeHtml(code) + '</pre>';
+          }
         }
 
         function renderAfterHtmlJs() {
@@ -14046,7 +14333,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
           });
         }
 
-        if (qMatching && qMatching.enabled) {
+        if (!hasInlineMatchingJs && qMatching && qMatching.enabled) {
           html += renderMatchingHtmlJs(qMatching);
         }
 
@@ -14632,6 +14919,14 @@ $flashMsg = trim($_GET['msg'] ?? '');
         window.__loadQuestionMatchingIntoForm = function(raw) { loadMatchingFromJson(raw, true); };
         window.__deleteQuestionMatchingFromForm = function() {
           qMatching = null;
+          ['qPromptInput', 'qCodeInput', 'qAfterTextInput'].forEach(function(fid){
+            var fe = document.getElementById(fid);
+            if (fe && String(fe.value || '').indexOf('[[MATCHING]]') !== -1) {
+              fe.value = String(fe.value || '').replace(/\\n?\\[\\[MATCHING\\]\\]\\n?/g, '\\n').trim();
+              if (typeof window.__tarrahSyncWysiwyg === 'function') window.__tarrahSyncWysiwyg(fe, false, true);
+              fe.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          });
           syncMatchingJson(false);
           if (typeof showFloatingToast === 'function') showFloatingToast('جدول وصل‌کردنی حذف شد.');
         };
@@ -15050,10 +15345,13 @@ $flashMsg = trim($_GET['msg'] ?? '');
           });
         }
         if (delBtn) delBtn.addEventListener('click', function() {
-          qMatching = null;
-          syncMatchingJson(false);
+          if (typeof window.__deleteQuestionMatchingFromForm === 'function') {
+            window.__deleteQuestionMatchingFromForm();
+          } else {
+            qMatching = null;
+            syncMatchingJson(false);
+          }
           closeMatchingModal();
-          if (typeof showFloatingToast === 'function') showFloatingToast('بخش وصل‌کردنی حذف شد.');
         });
         if (saveBtn) saveBtn.addEventListener('click', function() {
           if (!mst) { closeMatchingModal(); return; }
@@ -15061,8 +15359,30 @@ $flashMsg = trim($_GET['msg'] ?? '');
           mst.showTitles = !!mst.showColumnTitles;
           qMatching = normalizeMatchingObjJs(mst);
           syncMatchingJson(false);
+          var pEl = document.getElementById('qPromptInput');
+          var cEl = document.getElementById('qCodeInput');
+          var aEl = document.getElementById('qAfterTextInput');
+          var hasTok = (pEl && pEl.value.indexOf('[[MATCHING]]') !== -1) || (cEl && cEl.value.indexOf('[[MATCHING]]') !== -1) || (aEl && aEl.value.indexOf('[[MATCHING]]') !== -1);
+          if (!hasTok) {
+            var tgt = (window.__lastMatchingTargetEl && document.body.contains(window.__lastMatchingTargetEl)) ? window.__lastMatchingTargetEl : pEl;
+            if (tgt && typeof window.__tarrahInsertBlockInWysiwyg === 'function' && window.__tarrahInsertBlockInWysiwyg(tgt, '[[MATCHING]]')) {
+              // Inserted inline at exact saved caret position!
+            } else if (tgt) {
+              tgt.value = (tgt.value ? tgt.value.replace(/\\s+$/, '') + '\\n' : '') + '[[MATCHING]]\\n';
+              if (typeof window.__tarrahSyncWysiwyg === 'function') window.__tarrahSyncWysiwyg(tgt, false, true);
+              tgt.dispatchEvent(new Event('input', { bubbles: true }));
+            }
+          } else {
+            // Refresh matching chip previews inside editors
+            [pEl, cEl, aEl].forEach(function(fe){
+              if (fe && fe.value.indexOf('[[MATCHING]]') !== -1 && typeof window.__tarrahSyncWysiwyg === 'function') {
+                window.__tarrahSyncWysiwyg(fe, false, true);
+              }
+            });
+          }
+          if (typeof syncFullLiveQuestionPreview === 'function') syncFullLiveQuestionPreview();
           closeMatchingModal();
-          if (typeof showFloatingToast === 'function') showFloatingToast('✓ جدول وصل‌کردنی ذخیره شد');
+          if (typeof showFloatingToast === 'function') showFloatingToast('✓ جدول وصل‌کردنی در محل نشانگر درج و ذخیره شد');
         });
 
         loadMatchingFromJson(inp.value || '', true);
@@ -20099,7 +20419,12 @@ $flashMsg = trim($_GET['msg'] ?? '');
               mGrp.appendChild(mDelBtn);
               box.appendChild(mGrp);
 
-              if (key === 'prompt' || key === 'code_block') {
+              var anyInlineMatchPhp = false;
+              ['qPromptInput', 'qCodeInput', 'qAfterTextInput'].forEach(function(fid){
+                var fe = document.getElementById(fid);
+                if (fe && String(fe.value || '').indexOf('[[MATCHING]]') !== -1) anyInlineMatchPhp = true;
+              });
+              if (!anyInlineMatchPhp && (key === 'prompt' || key === 'code_block')) {
                 var mCard = document.createElement('div');
                 mCard.style.cssText = 'width:100%;margin-top:6px;border:1.5px solid #5eead4;border-radius:10px;background:#f0fdfa;overflow:hidden;cursor:pointer;';
                 mCard.title = 'برای ویرایش ویژوال جدول وصل‌کردنی کلیک کنید';
@@ -20665,6 +20990,14 @@ $flashMsg = trim($_GET['msg'] ?? '');
           var cur = String(el.value || '');
           if (st.editStart >= 0 && st.editEnd >= st.editStart) {
             el.value = cur.slice(0, st.editStart) + tok + cur.slice(st.editEnd);
+            if (typeof window.__tarrahSyncWysiwyg === 'function') {
+              window.__tarrahSyncWysiwyg(el, false, true);
+            }
+          } else if (typeof window.__tarrahInsertBlockInWysiwyg === 'function' && window.__tarrahInsertBlockInWysiwyg(el, tok)) {
+            closeTableModal();
+            refreshAllChips();
+            if (typeof showFloatingToast === 'function') showFloatingToast('✓ جدول بردردار دقیقاً در محل نشانگر درج شد');
+            return;
           } else {
             var s = typeof el.selectionStart === 'number' ? el.selectionStart : cur.length;
             var e = typeof el.selectionEnd === 'number' ? el.selectionEnd : cur.length;
@@ -20672,9 +21005,9 @@ $flashMsg = trim($_GET['msg'] ?? '');
             var sepBefore = (s > 0 && cur[s - 1] !== '\\n' && cur[s - 1] !== ' ') ? (isSingle ? ' ' : '\\n') : '';
             var sepAfter = (e < cur.length && cur[e] !== '\\n' && cur[e] !== ' ') ? (isSingle ? ' ' : '\\n') : '';
             el.value = cur.slice(0, s) + sepBefore + tok + sepAfter + cur.slice(e);
-          }
-          if (typeof window.__tarrahSyncWysiwyg === 'function') {
-            window.__tarrahSyncWysiwyg(el, false, true);
+            if (typeof window.__tarrahSyncWysiwyg === 'function') {
+              window.__tarrahSyncWysiwyg(el, false, true);
+            }
           }
           el.dispatchEvent(new Event('input', { bubbles: true }));
           el.dispatchEvent(new Event('change', { bubbles: true }));
@@ -20689,6 +21022,9 @@ $flashMsg = trim($_GET['msg'] ?? '');
         var matchOpenBtn = e.target && e.target.closest ? e.target.closest('[data-open-matching]') : null;
         if (matchOpenBtn) {
           e.preventDefault();
+          var mKey = matchOpenBtn.getAttribute('data-open-matching') || 'prompt';
+          var mMeta = FIELD_MAP[mKey];
+          window.__lastMatchingTargetEl = (mMeta && document.getElementById(mMeta.elId)) || document.getElementById('qPromptInput');
           if (typeof window.__openMatchingTableModal === 'function') window.__openMatchingTableModal();
           return;
         }
@@ -21072,7 +21408,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       ], null, 2);
 
       var AI_PROMPT = [
-        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.100.0) تولید کن.',
+        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.101.0) تولید کن.',
         'هیچ متن، توضیح، سلام یا علامت اضافه‌ای بیرون از JSON ننویس و فقط JSON خالص و معتبر برگردان.',
         'نکته بسیار مهم JSON: داخل متن‌های فارسی به‌هیچ‌وجه از گیومه دوتایی خام " استفاده نکن؛ به‌جای آن از «...» یا \\\\" استفاده کن تا JSON خراب نشود. برای خط جدید فقط از یک \\\\n استفاده کن.',
         '',
@@ -21593,7 +21929,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 
   <footer class="app-footer">
     <span>طراح سوال استاندارد مدارس و هنرستان‌ها</span>
-    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.100.0</span>
+    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.101.0</span>
   </footer>
   <?= auth_get_confirm_modal_assets() ?>
 
@@ -23789,7 +24125,7 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
-const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.100.0 — آیکون دایره‌ای، انتخابگر آرشیو سایت، فونت واقعی خروجی، پیش‌نمایش زنده تک‌سوال A4 و کارت ویژوال وصل‌کردنی — PHP + SQLite / MySQL)
+const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.101.0 — درج جدول و وصل‌کردنی در محل نشانگر، کشیدن و رها کردن و دکمه خط بعد — PHP + SQLite / MySQL)
 =======================================================================================================================
 
 1. اجرای سریع با SQLite (بدون نیاز به هیچ تنظیمات دیتابیس):
@@ -23804,7 +24140,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1/ (یا با فعال بودن .htaccess: https://ts.azmoongram.ir/api/v1/)
      * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1/
    - تست سلامت سرور: GET .../api.php/v1/health
-   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.100.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
+   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.101.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
 
 3. روش‌های ورود و حساب مدیر کل:
    - ورود با نام کاربری و رمز عبور:
@@ -23813,7 +24149,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
    - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
 
-4. امکانات پنل کاربری و طراح سؤال (v0.100.0):
+4. امکانات پنل کاربری و طراح سؤال (v0.101.0):
    - ویرایشگر دیداری بولد و زیرخط درون کادرهای متن سوال، متن بعد از تصویر و پاسخ تشریحی (با قابلیت روشن/خاموش کردن انتخاب یا حالت دکمه‌ها)
    - سامانه کامل Undo / Redo (آندو / ردو + کلیدهای میانبر Ctrl+Z / Ctrl+Y) در تمام فیلدهای متنی و کد
    - لیست شمارشی و نقطه‌ای با حداقل ۴ مورد آماده هنگام درج سریع
@@ -24410,7 +24746,7 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tarrah-soal-php-v0.100.0.zip';
+  a.download = 'tarrah-soal-php-v0.101.0.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

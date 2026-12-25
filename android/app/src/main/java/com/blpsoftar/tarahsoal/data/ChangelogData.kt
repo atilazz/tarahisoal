@@ -3,6 +3,24 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.101.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "درج جدول و وصل‌کردنی در محل نشانگر داخل متن، جابه‌جایی و دکمه خط بعد",
+            titleEn = "Cursor-aware inline table & matching blocks, move controls & after-line button",
+            itemsFa = listOf(
+                "درج جدول معمولی و جدول وصل‌کردنی دقیقاً در محل نشانگر داخل متن سوال (بین دو خط)",
+                "نمایش توکن [[MATCHING]] در محل دقیق داخل متن در پیش‌نمایش زنده تک‌سوال و برگه A4 بدون تکرار در پایین",
+                "افزودن دکمه‌های بالا/پایین، خط بعد، ویرایش و حذف روی کارت هر جدول و جدول وصل‌کردنی",
+                "افزودن دکمه انتقال به داخل متن برای آزمون‌های قدیمی که جدول وصل‌کردنی آن‌ها بیرون از متن است"
+            ),
+            itemsEn = listOf(
+                "Inserted tables and matching blocks directly at the cursor position inside the question prompt",
+                "Rendered inline [[MATCHING]] tokens in live single-question and A4 paper previews without bottom duplication",
+                "Added move up/down, next-line cursor jump, edit, and delete controls on every table and matching card",
+                "Added move-into-prompt button for legacy exams with external matching blocks"
+            )
+        ),
+        ChangelogEntry(
             version = "0.100.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "جابجایی سوالات با کشیدن و رها کردن (ذخیره در سرور) و رفع خطای کامپایل",
