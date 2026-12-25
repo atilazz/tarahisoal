@@ -30,6 +30,11 @@ import kotlinx.coroutines.withContext
 import java.net.HttpURLConnection
 import java.net.URL
 
+object ImageAuthHolder {
+    @Volatile
+    var token: String = ""
+}
+
 private object BitmapMemoryCache {
     private val cache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
@@ -41,7 +46,7 @@ private object BitmapMemoryCache {
     }
 }
 
-suspend fun decodeImageFromDataUrlOrHttp(src: String): Bitmap? = withContext(Dispatchers.IO) {
+suspend fun decodeImageFromDataUrlOrHttp(src: String, authToken: String = ImageAuthHolder.token): Bitmap? = withContext(Dispatchers.IO) {
     val clean = src.trim().replace("\\/", "/")
     if (clean.isBlank()) return@withContext null
     val key = clean.hashCode().toString() + "_" + clean.length
@@ -49,6 +54,7 @@ suspend fun decodeImageFromDataUrlOrHttp(src: String): Bitmap? = withContext(Dis
 
     val bmp = runCatching {
         if (clean.startsWith("data:", ignoreCase = true) && clean.contains("base64,", ignoreCase = true)) {
+            if (clean.startsWith("data:image/svg", ignoreCase = true)) return@withContext null
             val idx = clean.indexOf("base64,", ignoreCase = true)
             val b64 = clean.substring(idx + 7)
                 .replace("\n", "")
@@ -58,16 +64,29 @@ suspend fun decodeImageFromDataUrlOrHttp(src: String): Bitmap? = withContext(Dis
             val bytes = Base64.decode(b64, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         } else if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
-            val conn = (URL(clean).openConnection() as HttpURLConnection).apply {
+            val urlWithTok = if (
+                authToken.isNotBlank() &&
+                (clean.contains("media.php") || clean.contains("/media/")) &&
+                !clean.contains("token=")
+            ) {
+                val sep = if (clean.contains("?")) "&" else "?"
+                "$clean${sep}token=${java.net.URLEncoder.encode(authToken, "UTF-8")}"
+            } else clean
+
+            val conn = (URL(urlWithTok).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10000
                 readTimeout = 15000
                 instanceFollowRedirects = true
                 setRequestProperty("User-Agent", "Mozilla/5.0 TarahSoal-Android")
+                if (authToken.isNotBlank()) {
+                    setRequestProperty("Authorization", "Bearer $authToken")
+                }
                 doInput = true
             }
             conn.connect()
             val code = conn.responseCode
-            if (code in 200..299) {
+            val cType = conn.contentType.orEmpty().lowercase()
+            if (code in 200..299 && !cType.contains("text/html") && !cType.contains("application/json")) {
                 conn.inputStream.use { stream ->
                     val bytes = stream.readBytes()
                     BitmapFactory.decodeByteArray(bytes, 0, bytes.size)

@@ -1,8 +1,10 @@
 package com.blpsoftar.tarahsoal.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,11 +16,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Save
@@ -38,6 +42,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,8 +50,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.data.AppLanguage
 import com.blpsoftar.tarahsoal.data.FontChoice
@@ -90,15 +102,16 @@ fun SettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
                 AnimatedEntrance(delayMillis = 0) {
+                    val roleLabel = if (session.user?.isSuperAdmin == true) s.roleAdmin else s.roleTeacher
                     EduHeroBanner(
                         title = s.settingsTitle,
-                        subtitle = "${session.user?.displayName?.ifBlank { s.appName } ?: s.appName} • v${ApiConfig.APP_VERSION}",
-                        badgeText = ApiConfig.PACKAGE_ID
+                        subtitle = "${session.user?.displayName?.ifBlank { s.appName } ?: s.appName} • نسخه ${ApiConfig.APP_VERSION}",
+                        badgeText = roleLabel
                     )
                 }
             }
@@ -299,9 +312,96 @@ fun SettingsScreen(
             }
             }
 
-            // Server, Changelog, Back to Panel, Logout
+            // Server URL Card (STRICTLY Super Admin Only — clean LTR monospace styling!)
+            if (session.user?.isSuperAdmin == true) {
+                item {
+                    AnimatedEntrance(delayMillis = 240) {
+                        Surface(
+                            shape = RoundedCornerShape(22.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, EduColors.PrimaryBlue.copy(alpha = 0.28f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(34.dp)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(EduColors.PrimaryBlue.copy(alpha = 0.12f)),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Icon(Icons.Rounded.Dns, null, tint = EduColors.PrimaryBlue, modifier = Modifier.size(18.dp))
+                                        }
+                                        Column {
+                                            Text(
+                                                text = s.serverSettings,
+                                                style = MaterialTheme.typography.titleSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "فقط برای مدیر کل سامانه قابل ویرایش است",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(EduColors.MintAccent)
+                                    )
+                                }
+
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.background,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                        Text(
+                                            text = session.baseUrl,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            color = EduColors.DeepIndigo,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                                        )
+                                    }
+                                }
+
+                                OutlinedButton(
+                                    onClick = { showServerDialog = true },
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("تغییر و تست اتصال سرور")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Changelog, Back to Panel, Logout
             item {
-                AnimatedEntrance(delayMillis = 250) {
+                AnimatedEntrance(delayMillis = 270) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick = onBackToSite,
@@ -311,22 +411,13 @@ fun SettingsScreen(
                         Text(s.backToSite)
                     }
                     OutlinedButton(
-                        onClick = { showServerDialog = true },
-                        shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
-                    ) {
-                        Icon(Icons.Rounded.Dns, null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("${s.serverSettings}: ${session.baseUrl}")
-                    }
-                    OutlinedButton(
                         onClick = onOpenChangelog,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth().height(48.dp)
                     ) {
                         Icon(Icons.Rounded.History, null, modifier = Modifier.size(18.dp))
                         Spacer(Modifier.width(8.dp))
-                        Text("${s.changelogLabel} (v${ApiConfig.APP_VERSION})")
+                        Text("${s.changelogLabel} (نسخه ${ApiConfig.APP_VERSION})")
                     }
                     Button(
                         onClick = {
@@ -349,7 +440,7 @@ fun SettingsScreen(
         }
     }
 
-    if (showServerDialog) {
+    if (showServerDialog && session.user?.isSuperAdmin == true) {
         ServerUrlDialog(
             currentUrl = session.baseUrl,
             repository = repository,

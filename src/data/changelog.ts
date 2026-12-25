@@ -10,6 +10,25 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.96.0',
+    date: '1405/10/04',
+    titleFa: 'استودیوهای جدول، فرمول و شکل/مدار + رفع ۴۰۴ خروجی و نمایش تصاویر در API',
+    titleEn: 'Visual Table/Formula/Graph Studios + Export 404 & Media Auth API Fixes',
+    itemsFa: [
+      'رفع خطای ۴۰۴ روت خروجی /exams/:id/export/:fmt در api.php',
+      'اتصال کامل روت‌های /media و /media/:id/file به جدول user_uploads با پشتیبانی Bearer Token در media.php',
+      'به‌روزرسانی کامل اپ اندروید: زوم دو انگشتی A4، قالب دقیق کلاسیک و تایم‌لاین، انتخاب تکی سوالات در بانک عمومی و استودیوهای جدول/فرمول/مدار/سهمی',
+      'محدود کردن تنظیمات آدرس سرور به مدیر کل و یکپارچه‌سازی نوار بالای صفحات',
+    ],
+    itemsEn: [
+      'Fixed 404 route matching bug on /exams/:id/export/:fmt in api.php',
+      'Wired /media and /media/:id/file endpoints to user_uploads with Bearer Token auth support in media.php',
+      'Upgraded Android app with smooth A4 pinch-to-zoom, exact classic & timeline_modern headers, Public Bank question picker, and Visual Table/Formula/Shape/Graph studios',
+      'Restricted Server URL settings to Super Admin with clean LTR card layout and seamless edge-to-edge top bar',
+    ],
+    tags: ['android', 'web', 'editor', 'ui', 'bank'],
+  },
+  {
     version: '0.95.0',
     date: '1405/10/04',
     titleFa: 'آیکون‌های رسمی جدید + طراحی الهام‌گرفته از WordPress + ذخیره کامل سربرگ در API',

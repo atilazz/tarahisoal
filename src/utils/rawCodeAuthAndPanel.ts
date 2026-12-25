@@ -2667,7 +2667,28 @@ exit;
 
 export const MEDIA_PHP = `<?php
 require_once __DIR__ . '/config.php';
-$user = require_login($pdo);
+$user = null;
+$bearerHdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+if ($bearerHdr === '' && function_exists('getallheaders')) {
+    foreach (getallheaders() as $hk => $hv) {
+        if (strtolower((string)$hk) === 'authorization') { $bearerHdr = (string)$hv; break; }
+    }
+}
+$bearerTok = '';
+if (preg_match('/^Bearer\\s+(.+)$/i', trim($bearerHdr), $bm)) $bearerTok = trim($bm[1]);
+elseif (!empty($_GET['token'])) $bearerTok = trim((string)$_GET['token']);
+if ($bearerTok !== '') {
+    try {
+        $tHash = hash('sha256', $bearerTok);
+        $tSt = $pdo->prepare("SELECT u.* FROM user_api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? LIMIT 1");
+        $tSt->execute([$tHash]);
+        $tRow = $tSt->fetch(PDO::FETCH_ASSOC);
+        if ($tRow) $user = $tRow;
+    } catch (Throwable $e) {}
+}
+if (!$user) {
+    $user = require_login($pdo);
+}
 // آزادسازی فوری قفل سشن تا مرورگر بتواند چندین تصویر را هم‌زمان و موازی دانلود کند
 if (session_status() === PHP_SESSION_ACTIVE) {
     @session_write_close();
@@ -4819,7 +4840,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.95.0</div>
+      <div class="sb-ver" dir="ltr">v0.96.0</div>
     </div>
   </aside>
 

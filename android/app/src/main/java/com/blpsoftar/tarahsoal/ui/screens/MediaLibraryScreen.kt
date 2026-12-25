@@ -63,6 +63,7 @@ import com.blpsoftar.tarahsoal.data.MediaItem
 import com.blpsoftar.tarahsoal.data.MediaListResponse
 import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.data.toPersianDigits
 import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
@@ -85,6 +86,7 @@ fun MediaLibraryScreen(
 
     var mediaData by remember { mutableStateOf(MediaListResponse()) }
     var fromCache by remember { mutableStateOf(false) }
+    var errorMsg by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var unusedOnly by remember { mutableStateOf(false) }
@@ -97,11 +99,13 @@ fun MediaLibraryScreen(
 
     fun load() {
         loading = true
+        errorMsg = null
         scope.launch {
             val res = repository.listMediaCached()
             loading = false
             mediaData = res.data
             fromCache = res.fromCache
+            if (res.error != null) errorMsg = res.error
         }
     }
 
@@ -146,7 +150,7 @@ fun MediaLibraryScreen(
                     EduHeroBanner(
                         title = s.sideMedia,
                         subtitle = "مدیریت تصاویر سوالات، برش حرفه‌ای و سهمیه فضا",
-                        badgeText = "${mediaData.items.size} فایل",
+                        badgeText = "${toPersianDigits(mediaData.items.size.toString())} فایل",
                         trailing = {
                             IconButton(onClick = { load() }) {
                                 Icon(Icons.Rounded.Refresh, null, tint = Color.White)
@@ -156,7 +160,7 @@ fun MediaLibraryScreen(
                 }
             }
 
-            if (fromCache) {
+            if (fromCache || errorMsg != null) {
                 item(span = { GridItemSpan(2) }) {
                     Surface(
                         shape = RoundedCornerShape(14.dp),
@@ -165,7 +169,11 @@ fun MediaLibraryScreen(
                     ) {
                         Row(modifier = Modifier.padding(10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             Icon(Icons.Rounded.CloudOff, null, tint = EduColors.Terracotta, modifier = Modifier.size(16.dp))
-                            Text("حالت آفلاین: نمایش آخرین تصاویر ذخیره‌شده در کش", style = MaterialTheme.typography.labelSmall, color = EduColors.Terracotta)
+                            Text(
+                                text = errorMsg ?: "حالت آفلاین: نمایش آخرین تصاویر ذخیره‌شده در کش",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = EduColors.Terracotta
+                            )
                         }
                     }
                 }
@@ -180,7 +188,7 @@ fun MediaLibraryScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("فضای مصرفی کتابخانه", style = MaterialTheme.typography.labelLarge)
-                            Text("%.1f / %.0f MB".format(usedMb, quotaMb), style = MaterialTheme.typography.labelMedium, color = EduColors.PrimaryBlue)
+                            Text(toPersianDigits("%.1f / %.0f مگابایت".format(usedMb, quotaMb)), style = MaterialTheme.typography.labelMedium, color = EduColors.PrimaryBlue)
                         }
                         LinearProgressIndicator(
                             progress = { ratio },
@@ -235,7 +243,7 @@ fun MediaLibraryScreen(
                                 )
                                 Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
                                     EduTagBadge(
-                                        text = if (item.usageCount > 0) "${item.usageCount} بار" else "آزاد",
+                                        text = if (item.usageCount > 0) "${toPersianDigits(item.usageCount.toString())} بار" else "آزاد",
                                         containerColor = if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f),
                                         contentColor = Color.White
                                     )
@@ -248,7 +256,7 @@ fun MediaLibraryScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.fileName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    Text(toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
                                 IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(30.dp)) {
                                     Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))

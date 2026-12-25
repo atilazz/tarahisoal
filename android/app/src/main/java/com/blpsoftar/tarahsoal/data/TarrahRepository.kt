@@ -2,6 +2,7 @@ package com.blpsoftar.tarahsoal.data
 
 import android.content.Context
 import com.blpsoftar.tarahsoal.config.ApiConfig
+import com.blpsoftar.tarahsoal.ui.components.ImageAuthHolder
 import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
@@ -65,6 +66,7 @@ class TarrahRepository(
     private suspend fun api(): TarrahApiService {
         val state = sessionManager.current()
         cachedToken = state.token
+        ImageAuthHolder.token = state.token
         val url = ApiConfig.normalizeBaseUrl(state.baseUrl)
         val existing = cachedService
         if (existing != null && cachedBaseUrl == url) return existing
@@ -103,6 +105,7 @@ class TarrahRepository(
             val body = res.body()
             if (res.isSuccessful && body != null && body.ok && body.user != null && body.token.isNotBlank()) {
                 cachedToken = body.token
+                ImageAuthHolder.token = body.token
                 sessionManager.saveAuth(body.token, body.user)
                 body.user
             } else {
@@ -117,6 +120,7 @@ class TarrahRepository(
             val body = res.body()
             if (res.isSuccessful && body != null && body.ok && body.user != null && body.token.isNotBlank()) {
                 cachedToken = body.token
+                ImageAuthHolder.token = body.token
                 sessionManager.saveAuth(body.token, body.user)
                 body.user
             } else {
@@ -140,6 +144,7 @@ class TarrahRepository(
                 val body = res.body()
                 if (res.isSuccessful && body != null && body.ok && body.user != null && body.token.isNotBlank()) {
                     cachedToken = body.token
+                    ImageAuthHolder.token = body.token
                     sessionManager.saveAuth(body.token, body.user)
                     body.user
                 } else {
@@ -173,6 +178,7 @@ class TarrahRepository(
     suspend fun logout() = withContext(Dispatchers.IO) {
         runCatching { api().logout() }
         cachedToken = ""
+        ImageAuthHolder.token = ""
         cache.clearAll()
         sessionManager.clearAuth()
     }
@@ -271,9 +277,58 @@ class TarrahRepository(
 
     suspend fun downloadExamExport(examId: String, format: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
+            val state = sessionManager.current()
+            val tok = state.token
+            cachedToken = tok
+            ImageAuthHolder.token = tok
             val res = api().exportExam(examId, format)
-            if (res.isSuccessful && res.body() != null) res.body()!!.bytes()
-            else throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP ${res.code()})")
+            if (res.isSuccessful && res.body() != null) {
+                return@runCatching res.body()!!.bytes()
+            }
+            // Fallback for older api.php hosts or PATH_INFO limitations: try ?route= and direct PHP script URLs
+            val root = ApiConfig.webRootUrl(state.baseUrl)
+            val fallbackUrls = mutableListOf(
+                "${root}api.php?route=/v1/exams/$examId/export/$format"
+            )
+            when (format) {
+                "docx" -> fallbackUrls.add("${root}export_word.php?exam_id=$examId")
+                "doc" -> fallbackUrls.add("${root}export_word.php?exam_id=$examId&format=doc")
+                "html" -> fallbackUrls.add("${root}export_html.php?exam_id=$examId")
+                "excel", "csv" -> fallbackUrls.add("${root}export_excel.php?exam_id=$examId")
+                "answer_docx" -> fallbackUrls.add("${root}export_answer_word.php?exam_id=$examId")
+                "answer_html" -> fallbackUrls.add("${root}export_answer_html.php?exam_id=$examId")
+                "sheet_docx" -> fallbackUrls.add("${root}export_sheet_word.php?exam_id=$examId")
+                "sheet_html" -> fallbackUrls.add("${root}export_sheet_html.php?exam_id=$examId")
+            }
+            val client = buildClient()
+            for (u in fallbackUrls) {
+                val req = okhttp3.Request.Builder()
+                    .url(u)
+                    .get()
+                    .apply {
+                        if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok")
+                    }
+                    .build()
+                runCatching {
+                    client.newCall(req).execute().use { resp ->
+                        val cType = resp.header("Content-Type").orEmpty().lowercase()
+                        if (resp.isSuccessful && resp.body != null && !cType.contains("application/json")) {
+                            val bytes = resp.body!!.bytes()
+                            // Ensure we didn't get redirected to an HTML login page for binary Word exports
+                            val looksLikeLogin = (format.contains("docx") || format == "doc") &&
+                                bytes.size < 4000 &&
+                                String(bytes, Charsets.UTF_8).contains("<input", ignoreCase = true)
+                            if (bytes.isNotEmpty() && !looksLikeLogin) {
+                                return@runCatching bytes
+                            }
+                        }
+                    }
+                }
+            }
+            if (res.code() == 404) {
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل api.php نسخه جدید را روی هاست جایگزین کنید.")
+            }
+            throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP ${res.code()})")
         }
     }
 

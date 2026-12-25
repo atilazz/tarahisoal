@@ -118,18 +118,30 @@ import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.UpdateExamBody
 import com.blpsoftar.tarahsoal.data.toPersianDigits
+import androidx.compose.material.icons.rounded.Draw
+import androidx.compose.material.icons.rounded.Functions
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import com.blpsoftar.tarahsoal.ui.components.A4PaperPreview
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
 import com.blpsoftar.tarahsoal.ui.components.ImageCropperDialog
+import com.blpsoftar.tarahsoal.ui.components.InlineTableMatch
 import com.blpsoftar.tarahsoal.ui.components.LtrCodeBlockView
+import com.blpsoftar.tarahsoal.ui.components.MathFormulaEditorDialog
 import com.blpsoftar.tarahsoal.ui.components.NativeInlineTableView
 import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
 import com.blpsoftar.tarahsoal.ui.components.ParsedInlineTable
 import com.blpsoftar.tarahsoal.ui.components.RichFormattedText
 import com.blpsoftar.tarahsoal.ui.components.RichTextEditor
+import com.blpsoftar.tarahsoal.ui.components.ShapeAndGraphStudioDialog
+import com.blpsoftar.tarahsoal.ui.components.VisualTableEditorDialog
+import com.blpsoftar.tarahsoal.ui.components.findInlineTableTokens
 import com.blpsoftar.tarahsoal.ui.components.parseMatchingData
+import com.blpsoftar.tarahsoal.ui.components.serializeInlineTableToken
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
 import com.google.gson.Gson
@@ -908,7 +920,14 @@ private fun QuestionEditorFullScreen(
     var matchingData by remember { mutableStateOf(parseMatchingData(initial)) }
 
     var showTableDialog by remember { mutableStateOf(false) }
+    var editingStructuredTableIdx by remember { mutableStateOf<Int?>(null) }
+    var editingInlineTable by remember { mutableStateOf<Pair<String, InlineTableMatch>?>(null) }
+    var showFormulaDialog by remember { mutableStateOf(false) }
+    var showShapeStudioTab by remember { mutableStateOf<Int?>(null) }
     var showMatchingDialog by remember { mutableStateOf(false) }
+
+    val codeInlineTables = remember(codeBlock) { findInlineTableTokens(codeBlock) }
+    val promptInlineTables = remember(prompt) { findInlineTableTokens(prompt) }
 
     BackHandler { onBack() }
 
@@ -987,11 +1006,15 @@ private fun QuestionEditorFullScreen(
                                 images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
                             }
                         }
-                        AttachmentBtn(Icons.Rounded.TableChart, "جدول") { showTableDialog = true }
-                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
-                        AttachmentBtn(Icons.Rounded.Code, "فرمول") {
-                            prompt = if (prompt.isBlank()) "$$\\frac{a}{b}$$" else "$prompt\n$$\\frac{a}{b}$$"
+                        AttachmentBtn(Icons.Rounded.TableChart, "جدول") {
+                            editingStructuredTableIdx = null
+                            editingInlineTable = null
+                            showTableDialog = true
                         }
+                        AttachmentBtn(Icons.Rounded.Functions, "فرمول") { showFormulaDialog = true }
+                        AttachmentBtn(Icons.Rounded.ShowChart, "نمودار") { showShapeStudioTab = 0 }
+                        AttachmentBtn(Icons.Rounded.Draw, "شکل و مدار") { showShapeStudioTab = 2 }
+                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
                     }
                 }
             }
@@ -1034,15 +1057,49 @@ private fun QuestionEditorFullScreen(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("افزودن تصویر، جدول و وصل‌کردنی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش", Modifier.weight(1f)) {
+                    Text("افزودن تصویر، جدول، فرمول، نمودار و وصل‌کردنی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش") {
                             onRequestImageCrop { dataUrl ->
                                 images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
                             }
                         }
-                        AttachmentBtn(Icons.Rounded.TableChart, "جدول جدید", Modifier.weight(1f)) { showTableDialog = true }
-                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی", Modifier.weight(1f)) { showMatchingDialog = true }
+                        AttachmentBtn(Icons.Rounded.TableChart, "جدول جدید") {
+                            editingStructuredTableIdx = null
+                            editingInlineTable = null
+                            showTableDialog = true
+                        }
+                        AttachmentBtn(Icons.Rounded.Functions, "فرمول ریاضی") { showFormulaDialog = true }
+                        AttachmentBtn(Icons.Rounded.ShowChart, "نمودار ریاضی") { showShapeStudioTab = 0 }
+                        AttachmentBtn(Icons.Rounded.Draw, "شکل و مدار") { showShapeStudioTab = 2 }
+                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
+                    }
+
+                    // Show any inline [[TABLE ...]] found in prompt visually with Edit button!
+                    promptInlineTables.forEachIndexed { idx, match ->
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = MaterialTheme.colorScheme.background,
+                            border = BorderStroke(1.dp, EduColors.MintAccent.copy(alpha = 0.5f)),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("جدول درون متن ${toPersianDigits("${idx + 1}")}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                                    Row {
+                                        TextButton(onClick = {
+                                            editingStructuredTableIdx = null
+                                            editingInlineTable = "prompt" to match
+                                            showTableDialog = true
+                                        }) { Text("ویرایش جدول") }
+                                        TextButton(onClick = {
+                                            prompt = prompt.replaceFirst(match.fullToken, "").trim()
+                                        }) { Text("حذف", color = EduColors.Terracotta) }
+                                    }
+                                }
+                                NativeInlineTableView(table = match.parsed, baseUrl = baseUrl, fontSize = 10.sp)
+                            }
+                        }
                     }
 
                     if (images.isNotEmpty()) {
@@ -1072,7 +1129,14 @@ private fun QuestionEditorFullScreen(
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text("جدول ${toPersianDigits("${idx + 1}")} (${toPersianDigits("${t.rowCount}")}×${toPersianDigits("${t.colCount}")})", style = MaterialTheme.typography.labelLarge)
-                                    TextButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }) { Text("حذف", color = EduColors.Terracotta) }
+                                    Row {
+                                        TextButton(onClick = {
+                                            editingInlineTable = null
+                                            editingStructuredTableIdx = idx
+                                            showTableDialog = true
+                                        }) { Text("ویرایش جدول") }
+                                        TextButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }) { Text("حذف", color = EduColors.Terracotta) }
+                                    }
                                 }
                                 if (mat.isNotEmpty()) {
                                     NativeInlineTableView(
@@ -1146,7 +1210,7 @@ private fun QuestionEditorFullScreen(
                 }
             }
 
-            // Card 4: Code Block & Answer Key
+            // Card 4: Code Block & Answer Key (smart visual cards for [[TABLE ...]] stored inside codeBlock!)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -1154,7 +1218,73 @@ private fun QuestionEditorFullScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("کد / متن انگلیسی و پاسخ‌نامه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    OutlinedTextField(codeBlock, { codeBlock = it }, label = { Text(s.codeBlockLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    if (codeInlineTables.isNotEmpty()) {
+                        codeInlineTables.forEachIndexed { idx, match ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.background,
+                                border = BorderStroke(1.2.dp, EduColors.PrimaryBlue.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            "جدول قابل ویرایش ${toPersianDigits("${idx + 1}")}",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = EduColors.DeepIndigo
+                                        )
+                                        Row {
+                                            TextButton(onClick = {
+                                                editingStructuredTableIdx = null
+                                                editingInlineTable = "codeBlock" to match
+                                                showTableDialog = true
+                                            }) { Text("ویرایش جدول") }
+                                            TextButton(onClick = {
+                                                codeBlock = codeBlock.replaceFirst(match.fullToken, "").trim()
+                                            }) { Text("حذف", color = EduColors.Terracotta) }
+                                        }
+                                    }
+                                    NativeInlineTableView(
+                                        table = match.parsed,
+                                        baseUrl = baseUrl,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+                        val remainingCode = codeInlineTables.fold(codeBlock) { acc, m -> acc.replace(m.fullToken, "") }.trim()
+                        if (remainingCode.isNotBlank()) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = remainingCode,
+                                    onValueChange = { nv ->
+                                        val preserved = codeInlineTables.joinToString("\n") { it.fullToken }
+                                        codeBlock = if (nv.isBlank()) preserved else "$nv\n$preserved"
+                                    },
+                                    label = { Text("متن / کد اضافی (چپ‌چین)") },
+                                    minLines = 2,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                            }
+                        }
+                    } else {
+                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                            OutlinedTextField(
+                                value = codeBlock,
+                                onValueChange = { codeBlock = it },
+                                label = { Text(s.codeBlockLabel) },
+                                minLines = 3,
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
                     OutlinedTextField(answerText, { answerText = it }, label = { Text(s.answerLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -1174,11 +1304,70 @@ private fun QuestionEditorFullScreen(
     }
 
     if (showTableDialog) {
-        TableBuilderDialog(
-            onDismiss = { showTableDialog = false },
-            onAddTable = { tbl ->
-                tables = tables + tbl
+        val inlineTarget = editingInlineTable
+        val structIdx = editingStructuredTableIdx
+        val initParsed: ParsedInlineTable? = when {
+            inlineTarget != null -> inlineTarget.second.parsed
+            structIdx != null -> tables.getOrNull(structIdx)?.let { t ->
+                ParsedInlineTable(t.widthPercent, t.align, t.headerRow, t.direction == "ltr", t.outerBorder, t.innerBorder, t.matrix())
+            }
+            else -> null
+        }
+        val initCellAlign = inlineTarget?.second?.cellAlign ?: "center"
+        VisualTableEditorDialog(
+            initialTable = initParsed,
+            initialCellAlign = initCellAlign,
+            title = if (initParsed == null) "ساخت و درج جدول بردردار" else "ویرایش جدول سوال",
+            onDismiss = {
                 showTableDialog = false
+                editingInlineTable = null
+                editingStructuredTableIdx = null
+            },
+            onConfirm = { parsed, cellAlign, structured ->
+                when {
+                    inlineTarget != null -> {
+                        val updatedToken = serializeInlineTableToken(parsed, cellAlign)
+                        if (inlineTarget.first == "codeBlock") {
+                            codeBlock = codeBlock.replaceFirst(inlineTarget.second.fullToken, updatedToken)
+                        } else {
+                            prompt = prompt.replaceFirst(inlineTarget.second.fullToken, updatedToken)
+                        }
+                    }
+                    structIdx != null -> {
+                        tables = tables.mapIndexed { i, old -> if (i == structIdx) structured.copy(id = old.id) else old }
+                    }
+                    else -> {
+                        tables = tables + structured
+                    }
+                }
+                showTableDialog = false
+                editingInlineTable = null
+                editingStructuredTableIdx = null
+            }
+        )
+    }
+
+    if (showFormulaDialog) {
+        MathFormulaEditorDialog(
+            onDismiss = { showFormulaDialog = false },
+            onInsert = { snippet ->
+                prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+                showFormulaDialog = false
+            }
+        )
+    }
+
+    showShapeStudioTab?.let { startTab ->
+        ShapeAndGraphStudioDialog(
+            initialTab = startTab,
+            onDismiss = { showShapeStudioTab = null },
+            onInsertImage = { dataUrl, caption ->
+                images = images + QuestionImage(
+                    id = "fig_${System.currentTimeMillis()}",
+                    dataUrl = dataUrl,
+                    caption = caption
+                )
+                showShapeStudioTab = null
             }
         )
     }
@@ -1302,64 +1491,6 @@ private fun AttachmentBtn(icon: ImageVector, label: String, modifier: Modifier =
         Spacer(Modifier.width(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
     }
-}
-
-@Composable
-private fun TableBuilderDialog(onDismiss: () -> Unit, onAddTable: (QuestionTable) -> Unit) {
-    var rows by remember { mutableIntStateOf(2) }
-    var cols by remember { mutableIntStateOf(3) }
-    var headerRow by remember { mutableStateOf(true) }
-    var cells by remember { mutableStateOf(List(2) { r -> List(3) { c -> if (r == 0) "ستون ${toPersianDigits("${c + 1}")}" else "" } }) }
-
-    fun resize(r: Int, c: Int) {
-        val nr = r.coerceIn(1, 6)
-        val nc = c.coerceIn(1, 5)
-        rows = nr; cols = nc
-        cells = List(nr) { ri -> List(nc) { ci -> cells.getOrNull(ri)?.getOrNull(ci).orEmpty() } }
-    }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("ساخت جدول سوال") },
-        text = {
-            Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("سطر: ${toPersianDigits("$rows")}", style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { resize(rows - 1, cols) }) { Text("-") }
-                    TextButton(onClick = { resize(rows + 1, cols) }) { Text("+") }
-                    Text("ستون: ${toPersianDigits("$cols")}", style = MaterialTheme.typography.labelLarge)
-                    TextButton(onClick = { resize(rows, cols - 1) }) { Text("-") }
-                    TextButton(onClick = { resize(rows, cols + 1) }) { Text("+") }
-                }
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                    Text("سطر اول سربرگ باشد", style = MaterialTheme.typography.bodySmall)
-                    Switch(checked = headerRow, onCheckedChange = { headerRow = it }, colors = highContrastSwitchColors())
-                }
-                cells.forEachIndexed { r, row ->
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        row.forEachIndexed { c, v ->
-                            OutlinedTextField(
-                                value = v,
-                                onValueChange = { nv ->
-                                    cells = cells.mapIndexed { ri, rr ->
-                                        if (ri == r) rr.mapIndexed { ci, cc -> if (ci == c) nv else cc } else rr
-                                    }
-                                },
-                                singleLine = true,
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            Button(onClick = {
-                onAddTable(QuestionTable.fromMatrix(id = "tbl_${System.currentTimeMillis()}", data = cells, headerRow = headerRow))
-            }) { Text("افزودن جدول") }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
-    )
 }
 
 @Composable

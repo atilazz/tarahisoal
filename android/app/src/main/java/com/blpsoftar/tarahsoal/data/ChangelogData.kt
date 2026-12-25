@@ -3,6 +3,31 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.96.0",
+            date = "1405/10/04",
+            titleFa = "استودیوهای جدول، فرمول و رسم شکل/مدار + اصلاح زوم A4، خروجی ۴۰۴، گالری و بانک سوال",
+            titleEn = "Visual Table, Formula & Shape/Graph Studios + Fixed A4 Pinch-Zoom, Export 404, Media & Question Picker",
+            itemsFa = listOf(
+                "رفع کامل تداخل اسکرول در برگه A4: زوم و زوم‌اوت روان با دو انگشت و جابجایی با یک انگشت",
+                "بازسازی دقیق سربرگ کلاسیک مدارس و قالب تایم‌لاین مدرن مطابق نسخه وب",
+                "رفع خطای ۴۰۴ خروجی‌ها در api.php و افزودن مسیرهای جایگزین خودکار در اپلیکیشن",
+                "رفع نمایش فایل‌ها و تصاویر آپلود شده (اتصال به جدول user_uploads و احراز هویت Bearer Token)",
+                "امکان مشاهده و انتخاب تکی سوالات در بانک سوالات عمومی و افزودن به هر آزمون دلخواه",
+                "حذف نوار سفید بالای صفحات، محدود کردن تنظیمات سرور به مدیر کل با نمایش چپ‌چین و مرتب",
+                "افزودن ویرایشگر بصری جدول (پشتیبانی کامل از [[TABLE]] داخل codeBlock و متن)، استودیو فرمول ریاضی و طراح شکل، مدار و نمودار سهمی"
+            ),
+            itemsEn = listOf(
+                "Fixed two-finger pinch-to-zoom and single-finger pan on A4 paper preview",
+                "Rebuilt classic Ministry of Education grid and timeline_modern layouts to match web exactly",
+                "Fixed 404 export regex bug in api.php plus multi-route export fallbacks on Android",
+                "Fixed media gallery loading by querying user_uploads and sending Bearer token auth for images",
+                "Added individual question browser and multi-select import inside Public Question Bank",
+                "Unified edge-to-edge top bar styling and restricted Server URL settings card strictly to Super Admin",
+                "Added Visual Table Editor (including [[TABLE]] inside codeBlock), Math Formula Editor, and Shape/Circuit/Parabola Studio"
+            ),
+            tags = listOf("android", "web", "editor", "ui", "bank")
+        ),
+        ChangelogEntry(
             version = "0.95.0",
             date = "1405/10/04",
             titleFa = "آیکون‌های رسمی جدید + تجربه کاربری حرفه‌ای شبیه وردپرس + ذخیره کامل سربرگ",

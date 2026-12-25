@@ -21,8 +21,8 @@ enum class AppSection(val key: String, val isAdminOnly: Boolean = false) {
 }
 
 object ApiConfig {
-    const val APP_VERSION = "0.95.0"
-    const val VERSION_CODE = 95
+    const val APP_VERSION = "0.96.0"
+    const val VERSION_CODE = 96
     const val PACKAGE_ID = "com.blpsoftar.tarahsoal"
     const val STORAGE_FOLDER_NAME = "tarahsaol"
 

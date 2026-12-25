@@ -97,7 +97,9 @@ import com.blpsoftar.tarahsoal.config.AppSection
 import com.blpsoftar.tarahsoal.data.AppLanguage
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import androidx.compose.runtime.LaunchedEffect
 import com.blpsoftar.tarahsoal.ui.components.AnimatedGradientSurface
+import com.blpsoftar.tarahsoal.ui.components.ImageAuthHolder
 import com.blpsoftar.tarahsoal.ui.components.PulsingStatusDot
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.i18n.stringsFor
@@ -133,6 +135,22 @@ class MainActivity : ComponentActivity() {
             val current = session ?: return@setContent
             val strings = stringsFor(current.language)
             val direction = if (current.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
+
+            LaunchedEffect(current.darkMode, current.token) {
+                ImageAuthHolder.token = current.token
+                val barStyle = if (current.darkMode) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                }
+                // Keep crisp light status-bar icons over our deep blue top header bar, and adapt nav bar to theme
+                val navStyle = if (current.darkMode) {
+                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = navStyle)
+            }
 
             CompositionLocalProvider(
                 LocalAppStrings provides strings,
@@ -383,14 +401,17 @@ private fun PureNativeShell(
     ) {
         Scaffold(
             topBar = {
-                Column {
+                AnimatedGradientSurface(shape = RoundedCornerShape(0.dp), modifier = Modifier.fillMaxWidth()) {
                     TopAppBar(
+                        expandedHeight = 52.dp,
                         colors = TopAppBarDefaults.topAppBarColors(
-                            containerColor = MaterialTheme.colorScheme.surface
+                            containerColor = Color.Transparent,
+                            navigationIconContentColor = Color.White,
+                            titleContentColor = Color.White
                         ),
                         navigationIcon = {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                                Icon(Icons.Rounded.Menu, contentDescription = "Menu")
+                                Icon(Icons.Rounded.Menu, contentDescription = "Menu", tint = Color.White)
                             }
                         },
                         title = {
@@ -424,13 +445,13 @@ private fun PureNativeShell(
                                     },
                                     style = MaterialTheme.typography.titleMedium,
                                     fontWeight = FontWeight.Bold,
+                                    color = Color.White,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.7.dp)
                 }
             },
             bottomBar = {
@@ -477,6 +498,7 @@ private fun PureNativeShell(
                         )
                         AppSection.PUBLIC_BANK -> PublicBankScreen(
                             repository = repository,
+                            baseUrl = session.baseUrl,
                             onClonedExam = { openExam(it) }
                         )
                         AppSection.MEDIA -> MediaLibraryScreen(

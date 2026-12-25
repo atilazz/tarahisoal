@@ -81,6 +81,9 @@ function api_get_bearer_token(): string {
     if (preg_match('/^Bearer\\s+(.+)$/i', trim($hdr), $m)) {
         return trim($m[1]);
     }
+    if (!empty($_GET['token'])) {
+        return trim((string)$_GET['token']);
+    }
     return '';
 }
 
@@ -226,7 +229,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.95.0',
+        'appVersion' => 'v0.96.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -366,7 +369,7 @@ if ($method === 'GET' && $route === '/changelog') {
         'ok' => true,
         'entries' => [
             [
-                'version' => '0.95.0',
+                'version' => '0.96.0',
                 'date' => '1405/10/04',
                 'titleFa' => 'آیکون جدید + تجربه کاربری حرفه‌ای الهام‌گرفته از وردپرس + ذخیره کامل سربرگ در API',
                 'titleEn' => 'New Launcher Icons + WordPress-Inspired Native UX + Full Header API Persistence',
@@ -654,8 +657,8 @@ if ($method === 'POST' && preg_match('#^/public-bank/(\\d+)/clone$#', $route, $m
     api_json_out(['ok' => true, 'id' => (string)$newId, 'questionCount' => count($qs)], 201);
 }
 
-// Single Exam & Questions
-if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $route, $m)) {
+// Single Exam & Questions (+ Exports)
+if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
     $examId = (int)$m[1];
     $sub = $m[2] ?? '';
     $qId = isset($m[3]) ? (int)$m[3] : 0;
@@ -923,9 +926,13 @@ if (strpos($route, '/admin/') === 0) {
         $totalQuestions = (int)$pdo->query("SELECT COUNT(*) FROM questions")->fetchColumn();
         $totalStorage = 0;
         try {
-            $totalStorage = (int)$pdo->query("SELECT COALESCE(SUM(size_bytes), 0) FROM user_files")->fetchColumn();
+            $totalStorage = (int)$pdo->query("SELECT COALESCE(SUM(size_bytes), 0) FROM user_uploads")->fetchColumn();
         } catch (Throwable $e) {
-            $totalStorage = 0;
+            try {
+                $totalStorage = (int)$pdo->query("SELECT COALESCE(SUM(size_bytes), 0) FROM user_files")->fetchColumn();
+            } catch (Throwable $e2) {
+                $totalStorage = 0;
+            }
         }
         api_json_out([
             'ok' => true,
@@ -936,7 +943,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.95.0',
+                'serverVersion' => 'v0.96.0',
             ],
         ]);
     }
@@ -1057,27 +1064,72 @@ if (strpos($route, '/admin/') === 0) {
     }
 }
 
-// Media Library (authenticated teacher/admin)
+// Media Library (authenticated teacher/admin — reads primary web table user_uploads with legacy fallback)
+if (preg_match('#^/media/(\\d+)/file$#', $route, $m) && $method === 'GET') {
+    $mid = (int)$m[1];
+    $row = null;
+    try {
+        $stF = $pdo->prepare("SELECT * FROM user_uploads WHERE id = ? LIMIT 1");
+        $stF->execute([$mid]);
+        $row = $stF->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) { $row = null; }
+    if (!$row) {
+        try {
+            $stF2 = $pdo->prepare("SELECT * FROM user_files WHERE id = ? LIMIT 1");
+            $stF2->execute([$mid]);
+            $row = $stF2->fetch(PDO::FETCH_ASSOC) ?: null;
+        } catch (Throwable $e2) { $row = null; }
+    }
+    if (!$row) api_json_out(['ok' => false, 'error' => 'فایل یافت نشد.'], 404);
+    $canView = ((int)($row['user_id'] ?? 0) === $uid) || $isAdmin || ((string)($row['category'] ?? '') === 'avatar');
+    if (!$canView) api_json_out(['ok' => false, 'error' => 'عدم دسترسی به فایل.'], 403);
+    $stored = (string)($row['stored_name'] ?? $row['file_name'] ?? '');
+    $baseDir = realpath(__DIR__ . '/uploads');
+    $absPath = ($baseDir && $stored !== '') ? realpath($baseDir . DIRECTORY_SEPARATOR . basename($stored)) : false;
+    if (!$baseDir || !$absPath || strpos($absPath, $baseDir . DIRECTORY_SEPARATOR) !== 0 || !is_file($absPath)) {
+        api_json_out(['ok' => false, 'error' => 'فایل روی سرور یافت نشد.'], 404);
+    }
+    $mime = (string)($row['mime_type'] ?? 'image/png');
+    header('Content-Type: ' . $mime);
+    header('Content-Length: ' . filesize($absPath));
+    header('Cache-Control: private, max-age=86400');
+    readfile($absPath);
+    exit;
+}
 if ($route === '/media' && $method === 'GET') {
     $rows = [];
+    $isLegacy = false;
     try {
         $stM = $isAdmin
-            ? $pdo->query("SELECT * FROM user_files ORDER BY id DESC LIMIT 200")
-            : $pdo->prepare("SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 200");
+            ? $pdo->query("SELECT * FROM user_uploads ORDER BY id DESC LIMIT 200")
+            : $pdo->prepare("SELECT * FROM user_uploads WHERE user_id = ? ORDER BY id DESC LIMIT 200");
         if (!$isAdmin) { $stM->execute([$uid]); }
         $rows = $stM->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
-        $rows = [];
+        $isLegacy = true;
+        try {
+            $stM2 = $isAdmin
+                ? $pdo->query("SELECT * FROM user_files ORDER BY id DESC LIMIT 200")
+                : $pdo->prepare("SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 200");
+            if (!$isAdmin) { $stM2->execute([$uid]); }
+            $rows = $stM2->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e2) {
+            $rows = [];
+        }
     }
     $items = [];
     $used = 0;
     foreach ($rows as $r) {
         $sz = (int)($r['size_bytes'] ?? 0);
         $used += $sz;
+        $rid = (int)$r['id'];
+        $url = (!$isLegacy)
+            ? ('api.php/v1/media/' . $rid . '/file')
+            : (string)($r['public_url'] ?? ('api.php/v1/media/' . $rid . '/file'));
         $items[] = [
-            'id' => (string)$r['id'],
+            'id' => (string)$rid,
             'fileName' => (string)($r['original_name'] ?? $r['file_name'] ?? 'image.png'),
-            'url' => (string)($r['public_url'] ?? ('media.php?id=' . (int)$r['id'])),
+            'url' => $url,
             'mimeType' => (string)($r['mime_type'] ?? 'image/png'),
             'sizeBytes' => $sz,
             'usageCount' => (int)($r['usage_count'] ?? 0),
@@ -1109,27 +1161,43 @@ if ($route === '/media/upload' && $method === 'POST') {
     if (!is_dir($uDir)) @mkdir($uDir, 0755, true);
     $storedName = 'img_' . $uid . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;
     @file_put_contents($uDir . '/' . $storedName, $bytes);
+    $fid = $storedName;
     $pubUrl = 'uploads/' . $storedName;
     try {
-        $pdo->prepare("INSERT INTO user_files (user_id, original_name, file_name, public_url, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$uid, $name, $storedName, $pubUrl, $mime, strlen($bytes), date('c')]);
+        $pdo->prepare("INSERT INTO user_uploads (user_id, original_name, stored_name, mime_type, size_bytes, category, created_at) VALUES (?, ?, ?, ?, ?, 'image', ?)")
+            ->execute([$uid, $name, $storedName, $mime, strlen($bytes), date('Y-m-d H:i:s')]);
         $fid = (string)$pdo->lastInsertId();
+        $pubUrl = 'api.php/v1/media/' . $fid . '/file';
     } catch (Throwable $e) {
-        $fid = $storedName;
+        try {
+            $pdo->prepare("INSERT INTO user_files (user_id, original_name, file_name, public_url, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$uid, $name, $storedName, $pubUrl, $mime, strlen($bytes), date('c')]);
+            $fid = (string)$pdo->lastInsertId();
+        } catch (Throwable $e2) {}
     }
     api_json_out(['ok' => true, 'item' => ['id' => $fid, 'fileName' => $name, 'url' => $pubUrl, 'mimeType' => $mime, 'sizeBytes' => strlen($bytes), 'usageCount' => 0, 'createdAt' => date('c')]], 201);
 }
 if (preg_match('#^/media/([^/]+)$#', $route, $m) && $method === 'DELETE') {
     $mid = (string)$m[1];
     try {
-        $stD = $pdo->prepare("SELECT * FROM user_files WHERE id = ? LIMIT 1");
+        $stD = $pdo->prepare("SELECT * FROM user_uploads WHERE id = ? LIMIT 1");
         $stD->execute([$mid]);
         $row = $stD->fetch(PDO::FETCH_ASSOC);
         if ($row && ($isAdmin || (int)$row['user_id'] === $uid)) {
-            $pdo->prepare("DELETE FROM user_files WHERE id = ?")->execute([$row['id']]);
-            if (!empty($row['file_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row['file_name']));
+            $pdo->prepare("DELETE FROM user_uploads WHERE id = ?")->execute([$row['id']]);
+            if (!empty($row['stored_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row['stored_name']));
         }
-    } catch (Throwable $e) {}
+    } catch (Throwable $e) {
+        try {
+            $stD2 = $pdo->prepare("SELECT * FROM user_files WHERE id = ? LIMIT 1");
+            $stD2->execute([$mid]);
+            $row2 = $stD2->fetch(PDO::FETCH_ASSOC);
+            if ($row2 && ($isAdmin || (int)$row2['user_id'] === $uid)) {
+                $pdo->prepare("DELETE FROM user_files WHERE id = ?")->execute([$row2['id']]);
+                if (!empty($row2['file_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row2['file_name']));
+            }
+        } catch (Throwable $e2) {}
+    }
     api_json_out(['ok' => true, 'deleted' => true]);
 }
 

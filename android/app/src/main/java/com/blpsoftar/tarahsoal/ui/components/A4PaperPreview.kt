@@ -3,14 +3,17 @@ package com.blpsoftar.tarahsoal.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,7 +24,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ZoomIn
@@ -44,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
@@ -53,6 +56,8 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -70,10 +75,11 @@ import com.blpsoftar.tarahsoal.ui.theme.EduColors
 import com.google.gson.Gson
 
 private val PaperInk = Color(0xFF111827)
-private val PaperMuted = Color(0xFF4B5563)
-private val PaperBorder = Color(0xFF111827)
+private val PaperMuted = Color(0xFF475569)
+private val PaperBorder = Color(0xFF0F172A)
 private val PaperSoftBg = Color(0xFFF3F4F6)
 private val PaperLightBorder = Color(0xFF9CA3AF)
+private val ModernHeaderBg = Color(0xFFF8FAFC)
 
 @Composable
 fun A4PaperPreview(
@@ -82,18 +88,18 @@ fun A4PaperPreview(
     modifier: Modifier = Modifier
 ) {
     var previewMode by remember { mutableIntStateOf(0) } // 0=exam, 1=answer key, 2=student sheet
-    var keyStyle by remember { mutableStateOf("grid") } // grid, bubble, list
-    var sheetStyle by remember { mutableStateOf("descriptive") } // descriptive, optical_mcq
+    var keyStyle by remember { mutableStateOf("grid") }
+    var sheetStyle by remember { mutableStateOf("descriptive") }
     var userScale by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
+    var paperHeightPx by remember { mutableFloatStateOf(1400f) }
 
-    val effectiveDigitMode = remember(exam.header.digitMode) {
-        if (exam.header.digitMode == "auto") "persian" else exam.header.digitMode
-    }
+    val effectiveDigitMode = if (exam.header.digitMode == "auto") "persian" else exam.header.digitMode
+    val templateKey = exam.header.headerTemplate.ifBlank { "classic" }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        // Preview Mode Bar
+        // Preview Mode & Zoom Bar
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -108,24 +114,27 @@ fun A4PaperPreview(
             ).forEach { (idx, label) ->
                 FilterChip(
                     selected = previewMode == idx,
-                    onClick = { previewMode = idx },
+                    onClick = { previewMode = idx; panY = 0f; panX = 0f },
                     label = { Text(label, style = MaterialTheme.typography.labelSmall) }
                 )
             }
             Spacer(Modifier.width(4.dp))
-            IconButton(onClick = { userScale = (userScale - 0.2f).coerceAtLeast(0.7f) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.ZoomOut, null, modifier = Modifier.size(18.dp))
-            }
-            Text(toPersianDigits("${(userScale * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall)
-            IconButton(onClick = { userScale = (userScale + 0.25f).coerceAtMost(3.5f) }, modifier = Modifier.size(32.dp)) {
-                Icon(Icons.Rounded.ZoomIn, null, modifier = Modifier.size(18.dp))
-            }
+            IconButton(
+                onClick = {
+                    userScale = (userScale - 0.25f).coerceAtLeast(0.6f)
+                    if (userScale <= 1.02f) panX = 0f
+                },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Rounded.ZoomOut, null, modifier = Modifier.size(18.dp)) }
+            Text(toPersianDigits("${(userScale * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+            IconButton(
+                onClick = { userScale = (userScale + 0.3f).coerceAtMost(4.0f) },
+                modifier = Modifier.size(32.dp)
+            ) { Icon(Icons.Rounded.ZoomIn, null, modifier = Modifier.size(18.dp)) }
             IconButton(
                 onClick = { userScale = 1f; panX = 0f; panY = 0f },
                 modifier = Modifier.size(32.dp)
-            ) {
-                Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp))
-            }
+            ) { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) }
         }
 
         if (previewMode == 1) {
@@ -150,94 +159,342 @@ fun A4PaperPreview(
             }
         }
 
-        // True Scaled A4 Paper Canvas with Pinch-to-Zoom & Free Pan!
-        // Virtual A4 width is 640.dp; initially scaled down smoothly so the full A4 sheet fits on phone screen!
+        // Single Unified Multi-Touch Canvas (NO competing verticalScroll so 2-finger pinch-to-zoom works silky-smooth!)
+        val density = LocalDensity.current
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
                 .clip(RoundedCornerShape(14.dp))
-                .background(Color(0xFF94A3B8))
+                .background(Color(0xFF64748B))
+                .clipToBounds()
+                .pointerInput(Unit) {
+                    detectTapGestures(
+                        onDoubleTap = {
+                            if (userScale > 1.35f) {
+                                userScale = 1f
+                                panX = 0f
+                                panY = 0f
+                            } else {
+                                userScale = 2.0f
+                            }
+                        }
+                    )
+                }
                 .pointerInput(Unit) {
                     detectTransformGestures { _, pan, gestureZoom, _ ->
-                        val nextScale = (userScale * gestureZoom).coerceIn(0.65f, 3.8f)
+                        val nextScale = (userScale * gestureZoom).coerceIn(0.6f, 4.0f)
+                        val vw = size.width.toFloat().coerceAtLeast(1f)
+                        val vh = size.height.toFloat().coerceAtLeast(1f)
+                        val baseA4Px = with(density) { 640.dp.toPx() }
+                        val fitScale = ((vw - with(density) { 20.dp.toPx() }) / baseA4Px).coerceIn(0.4f, 1.0f)
+                        val effectiveScale = fitScale * nextScale
+
+                        val maxPanX = ((baseA4Px * effectiveScale - vw) * 0.5f + with(density) { 40.dp.toPx() }).coerceAtLeast(0f)
+                        val scaledH = paperHeightPx * effectiveScale
+                        val minPanY = -(scaledH - vh + with(density) { 64.dp.toPx() }).coerceAtLeast(0f)
+
                         userScale = nextScale
-                        if (nextScale > 1.02f) {
-                            panX = (panX + pan.x).coerceIn(-1200f, 1200f)
-                        } else {
-                            panX = 0f
-                        }
-                        panY = (panY + pan.y).coerceIn(-2800f, 2800f)
+                        panX = if (nextScale <= 1.02f) 0f else (panX + pan.x).coerceIn(-maxPanX, maxPanX)
+                        panY = (panY + pan.y).coerceIn(minPanY, with(density) { 16.dp.toPx() })
                     }
-                }
+                },
+            contentAlignment = Alignment.TopCenter
         ) {
             val baseA4Width = 640.dp
-            val fitScale = ((maxWidth - 16.dp).value / baseA4Width.value).coerceIn(0.45f, 1.0f)
+            val fitScale = ((maxWidth - 16.dp).value / baseA4Width.value).coerceIn(0.4f, 1.0f)
             val finalScale = fitScale * userScale
 
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.TopCenter
-            ) {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                    Surface(
-                        color = Color.White,
-                        shadowElevation = 10.dp,
-                        shape = RoundedCornerShape(2.dp),
-                        modifier = Modifier
-                            .padding(vertical = 10.dp)
-                            .requiredWidth(baseA4Width)
-                            .graphicsLayer {
-                                transformOrigin = TransformOrigin(0.5f, 0f)
-                                scaleX = finalScale
-                                scaleY = finalScale
-                                translationX = panX
-                                translationY = panY
-                            }
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 24.dp, vertical = 24.dp),
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (exam.header.showHeader && exam.header.headerTemplate != "none") {
-                                OfficialHeaderPreview(exam.title, exam.header, baseUrl, effectiveDigitMode)
-                            }
-
-                            when (previewMode) {
-                                0 -> ExamQuestionsSheet(exam, baseUrl, effectiveDigitMode)
-                                1 -> AnswerKeySheet(exam, keyStyle, effectiveDigitMode, baseUrl)
-                                2 -> StudentAnswerSheet(exam, sheetStyle, effectiveDigitMode)
-                            }
-
-                            Spacer(Modifier.height(10.dp))
-                            HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
-                            Text(
-                                text = applyDigitMode(exam.header.footerMessage.ifBlank { "موفق و پیروز باشید" }, effectiveDigitMode),
-                                color = PaperMuted,
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center,
-                                modifier = Modifier.fillMaxWidth()
-                            )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Surface(
+                    color = Color.White,
+                    shadowElevation = 10.dp,
+                    shape = RoundedCornerShape(2.dp),
+                    modifier = Modifier
+                        .padding(top = 10.dp)
+                        .requiredWidth(baseA4Width)
+                        .onSizeChanged { paperHeightPx = it.height.toFloat() }
+                        .graphicsLayer {
+                            transformOrigin = TransformOrigin(0.5f, 0f)
+                            scaleX = finalScale
+                            scaleY = finalScale
+                            translationX = panX
+                            translationY = panY
                         }
+                ) {
+                    val totalScore = exam.questions.sumOf { it.score.replace(",", ".").toDoubleOrNull() ?: 0.0 }
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 24.dp, vertical = 22.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (templateKey == "classic") 0.dp else 12.dp)
+                    ) {
+                        if (exam.header.showHeader && templateKey != "none") {
+                            OfficialHeaderPreview(exam.title, exam.header, baseUrl, effectiveDigitMode, totalScore)
+                        }
+
+                        when (previewMode) {
+                            0 -> ExamQuestionsSheet(exam, templateKey, baseUrl, effectiveDigitMode)
+                            1 -> AnswerKeySheet(exam, keyStyle, effectiveDigitMode, baseUrl)
+                            2 -> StudentAnswerSheet(exam, sheetStyle, effectiveDigitMode)
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        HorizontalDivider(color = PaperLightBorder, thickness = 0.7.dp)
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = applyDigitMode(exam.header.footerMessage.ifBlank { "موفق و پیروز باشید" }, effectiveDigitMode),
+                            color = PaperMuted,
+                            fontSize = 10.5.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
+            }
+
+            // Subtle pinch hint chip at bottom
+            Surface(
+                color = Color.Black.copy(alpha = 0.45f),
+                shape = RoundedCornerShape(999.dp),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 8.dp)
+            ) {
+                Text(
+                    text = "بزرگ‌نمایی با دو انگشت • جابجایی با یک انگشت • دوبار ضربه برای زوم",
+                    color = Color.White,
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                )
             }
         }
     }
 }
 
+private fun formatScoreStr(score: Double): String {
+    return if (score % 1.0 == 0.0) score.toInt().toString() else String.format("%.2f", score).trimEnd('0').trimEnd('.')
+}
+
 @Composable
-private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String, d: String) {
+private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String, d: String, totalScore: Double) {
     val mainTitle = h.examTitleAndYear.ifBlank { title.ifBlank { "آزمون پایانی" } }
     val officeLine = listOf(h.provinceOffice, h.districtOffice, h.schoolAndShift).filter { it.isNotBlank() }.joinToString(" — ")
     val gradeText = h.gradeLevel.ifBlank { h.examGrade.ifBlank { "........" } }
+    val trackText = h.fieldOfStudy.ifBlank { h.examTrack }
+    val gradeAndTrack = listOf(gradeText, trackText).filter { it.isNotBlank() }.joinToString(" – ")
+    val tpl = h.headerTemplate.ifBlank { "classic" }
 
-    when (h.headerTemplate) {
+    when (tpl) {
         "none" -> Unit
+
+        // Exact match to reference screenshot `image_7910e4d5.png` (timeline_modern)!
+        "timeline_modern" -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Min)
+                    .background(ModernHeaderBg)
+            ) {
+                // Thick solid dark accent bar on the RIGHT edge (start in RTL)
+                Box(
+                    modifier = Modifier
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(PaperBorder)
+                )
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    val topLine = listOf(
+                        "به نام خدا",
+                        h.schoolAndShift.ifBlank { h.provinceOffice },
+                        h.examTitleAndYear
+                    ).filter { it.isNotBlank() }.joinToString(" • ")
+                    Text(applyDigitMode(topLine, d), fontSize = 9.5.sp, color = PaperMuted)
+                    Text(
+                        applyDigitMode(title.ifBlank { mainTitle }, d),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = PaperBorder
+                    )
+                    val metaLine = buildList {
+                        add("درس: ${h.courseName.ifBlank { "........" }}")
+                        add("مدرس: ${h.teacherName.ifBlank { "........" }}")
+                        add("تاریخ: ${h.examDate.ifBlank { "..../../.." }}")
+                        add("مدت: ${h.duration.ifBlank { "90 دقیقه" }}")
+                        add("بارم کل: ${formatScoreStr(totalScore)}")
+                    }.joinToString(" • ")
+                    Text(applyDigitMode(metaLine, d), fontSize = 10.sp, color = Color(0xFF1E293B))
+                    Text(
+                        text = "نام و نام خانوادگی: ..........................    کد: ............    کلاس: ${h.className.ifBlank { "........" }}",
+                        fontSize = 9.5.sp,
+                        color = Color(0xFF334155)
+                    )
+                    Text(
+                        text = applyDigitMode(h.examInstruction.ifBlank { "پاسخ‌ها را خوانا و با خودکار آبی یا مشکی بنویسید." }, d),
+                        fontSize = 9.sp,
+                        color = Color(0xFF64748B)
+                    )
+                }
+            }
+        }
+
+        // Exact match to reference screenshot `image_65edee56.png` (classic Iranian Ministry of Education grid)!
+        "classic" -> {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(1.4.dp, PaperBorder)
+            ) {
+                // Top 4-row official table: Labels | Values | Merged Center Office/School/Title | Seat/Date | Merged Stamp
+                Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                    // Right Block (Col 1 + Col 2 + Col 3 + Col 4)
+                    Column(modifier = Modifier.weight(4.65f)) {
+                        Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                            // Col 1 & Col 2: Student Info (4 rows)
+                            Column(modifier = Modifier.weight(1.9f)) {
+                                ClassicPairCell("نام :", "", d)
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                ClassicPairCell("نام خانوادگی:", "", d)
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                ClassicPairCell("پایه و رشته :", gradeAndTrack, d)
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                ClassicPairCell("نام درس:", h.courseName, d, boldVal = true)
+                            }
+                            VerticalCellRule()
+                            // Col 3: Center Office / District / School / Exam Title & Year
+                            Column(modifier = Modifier.weight(1.85f).fillMaxHeight()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(1.45f).padding(horizontal = 4.dp, vertical = 3.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = applyDigitMode(h.provinceOffice.ifBlank { "اداره کل آموزش و پرورش" }, d),
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PaperInk,
+                                        textAlign = TextAlign.Center,
+                                        lineHeight = 13.sp
+                                    )
+                                }
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(0.95f).padding(horizontal = 4.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = applyDigitMode(h.districtOffice.ifBlank { "مدیریت آموزش و پرورش" }, d),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = PaperInk,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(0.95f).padding(horizontal = 4.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = applyDigitMode(h.schoolAndShift.ifBlank { "نام دبیرستان / هنرستان" }, d),
+                                        fontSize = 9.sp,
+                                        color = PaperInk,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(0.95f).padding(horizontal = 4.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = applyDigitMode(mainTitle, d),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        color = PaperInk,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            VerticalCellRule()
+                            // Col 4: Seat Number + Date
+                            Column(modifier = Modifier.weight(0.95f).fillMaxHeight()) {
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(1.45f).padding(horizontal = 3.dp, vertical = 3.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("شماره صندلی", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = PaperInk, textAlign = TextAlign.Center)
+                                }
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                Box(modifier = Modifier.fillMaxWidth().weight(1.9f))
+                                HorizontalDivider(color = PaperBorder, thickness = 0.8.dp)
+                                Box(
+                                    modifier = Modifier.fillMaxWidth().weight(0.95f).padding(horizontal = 3.dp, vertical = 2.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        applyDigitMode("تاریخ : ${h.examDate.ifBlank { "..../../.." }}", d),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Medium,
+                                        color = PaperInk,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+                    }
+                    VerticalCellRule()
+                    // Col 5: Merged Stamp Cell ("مهر دبیرستان")
+                    Box(
+                        modifier = Modifier.weight(1.0f).fillMaxHeight().padding(4.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = h.stampText.ifBlank { "مهر دبیرستان" },
+                            fontSize = 10.sp,
+                            color = Color(0xFF6B7280),
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+
+                HorizontalDivider(color = PaperBorder, thickness = 0.9.dp)
+
+                // Row 5: Teacher | Start time | Duration | Page count | Page: 1
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    ClassicMetaCell("نام دبیر:", weight = 0.72f, bold = true)
+                    VerticalCellRule()
+                    ClassicMetaCell(h.teacherName.ifBlank { "........" }, weight = 1.0f, align = TextAlign.Center)
+                    VerticalCellRule()
+                    ClassicMetaCell(applyDigitMode("ساعت شروع : ${h.startTime}", d), weight = 1.0f, bold = true)
+                    VerticalCellRule()
+                    ClassicMetaCell(applyDigitMode("مدت امتحان: ${h.duration.ifBlank { "90 دقیقه" }}", d), weight = 1.0f, bold = true, align = TextAlign.Center)
+                    VerticalCellRule()
+                    ClassicMetaCell(applyDigitMode("تعداد صفحه : ۱", d), weight = 0.95f, bold = true, align = TextAlign.Center)
+                    VerticalCellRule()
+                    ClassicMetaCell(applyDigitMode("صفحه: ۱", d), weight = 0.65f, bold = true, align = TextAlign.Center)
+                }
+
+                // Row 6: Official Grader Row (Double or Single)
+                if (h.graderRowMode != "none") {
+                    HorizontalDivider(color = PaperBorder, thickness = 0.9.dp)
+                    Row(modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)) {
+                        ClassicGraderBox(Modifier.weight(1f))
+                        if (h.graderRowMode != "single") {
+                            VerticalCellRule()
+                            ClassicGraderBox(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+        }
 
         "formal_double_frame" -> {
             Box(
@@ -262,7 +519,7 @@ private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String,
 
         "modern_rounded_card" -> {
             Surface(
-                color = Color(0xFFF8FAFC),
+                color = ModernHeaderBg,
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.2.dp, Color(0xFF1E293B)),
                 modifier = Modifier.fillMaxWidth()
@@ -270,7 +527,7 @@ private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String,
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(applyDigitMode(mainTitle, d), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Color(0xFF0F172A))
+                            Text(applyDigitMode(mainTitle, d), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = PaperBorder)
                             Text(applyDigitMode("${h.courseName.ifBlank { "نام درس" }} • پایه $gradeText", d), fontSize = 11.sp, color = Color(0xFF334155))
                         }
                         if (h.examBadgeText.isNotBlank()) {
@@ -281,7 +538,7 @@ private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String,
                     }
                     HorizontalDivider(color = Color(0xFFCBD5E1), thickness = 0.8.dp)
                     HeaderMetaRow("نام دانش‌آموز: ..........................", applyDigitMode("تاریخ: ${h.examDate.ifBlank { "..../../.." }} | مدت: ${h.duration}", d))
-                    HeaderMetaRow("دبیر: ${h.teacherName.ifBlank { "........" }} | کلاس: ${h.className.ifBlank { "...." }}", "رشته: ${h.fieldOfStudy.ifBlank { h.examTrack.ifBlank { "...." } }}")
+                    HeaderMetaRow("دبیر: ${h.teacherName.ifBlank { "........" }} | کلاس: ${h.className.ifBlank { "...." }}", "رشته: ${trackText.ifBlank { "...." }}")
                 }
             }
         }
@@ -334,14 +591,14 @@ private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String,
         }
 
         "formal_side_student" -> {
-            Row(modifier = Modifier.fillMaxWidth().border(1.4.dp, PaperBorder)) {
+            Row(modifier = Modifier.fillMaxWidth().border(1.4.dp, PaperBorder).height(IntrinsicSize.Min)) {
                 Column(modifier = Modifier.weight(1.5f).padding(10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text("باسمه تعالی", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk)
                     Text(applyDigitMode(mainTitle, d), fontSize = 13.sp, fontWeight = FontWeight.Bold, color = PaperInk)
                     Text(applyDigitMode("درس: ${h.courseName.ifBlank { "........" }} | پایه: $gradeText", d), fontSize = 10.5.sp, color = PaperMuted)
                     Text(applyDigitMode("تاریخ: ${h.examDate.ifBlank { "..../../.." }} | مدت: ${h.duration}", d), fontSize = 10.sp, color = PaperInk)
                 }
-                Box(modifier = Modifier.width(1.dp).height(88.dp).background(PaperBorder))
+                VerticalCellRule()
                 Column(modifier = Modifier.weight(1f).background(PaperSoftBg).padding(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text("نام: ....................", fontSize = 10.sp, color = PaperInk)
                     Text("نام خانوادگی: ............", fontSize = 10.sp, color = PaperInk)
@@ -383,86 +640,89 @@ private fun OfficialHeaderPreview(title: String, h: ExamHeader, baseUrl: String,
             }
         }
 
-        "timeline_modern" -> {
-            Column(modifier = Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Box(modifier = Modifier.width(5.dp).height(42.dp).background(Color(0xFF1E293B), RoundedCornerShape(2.dp)))
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(applyDigitMode(mainTitle, d), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = PaperInk)
-                        Text(applyDigitMode("${h.courseName.ifBlank { "نام درس" }} — پایه $gradeText", d), fontSize = 10.5.sp, color = PaperMuted)
-                    }
-                    Text(applyDigitMode(h.examDate.ifBlank { "..../../.." }, d), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color(0xFF1E293B))
-                }
-                Row(modifier = Modifier.fillMaxWidth().background(PaperSoftBg, RoundedCornerShape(4.dp)).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("نام و نام خانوادگی: ................", fontSize = 10.sp, color = PaperInk)
-                    Text("کلاس: ${h.className.ifBlank { "...." }}", fontSize = 10.sp, color = PaperInk)
-                    Text("مدت: ${applyDigitMode(h.duration, d)}", fontSize = 10.sp, color = PaperInk)
-                }
-            }
-        }
-
-        "highschool" -> {
+        else -> { // highschool
             Column(modifier = Modifier.fillMaxWidth().border(1.5.dp, PaperBorder)) {
                 Box(modifier = Modifier.fillMaxWidth().background(PaperSoftBg).padding(vertical = 5.dp, horizontal = 10.dp)) {
                     Text(applyDigitMode("باسمه تعالی  |  $mainTitle", d), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = PaperInk, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
                 }
                 HorizontalDivider(color = PaperBorder, thickness = 0.9.dp)
                 Column(modifier = Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    HeaderMetaRow("نام و نام خانوادگی: ..........................", "رشته: ${h.fieldOfStudy.ifBlank { h.examTrack.ifBlank { "........" } }}")
+                    HeaderMetaRow("نام و نام خانوادگی: ..........................", "رشته: ${trackText.ifBlank { "........" }}")
                     HeaderMetaRow(applyDigitMode("نام درس: ${h.courseName.ifBlank { "........" }} | پایه: $gradeText", d), "نوبت: ${h.examShift.ifBlank { h.examTerm.ifBlank { "...." } }}")
                     HeaderMetaRow("نام دبیر: ${h.teacherName.ifBlank { "........" }}", applyDigitMode("تاریخ: ${h.examDate.ifBlank { "..../../.." }} | مدت: ${h.duration}", d))
                 }
             }
         }
-
-        else -> { // classic — Authentic Iranian Ministry of Education Official School Grid!
-            Column(modifier = Modifier.fillMaxWidth().border(1.5.dp, PaperBorder)) {
-                // Top Row: Bismillah + Office / School + Date/Time/Duration
-                Row(
-                    modifier = Modifier.fillMaxWidth().background(Color(0xFFFAFAFA)).padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.Start) {
-                        Text(applyDigitMode(h.provinceOffice.ifBlank { "اداره کل آموزش و پرورش" }, d), fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = PaperInk)
-                        if (h.districtOffice.isNotBlank()) Text(applyDigitMode(h.districtOffice, d), fontSize = 9.sp, color = PaperMuted)
-                        if (h.schoolAndShift.isNotBlank()) Text(applyDigitMode(h.schoolAndShift, d), fontSize = 9.5.sp, fontWeight = FontWeight.Medium, color = PaperInk)
-                    }
-                    Column(modifier = Modifier.weight(1.2f), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("« باسمه تعالی »", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaperInk)
-                        Text(applyDigitMode(mainTitle, d), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = PaperInk, textAlign = TextAlign.Center)
-                    }
-                    Column(modifier = Modifier.weight(1f), horizontalAlignment = Alignment.End) {
-                        Text(applyDigitMode("تاریخ آزمون: ${h.examDate.ifBlank { "..../../.." }}", d), fontSize = 9.5.sp, color = PaperInk)
-                        if (h.startTime.isNotBlank()) Text(applyDigitMode("ساعت شروع: ${h.startTime}", d), fontSize = 9.5.sp, color = PaperInk)
-                        Text(applyDigitMode("مدت آزمون: ${h.duration.ifBlank { "90 دقیقه" }}", d), fontSize = 9.5.sp, color = PaperInk)
-                    }
-                }
-                HorizontalDivider(color = PaperBorder, thickness = 1.dp)
-                // Row 2: Student Info + Course + Grade + Teacher
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("نام و نام خانوادگی: ..............................", fontSize = 10.sp, color = PaperInk, modifier = Modifier.weight(1.3f))
-                    Text(applyDigitMode("نام درس: ${h.courseName.ifBlank { "............" }}", d), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.weight(1f))
-                    Text(applyDigitMode("پایه: $gradeText", d), fontSize = 10.sp, color = PaperInk)
-                }
-                HorizontalDivider(color = PaperLightBorder, thickness = 0.7.dp)
-                Row(modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    Text("کلاس: ${h.className.ifBlank { "......" }}  |  رشته: ${h.fieldOfStudy.ifBlank { h.examTrack.ifBlank { "........" } }}", fontSize = 9.5.sp, color = PaperInk, modifier = Modifier.weight(1.2f))
-                    Text("نام دبیر: ${h.teacherName.ifBlank { "............" }}", fontSize = 9.5.sp, color = PaperInk, modifier = Modifier.weight(1f))
-                    Text("نمره: ..............", fontSize = 9.5.sp, fontWeight = FontWeight.Bold, color = PaperInk)
-                }
-            }
-        }
     }
 
-    if (h.headerNoticeText.isNotBlank() || h.examInstruction.isNotBlank()) {
-        val note = h.headerNoticeText.ifBlank { h.examInstruction }
+    if (tpl != "timeline_modern" && h.headerNoticeText.isNotBlank()) {
         Text(
-            text = "تذکر: ${applyDigitMode(note, d)}",
+            text = "تذکر: ${applyDigitMode(h.headerNoticeText, d)}",
             fontSize = 9.5.sp,
             color = PaperMuted,
             modifier = Modifier.fillMaxWidth().background(PaperSoftBg, RoundedCornerShape(3.dp)).padding(horizontal = 8.dp, vertical = 4.dp)
         )
+    }
+}
+
+@Composable
+private fun VerticalCellRule() {
+    Box(modifier = Modifier.width(0.85.dp).fillMaxHeight().background(PaperBorder))
+}
+
+@Composable
+private fun ClassicPairCell(label: String, value: String, d: String, boldVal: Boolean = false) {
+    Row(
+        modifier = Modifier.fillMaxWidth().height(25.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(modifier = Modifier.weight(0.95f).padding(horizontal = 4.dp), contentAlignment = Alignment.CenterStart) {
+            Text(label, fontSize = 9.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+        }
+        Box(modifier = Modifier.width(0.85.dp).fillMaxHeight().background(PaperBorder))
+        Box(modifier = Modifier.weight(1.2f).padding(horizontal = 4.dp), contentAlignment = Alignment.Center) {
+            if (value.isNotBlank()) {
+                Text(
+                    applyDigitMode(value, d),
+                    fontSize = 9.sp,
+                    fontWeight = if (boldVal) FontWeight.Bold else FontWeight.Medium,
+                    color = PaperInk,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun androidx.compose.foundation.layout.RowScope.ClassicMetaCell(
+    text: String,
+    weight: Float,
+    bold: Boolean = false,
+    align: TextAlign = TextAlign.Start
+) {
+    Text(
+        text = text,
+        fontSize = 9.sp,
+        fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium,
+        color = PaperInk,
+        textAlign = align,
+        modifier = Modifier.weight(weight).padding(horizontal = 5.dp, vertical = 5.dp)
+    )
+}
+
+@Composable
+private fun ClassicGraderBox(modifier: Modifier = Modifier) {
+    Row(modifier = modifier.padding(horizontal = 6.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text("نام مصحح :", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+            Text("تاریخ و امضاء:", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp), horizontalAlignment = Alignment.Start) {
+            Text("نمره با عدد:", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+            Text("نمره با حروف:", fontSize = 9.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+        }
     }
 }
 
@@ -476,12 +736,10 @@ private fun HeaderMetaRow(rightText: String, leftText: String) {
 }
 
 @Composable
-private fun ExamQuestionsSheet(exam: ExamDetail, baseUrl: String, d: String) {
+private fun ExamQuestionsSheet(exam: ExamDetail, templateKey: String, baseUrl: String, d: String) {
     val isCompact = exam.header.examDensity == "compact"
     val vPad = if (isCompact) 6.dp else 10.dp
-    val totalScore = remember(exam.questions) {
-        exam.questions.sumOf { it.score.replace(",", ".").toDoubleOrNull() ?: 0.0 }
-    }
+    val totalScore = exam.questions.sumOf { it.score.replace(",", ".").toDoubleOrNull() ?: 0.0 }
 
     if (exam.questions.isEmpty()) {
         Text(
@@ -494,125 +752,169 @@ private fun ExamQuestionsSheet(exam: ExamDetail, baseUrl: String, d: String) {
         return
     }
 
-    // Authentic Official Exam Table
-    Column(modifier = Modifier.fillMaxWidth().border(1.3.dp, PaperBorder)) {
-        // Table Header
+    // Modern Timeline Question Layout (exact match to `image_7910e4d5.png` — NO outer table border!)
+    if (templateKey == "timeline_modern") {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            exam.questions.forEachIndexed { idx, q ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min)
+                ) {
+                    // Right vertical timeline accent bar (start in RTL)
+                    Box(
+                        modifier = Modifier
+                            .width(2.5.dp)
+                            .fillMaxHeight()
+                            .background(PaperBorder)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 4.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                color = PaperBorder,
+                                shape = RoundedCornerShape(999.dp)
+                            ) {
+                                Text(
+                                    text = applyDigitMode("سؤال ${idx + 1}", d),
+                                    color = Color.White,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 2.dp)
+                                )
+                            }
+                            Text(
+                                text = applyDigitMode("(بارم: ${q.score.ifBlank { "1" }})", d),
+                                color = PaperInk,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                        QuestionInnerContent(q, baseUrl, d, isCompact)
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Classic / Standard Official Bordered Exam Table (attached flush under classic header!)
+    Column(modifier = Modifier.fillMaxWidth().border(1.4.dp, PaperBorder)) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(PaperSoftBg).padding(vertical = 6.dp, horizontal = 6.dp),
+            modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min).background(PaperSoftBg),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("ردیف", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.width(34.dp), textAlign = TextAlign.Center)
-            Box(modifier = Modifier.width(1.dp).height(18.dp).background(PaperBorder))
-            Text(exam.header.questionsColumnTitle.ifBlank { "سوالات" }, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.weight(1f).padding(horizontal = 8.dp))
-            Box(modifier = Modifier.width(1.dp).height(18.dp).background(PaperBorder))
-            Text("بارم", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.width(44.dp), textAlign = TextAlign.Center)
+            Text("ردیف", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.width(36.dp).padding(vertical = 5.dp), textAlign = TextAlign.Center)
+            VerticalCellRule()
+            Text(exam.header.questionsColumnTitle.ifBlank { "سوالات" }, fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = 5.dp), textAlign = TextAlign.Center)
+            VerticalCellRule()
+            Text("نمره", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.width(44.dp).padding(vertical = 5.dp), textAlign = TextAlign.Center)
         }
         HorizontalDivider(color = PaperBorder, thickness = 1.dp)
 
         exam.questions.forEachIndexed { idx, q ->
             Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = vPad, horizontal = 6.dp),
+                modifier = Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                 verticalAlignment = Alignment.Top
             ) {
-                Text(
-                    text = applyDigitMode("${idx + 1}", d),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PaperInk,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(34.dp)
-                )
+                Box(modifier = Modifier.width(36.dp).padding(vertical = vPad), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        text = applyDigitMode("${idx + 1}", d),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaperInk
+                    )
+                }
+                VerticalCellRule()
                 Column(
-                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp, vertical = vPad),
                     verticalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    RichFormattedText(
-                        text = q.prompt,
-                        color = PaperInk,
-                        fontSize = if (isCompact) 11.sp else 12.sp,
-                        lineHeight = if (isCompact) 17.sp else 19.sp,
-                        digitMode = d,
-                        baseUrl = baseUrl
-                    )
-                    if (q.codeBlock.isNotBlank()) {
-                        LtrCodeBlockView(q.codeBlock, compact = false, baseUrl = baseUrl)
-                    }
-                    // Structured Images (supports BOTH dataUrl & url!)
-                    val qImgs = q.images.filter { it.slot == "question" || it.slot.isBlank() }
-                    if (qImgs.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
-                        ) {
-                            qImgs.forEach { img ->
-                                val resolved = ApiConfig.resolveMediaUrl(baseUrl, img.effectiveSrc)
-                                val wDp = if (img.width > 40) (img.width * 0.85f).dp else (img.widthPercent.coerceIn(20, 95) * 3).dp
-                                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f, fill = false)) {
-                                    NetworkImageBox(
-                                        src = resolved,
-                                        contentScale = ContentScale.Fit,
-                                        placeholderColor = PaperSoftBg,
-                                        modifier = Modifier.width(wDp.coerceIn(72.dp, 260.dp)).height((wDp.value * 0.65f).dp.coerceIn(58.dp, 180.dp))
-                                    )
-                                    if (img.caption.isNotBlank()) {
-                                        Text(applyDigitMode(img.caption, d), fontSize = 9.sp, color = PaperMuted)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (q.afterImagesText.isNotBlank()) {
-                        RichFormattedText(q.afterImagesText, color = PaperInk, fontSize = 11.sp, digitMode = d, baseUrl = baseUrl)
-                    }
-                    // Structured Tables (uses matrix() so BOTH PHP rows[][] & cells[][] render!)
-                    q.tables.forEach { tbl ->
-                        PreviewQuestionTable(tbl, d, baseUrl)
-                    }
-                    // Matching block
-                    val matchingData = remember(q.matching) { parseMatchingData(q) }
-                    if (matchingData != null && matchingData.pairs.isNotEmpty()) {
-                        PreviewMatchingBlock(matchingData, d)
-                    }
-                    // Options
-                    if (q.optionStyle != "none") {
-                        PreviewQuestionOptions(q, d)
-                    }
-                    // Blank lines
-                    repeat(q.blankLines.coerceIn(0, 8)) {
-                        HorizontalDivider(color = PaperLightBorder, thickness = 0.7.dp, modifier = Modifier.padding(top = 14.dp))
-                    }
+                    QuestionInnerContent(q, baseUrl, d, isCompact)
                 }
-                Text(
-                    text = applyDigitMode(q.score.ifBlank { "1" }, d),
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PaperInk,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.width(44.dp)
-                )
+                VerticalCellRule()
+                Box(modifier = Modifier.width(44.dp).padding(vertical = vPad), contentAlignment = Alignment.TopCenter) {
+                    Text(
+                        text = applyDigitMode(q.score.ifBlank { "1" }, d),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PaperInk
+                    )
+                }
             }
             if (idx < exam.questions.lastIndex) {
                 HorizontalDivider(color = PaperLightBorder, thickness = 0.7.dp)
             }
         }
 
-        // Total Score Row
         HorizontalDivider(color = PaperBorder, thickness = 1.dp)
-        Row(modifier = Modifier.fillMaxWidth().background(PaperSoftBg).padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("جمع کل نمرات", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PaperInk)
-            val fmtScore = if (totalScore % 1.0 == 0.0) totalScore.toInt().toString() else String.format("%.2f", totalScore)
-            Text(applyDigitMode(fmtScore, d), fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+        Row(modifier = Modifier.fillMaxWidth().background(PaperSoftBg).padding(horizontal = 10.dp, vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("جمع کل نمرات", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk)
+            Text(applyDigitMode(formatScoreStr(totalScore), d), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk)
         }
     }
+}
 
-    if (exam.header.graderRowMode != "none") {
-        Spacer(Modifier.height(8.dp))
-        Row(modifier = Modifier.fillMaxWidth().border(0.9.dp, PaperBorder).padding(8.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("نام مصحح و امضا: ........................", fontSize = 10.sp, color = PaperInk)
-            if (exam.header.graderRowMode == "double") {
-                Text("تجدید نظر و امضا: ........................", fontSize = 10.sp, color = PaperInk)
+@Composable
+private fun QuestionInnerContent(q: QuestionItem, baseUrl: String, d: String, isCompact: Boolean) {
+    RichFormattedText(
+        text = q.prompt,
+        color = PaperInk,
+        fontSize = if (isCompact) 11.sp else 11.5.sp,
+        lineHeight = if (isCompact) 16.sp else 18.sp,
+        digitMode = d,
+        baseUrl = baseUrl
+    )
+    if (q.codeBlock.isNotBlank()) {
+        LtrCodeBlockView(q.codeBlock, compact = false, baseUrl = baseUrl)
+    }
+    val qImgs = q.images.filter { it.slot == "question" || it.slot.isBlank() }
+    if (qImgs.isNotEmpty()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)
+        ) {
+            qImgs.forEach { img ->
+                val resolved = ApiConfig.resolveMediaUrl(baseUrl, img.effectiveSrc)
+                val wDp = if (img.width > 40) (img.width * 0.85f).dp else (img.widthPercent.coerceIn(20, 95) * 3).dp
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.weight(1f, fill = false)) {
+                    NetworkImageBox(
+                        src = resolved,
+                        contentScale = ContentScale.Fit,
+                        placeholderColor = PaperSoftBg,
+                        modifier = Modifier.width(wDp.coerceIn(72.dp, 280.dp)).height((wDp.value * 0.65f).dp.coerceIn(58.dp, 200.dp))
+                    )
+                    if (img.caption.isNotBlank()) {
+                        Text(applyDigitMode(img.caption, d), fontSize = 9.sp, color = PaperMuted)
+                    }
+                }
             }
         }
+    }
+    if (q.afterImagesText.isNotBlank()) {
+        RichFormattedText(q.afterImagesText, color = PaperInk, fontSize = 11.sp, digitMode = d, baseUrl = baseUrl)
+    }
+    q.tables.forEach { tbl ->
+        PreviewQuestionTable(tbl, d, baseUrl)
+    }
+    val matchingData = remember(q.matching) { parseMatchingData(q) }
+    if (matchingData != null && matchingData.pairs.isNotEmpty()) {
+        PreviewMatchingBlock(matchingData, d)
+    }
+    if (q.optionStyle != "none") {
+        PreviewQuestionOptions(q, d)
+    }
+    repeat(q.blankLines.coerceIn(0, 8)) {
+        HorizontalDivider(color = PaperLightBorder, thickness = 0.7.dp, modifier = Modifier.padding(top = 14.dp))
     }
 }
 
@@ -662,7 +964,7 @@ private fun PreviewMatchingBlock(data: MatchingBlockData, digitMode: String) {
 private fun PreviewQuestionOptions(q: QuestionItem, digitMode: String) {
     val labels = when (q.optionStyle) {
         "abcd_fa" -> listOf("الف", "ب", "ج", "د")
-        "abcd_en" -> listOf("A", "B", "C", "D")
+        "abcd_en" -> listOf("a", "b", "c", "d")
         "tf_fa" -> listOf("صحیح", "غلط")
         "tf_en" -> listOf("True", "False")
         else -> emptyList()
@@ -701,8 +1003,8 @@ private fun AnswerKeySheet(exam: ExamDetail, style: String, d: String, baseUrl: 
                         val isCorrect = ans.correctOption == oi
                         Surface(
                             shape = CircleShape,
-                            color = if (isCorrect) Color(0xFF111827) else Color.White,
-                            border = BorderStroke(1.dp, Color(0xFF111827)),
+                            color = if (isCorrect) PaperBorder else Color.White,
+                            border = BorderStroke(1.dp, PaperBorder),
                             modifier = Modifier.size(24.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -757,7 +1059,7 @@ private fun StudentAnswerSheet(exam: ExamDetail, style: String, d: String) {
             exam.questions.forEachIndexed { idx, _ ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(applyDigitMode("${idx + 1}", d), fontSize = 10.sp, fontWeight = FontWeight.Bold, color = PaperInk, modifier = Modifier.width(26.dp))
-                    listOf("1", "2", "3", "4").forEach { num ->
+                    listOf("۱", "۲", "۳", "۴").forEach { num ->
                         Box(modifier = Modifier.size(22.dp).border(1.dp, PaperBorder, CircleShape), contentAlignment = Alignment.Center) {
                             Text(num, fontSize = 8.5.sp, color = PaperMuted)
                         }
@@ -785,5 +1087,8 @@ private fun StudentAnswerSheet(exam: ExamDetail, style: String, d: String) {
 fun parseMatchingData(q: QuestionItem): MatchingBlockData? {
     val el = q.matching ?: return null
     if (!el.isJsonObject) return null
-    return runCatching { Gson().fromJson(el, MatchingBlockData::class.java) }.getOrNull()
+    return runCatching {
+        val parsed = Gson().fromJson(el, MatchingBlockData::class.java)
+        if (parsed?.pairs.isNullOrEmpty()) null else parsed
+    }.getOrNull()
 }
