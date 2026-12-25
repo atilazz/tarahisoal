@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -29,7 +31,6 @@ import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -47,6 +48,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +65,8 @@ import com.blpsoftar.tarahsoal.data.MediaItem
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.toPersianDigits
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 /**
@@ -84,8 +88,9 @@ fun MediaArchivePickerDialog(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var search by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf("all") } // all | upload | exam
-    var currentPage by remember { mutableIntStateOf(1) }
-    val pageSize = 10
+    var visibleCount by remember { mutableIntStateOf(12) }
+    var loadingMore by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
 
     fun load() {
         loading = true
@@ -99,7 +104,7 @@ fun MediaArchivePickerDialog(
     }
 
     LaunchedEffect(Unit) { load() }
-    LaunchedEffect(search, sourceFilter) { currentPage = 1 }
+    LaunchedEffect(search, sourceFilter, items.size) { visibleCount = 12 }
 
     val filtered = remember(items, search, sourceFilter) {
         val q = search.trim().lowercase()
@@ -112,12 +117,23 @@ fun MediaArchivePickerDialog(
             srcOk && (q.isEmpty() || item.fileName.lowercase().contains(q) || item.examTitle.lowercase().contains(q))
         }
     }
-    val totalPages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-    val safePage = currentPage.coerceIn(1, totalPages)
-    val pageItems = remember(filtered, safePage) {
-        val from = (safePage - 1) * pageSize
-        val to = (from + pageSize).coerceAtMost(filtered.size)
-        if (from in 0..to && to <= filtered.size) filtered.subList(from, to) else emptyList()
+    val visibleItems = remember(filtered, visibleCount) {
+        filtered.take(visibleCount.coerceAtMost(filtered.size))
+    }
+    val hasMore = visibleItems.size < filtered.size
+    LaunchedEffect(gridState, hasMore, filtered.size) {
+        snapshotFlow {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = gridState.layoutInfo.totalItemsCount
+            last >= (total - 4).coerceAtLeast(0) && total > 0
+        }.distinctUntilChanged().collect { nearEnd ->
+            if (nearEnd && hasMore && !loadingMore && !loading) {
+                loadingMore = true
+                delay(180L)
+                visibleCount = (visibleCount + 12).coerceAtMost(filtered.size)
+                loadingMore = false
+            }
+        }
     }
 
     Dialog(
@@ -214,10 +230,10 @@ fun MediaArchivePickerDialog(
                             .height(220.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            CircularProgressIndicator(strokeWidth = 2.5.dp)
-                            Text("در حال دریافت تصاویر آرشیو شما...", style = MaterialTheme.typography.labelSmall)
-                        }
+                        BuildingCubeLoader(
+                            label = "در حال دریافت تصاویر آرشیو شما...",
+                            cubeSize = 68.dp
+                        )
                     }
                     filtered.isEmpty() -> Box(
                         modifier = Modifier
@@ -233,16 +249,17 @@ fun MediaArchivePickerDialog(
                     }
                     else -> {
                         LazyVerticalGrid(
+                            state = gridState,
                             columns = GridCells.Fixed(2),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .weight(1f, fill = false)
-                                .heightIn(min = 180.dp, max = 340.dp),
+                                .heightIn(min = 180.dp, max = 360.dp),
                             contentPadding = PaddingValues(vertical = 2.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            items(pageItems, key = { it.id }) { item ->
+                            items(visibleItems, key = { it.id }) { item ->
                                 Surface(
                                     shape = RoundedCornerShape(12.dp),
                                     color = MaterialTheme.colorScheme.background,
@@ -276,36 +293,9 @@ fun MediaArchivePickerDialog(
                                     }
                                 }
                             }
-                        }
-
-                        if (totalPages > 1) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                OutlinedButton(
-                                    enabled = safePage > 1,
-                                    onClick = { currentPage = (safePage - 1).coerceAtLeast(1) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, modifier = Modifier.size(16.dp))
-                                    Text("قبلی", style = MaterialTheme.typography.labelSmall)
-                                }
-                                Text(
-                                    "صفحه ${toPersianDigits("$safePage")} از ${toPersianDigits("$totalPages")}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                OutlinedButton(
-                                    enabled = safePage < totalPages,
-                                    onClick = { currentPage = (safePage + 1).coerceAtMost(totalPages) },
-                                    shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                ) {
-                                    Text("بعدی", style = MaterialTheme.typography.labelSmall)
-                                    Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, modifier = Modifier.size(16.dp))
+                            if (hasMore) {
+                                item(span = { GridItemSpan(2) }, key = "archive_lazy_footer") {
+                                    LazyLoadCubeFooter("در حال بارگذاری تصاویر بیشتر...")
                                 }
                             }
                         }

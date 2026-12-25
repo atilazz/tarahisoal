@@ -22,6 +22,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
@@ -56,6 +57,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -76,9 +78,13 @@ import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
 import com.blpsoftar.tarahsoal.ui.components.ImageCropperDialog
+import com.blpsoftar.tarahsoal.ui.components.LazyLoadCubeFooter
 import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Composable
@@ -96,8 +102,10 @@ fun MediaLibraryScreen(
     var loading by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf("all") } // all | upload | exam | unused
-    var currentPage by remember { mutableIntStateOf(1) }
-    val pageSize = 10
+    var visibleCount by remember { mutableIntStateOf(12) }
+    var loadingMore by remember { mutableStateOf(false) }
+    val gridState = rememberLazyGridState()
+    val palette = LocalAppPalette.current
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
 
@@ -118,7 +126,7 @@ fun MediaLibraryScreen(
     }
 
     LaunchedEffect(Unit) { load() }
-    LaunchedEffect(search, sourceFilter) { currentPage = 1 }
+    LaunchedEffect(search, sourceFilter, mediaData.items.size) { visibleCount = 12 }
 
     val filtered = remember(mediaData.items, search, sourceFilter) {
         val q = search.trim().lowercase()
@@ -132,12 +140,23 @@ fun MediaLibraryScreen(
             srcOk && (q.isEmpty() || item.fileName.lowercase().contains(q) || item.examTitle.lowercase().contains(q))
         }
     }
-    val totalPages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
-    val safePage = currentPage.coerceIn(1, totalPages)
-    val pageItems = remember(filtered, safePage) {
-        val from = (safePage - 1) * pageSize
-        val to = (from + pageSize).coerceAtMost(filtered.size)
-        if (from in 0..to && to <= filtered.size) filtered.subList(from, to) else emptyList()
+    val visibleItems = remember(filtered, visibleCount) {
+        filtered.take(visibleCount.coerceAtMost(filtered.size))
+    }
+    val hasMore = visibleItems.size < filtered.size
+    LaunchedEffect(gridState, hasMore, filtered.size) {
+        snapshotFlow {
+            val last = gridState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = gridState.layoutInfo.totalItemsCount
+            last >= (total - 4).coerceAtLeast(0) && total > 0
+        }.distinctUntilChanged().collect { nearEnd ->
+            if (nearEnd && hasMore && !loadingMore && !loading) {
+                loadingMore = true
+                delay(180L)
+                visibleCount = (visibleCount + 12).coerceAtMost(filtered.size)
+                loadingMore = false
+            }
+        }
     }
 
     val usedMb = mediaData.usedBytes / (1024.0 * 1024.0)
@@ -151,7 +170,7 @@ fun MediaLibraryScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { picker.launch("image/*") },
-                containerColor = EduColors.PrimaryBlue,
+                containerColor = palette.primary,
                 contentColor = Color.White,
                 shape = RoundedCornerShape(18.dp)
             ) {
@@ -160,6 +179,7 @@ fun MediaLibraryScreen(
         }
     ) { padding ->
         LazyVerticalGrid(
+            state = gridState,
             columns = GridCells.Fixed(2),
             modifier = Modifier.fillMaxSize().padding(padding),
             contentPadding = PaddingValues(16.dp),
@@ -209,12 +229,12 @@ fun MediaLibraryScreen(
                     Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("فضای مصرفی کتابخانه", style = MaterialTheme.typography.labelLarge)
-                            Text(toPersianDigits("%.1f / %.0f مگابایت".format(usedMb, quotaMb)), style = MaterialTheme.typography.labelMedium, color = EduColors.PrimaryBlue)
+                            Text(toPersianDigits("%.1f / %.0f مگابایت".format(usedMb, quotaMb)), style = MaterialTheme.typography.labelMedium, color = palette.primary)
                         }
                         LinearProgressIndicator(
                             progress = { ratio },
                             modifier = Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(6.dp)),
-                            color = if (ratio > 0.85f) EduColors.Terracotta else EduColors.PrimaryBlue
+                            color = if (ratio > 0.85f) EduColors.Terracotta else palette.primary
                         )
                     }
                 }
@@ -262,7 +282,7 @@ fun MediaLibraryScreen(
                     )
                 }
                 else -> {
-                    items(pageItems, key = { it.id }) { item ->
+                    items(visibleItems, key = { it.id }) { item ->
                         Surface(
                             shape = RoundedCornerShape(18.dp),
                             color = MaterialTheme.colorScheme.surface,
@@ -312,44 +332,11 @@ fun MediaLibraryScreen(
                         }
                     }
 
-                    if (totalPages > 1) {
-                        item(span = { GridItemSpan(2) }) {
-                            Surface(
-                                shape = RoundedCornerShape(14.dp),
-                                color = MaterialTheme.colorScheme.surface,
-                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    OutlinedButton(
-                                        enabled = safePage > 1,
-                                        onClick = { currentPage = (safePage - 1).coerceAtLeast(1) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, modifier = Modifier.size(16.dp))
-                                        Text("قبلی", style = MaterialTheme.typography.labelSmall)
-                                    }
-                                    Text(
-                                        "صفحه ${toPersianDigits("$safePage")} از ${toPersianDigits("$totalPages")} (${toPersianDigits("${filtered.size}")} تصویر)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    OutlinedButton(
-                                        enabled = safePage < totalPages,
-                                        onClick = { currentPage = (safePage + 1).coerceAtMost(totalPages) },
-                                        shape = RoundedCornerShape(10.dp),
-                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
-                                    ) {
-                                        Text("بعدی", style = MaterialTheme.typography.labelSmall)
-                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, modifier = Modifier.size(16.dp))
-                                    }
-                                }
-                            }
+                    if (hasMore) {
+                        item(span = { GridItemSpan(2) }, key = "media_lazy_footer") {
+                            LazyLoadCubeFooter(
+                                label = "در حال بارگذاری تصاویر بیشتر (${toPersianDigits("${visibleItems.size}")} از ${toPersianDigits("${filtered.size}")})..."
+                            )
                         }
                     }
                 }

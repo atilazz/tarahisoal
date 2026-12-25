@@ -32,6 +32,22 @@ enum class AppLanguage(val code: String, val labelFa: String, val labelEn: Strin
     }
 }
 
+enum class ColorThemeChoice(
+    val id: String,
+    val labelFa: String,
+    val labelEn: String,
+    val descFa: String
+) {
+    DEFAULT("default", "پیش‌فرض (آبی آموزشی)", "Default (Blue)", "ظاهر رسمی آبی و نیلی طراح سوال"),
+    GOLDEN("golden", "تم طلایی", "Golden Turquoise", "ترکیب فیروزه‌ای و طلایی گرم"),
+    ENERGETIC("energetic", "تم انرژی‌ک", "Energetic Red", "قرمز پرانرژی و مرجانی باکنتراست"),
+    JOY("joy", "تم شادی", "Joy EdTech", "نارنجی شاد، بنفش، آبی و زرد");
+
+    companion object {
+        fun fromId(id: String?): ColorThemeChoice = entries.firstOrNull { it.id == id } ?: DEFAULT
+    }
+}
+
 enum class StorageTarget(val id: String, val folderPath: String) {
     DOWNLOADS("downloads", "Downloads/${ApiConfig.STORAGE_FOLDER_NAME}"),
     DOCUMENTS("documents", "Documents/${ApiConfig.STORAGE_FOLDER_NAME}");
@@ -47,6 +63,7 @@ data class SessionState(
     val baseUrl: String = ApiConfig.DEFAULT_BASE_URL,
     val darkMode: Boolean = false,
     val fontChoice: FontChoice = FontChoice.VAZIR,
+    val colorTheme: ColorThemeChoice = ColorThemeChoice.DEFAULT,
     val language: AppLanguage = AppLanguage.FA,
     val storageTarget: StorageTarget = StorageTarget.DOWNLOADS
 ) {
@@ -62,6 +79,7 @@ class SessionManager(private val context: Context) {
         val BASE_URL = stringPreferencesKey("api_base_url")
         val DARK_MODE = booleanPreferencesKey("dark_mode")
         val FONT_CHOICE = stringPreferencesKey("font_choice")
+        val COLOR_THEME = stringPreferencesKey("color_theme")
         val LANGUAGE = stringPreferencesKey("app_language")
         val STORAGE_TARGET = stringPreferencesKey("storage_target")
     }
@@ -77,6 +95,7 @@ class SessionManager(private val context: Context) {
             baseUrl = ApiConfig.normalizeBaseUrl(prefs[Keys.BASE_URL] ?: ApiConfig.DEFAULT_BASE_URL),
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             fontChoice = FontChoice.fromId(prefs[Keys.FONT_CHOICE]),
+            colorTheme = ColorThemeChoice.fromId(prefs[Keys.COLOR_THEME]),
             language = AppLanguage.fromCode(prefs[Keys.LANGUAGE]),
             storageTarget = StorageTarget.fromId(prefs[Keys.STORAGE_TARGET])
         )
@@ -115,6 +134,10 @@ class SessionManager(private val context: Context) {
 
     suspend fun setFontChoice(font: FontChoice) {
         context.tarrahDataStore.edit { it[Keys.FONT_CHOICE] = font.id }
+    }
+
+    suspend fun setColorTheme(theme: ColorThemeChoice) {
+        context.tarrahDataStore.edit { it[Keys.COLOR_THEME] = theme.id }
     }
 
     suspend fun setLanguage(language: AppLanguage) {

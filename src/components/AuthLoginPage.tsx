@@ -253,7 +253,7 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.102.0)'}
+              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.103.0)'}
             </span>
           </button>
           <button
@@ -269,7 +269,7 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.102.0)'}
+              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.103.0)'}
             </span>
           </button>
           <button

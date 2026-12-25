@@ -10,6 +10,31 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.103.0',
+    date: '1405/10/05',
+    titleFa: 'خروجی مستقیم PDF از A4، سربرگ پیش‌نویس با دکمه ذخیره شناور، لودینگ مکعبی، لیزی لود و ۳ تم جدید اندروید',
+    titleEn: 'Direct A4 PDF Export, Floating Header Save & Live Preview, Building Cube Loader, Infinite Scroll & 3 Android Themes',
+    itemsFa: [
+      'افزودن خروجی مستقیم PDF برگه آزمون، پاسخ‌نامه کلید و برگ پاسخ دانش‌آموز مستقیماً از برگه A4 سرور روی گوشی',
+      'حذف ذخیره خودکار سربرگ هنگام لمس قالب، افزودن نوار «ذخیره سربرگ» شناور در پایین کادر سربرگ و پیش‌نمایش زنده تغییرات ذخیره‌نشده در تب A4',
+      'جایگزینی تمام انیمیشن‌های بارگذاری اپلیکیشن (برگه A4، فایل‌ها، لیست‌ها و دیالوگ‌ها) با انیمیشن سه‌بعدی Building Cube و متن فارسی',
+      'رفع کامل رفتن فیلد کد تایید، رمز عبور و ثبت‌نام زیر کیبورد در تمام صفحات ورود با imePadding و اسکرول خودکار',
+      'پیاده‌سازی لیزی لود بی‌نهایت (۱۲تایی) در داشبورد، کتابخانه فایل‌ها، آرشیو تصویر و بانک سوالات برای کارکرد روان با صدها آزمون',
+      'ادغام آزمون‌های شخصی کاربر در بانک سوالات با برچسب تکی (بانک سوالات سایت / بانک سوالات شخصی)، منوی بازشوی انتخاب پایه، انتخابگر جستجوپذیر و مرتب‌شده از جدیدترین به قدیمی‌ترین برای ۱۰۰+ آزمون و دکمه «افزودن کل آزمون»',
+      'افزودن سه تم رنگی جدید فقط در اپلیکیشن اندروید: تم طلایی (فیروزه‌ای و طلایی)، تم انرژی‌ک (قرمز پرانرژی) و تم شادی (نارنجی/بنفش/آبی/زرد EdTech)',
+    ],
+    itemsEn: [
+      'Added direct on-device A4 PDF export for exam sheet, answer key, and student sheet from server-rendered HTML',
+      'Removed auto-save on header template tap, pinned a floating Save bar inside Header tab, and reflected live unsaved draft changes in the A4 tab',
+      'Replaced app-wide spinners with an isometric 3D Building Cube loader with Persian captions',
+      'Fixed soft keyboard overlapping OTP, password, and registration inputs with imePadding and bring-into-view scrolling',
+      'Added smooth infinite-scroll lazy loading (12 per batch) across Dashboard, Media Library, Archive Picker, and Question Bank',
+      'Merged user exams into Question Bank with a single source badge, full-width grade dropdown, searchable newest-first target exam picker for 100+ exams, and one-tap Add Whole Exam',
+      'Added 3 Android-only themes in Settings: Golden, Energetic, and Joy (EdTech palette)',
+    ],
+    tags: ['android', 'ui', 'bank', 'editor'],
+  },
+  {
     version: '0.102.0',
     date: '1405/10/05',
     titleFa: 'ویرایشگر دیداری بلوکی (WYSIWYG) در اندروید برای فارسی، انگلیسی و پاسخ + اصلاح عرض ستون بارم',

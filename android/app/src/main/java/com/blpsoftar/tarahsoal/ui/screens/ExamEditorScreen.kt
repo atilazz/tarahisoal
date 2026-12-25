@@ -1,6 +1,12 @@
 package com.blpsoftar.tarahsoal.ui.screens
 
+import android.content.Context
 import android.net.Uri
+import android.print.PrintAttributes
+import android.print.PrintManager
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -52,13 +58,13 @@ import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
+import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TableView
 import androidx.compose.material.icons.rounded.UploadFile
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -142,6 +148,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import com.blpsoftar.tarahsoal.ui.components.A4PaperPreview
+import com.blpsoftar.tarahsoal.ui.components.BuildingCubeLoader
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
@@ -398,7 +405,7 @@ fun ExamEditorScreen(
                 actions = {
                     exam?.let { cur ->
                         IconButton(onClick = { saveExamMeta(cur) }, enabled = !savingHeader) {
-                            if (savingHeader) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            if (savingHeader) BuildingCubeLoader(cubeSize = 22.dp)
                             else Icon(Icons.Rounded.Save, contentDescription = s.save, tint = EduColors.PrimaryBlue)
                         }
                     }
@@ -447,14 +454,15 @@ fun ExamEditorScreen(
                     exam = exam!!,
                     baseUrl = session.baseUrl,
                     saving = savingHeader,
+                    hasUnsaved = hasUnsavedHeader,
                     onExamChange = { next ->
                         hasUnsavedHeader = true
                         exam = next
                     },
                     onSave = { saveExamMeta(it) },
                     onTemplateQuickSelect = { tplId ->
-                        val updated = exam!!.copy(header = exam!!.header.copy(headerTemplate = tplId))
-                        saveExamMeta(updated, silentOk = false)
+                        exam = exam!!.copy(header = exam!!.header.copy(headerTemplate = tplId))
+                        hasUnsavedHeader = true
                     },
                     onPickLogo = {
                         cropForLogo = true
@@ -494,6 +502,7 @@ fun ExamEditorScreen(
                     exam = exam!!,
                     baseUrl = session.baseUrl,
                     repository = repository,
+                    hasUnsavedChanges = hasUnsavedHeader,
                     modifier = Modifier.padding(10.dp)
                 )
                 tab == 3 -> ExamExportsTab(
@@ -595,6 +604,7 @@ private fun ExamHeaderTab(
     exam: ExamDetail,
     baseUrl: String,
     saving: Boolean,
+    hasUnsaved: Boolean,
     onExamChange: (ExamDetail) -> Unit,
     onSave: (ExamDetail) -> Unit,
     onTemplateQuickSelect: (String) -> Unit,
@@ -604,9 +614,10 @@ private fun ExamHeaderTab(
     val h = exam.header
     fun updateH(block: ExamHeader.() -> ExamHeader) = onExamChange(exam.copy(header = exam.header.block()))
 
+    Box(modifier = Modifier.fillMaxSize()) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 92.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -616,7 +627,7 @@ private fun ExamHeaderTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("انتخاب قالب رسمی سربرگ (ذخیره آنی روی سرور)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("انتخاب قالب رسمی سربرگ (پیش‌نمایش زنده در برگه A4)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OFFICIAL_HEADER_TEMPLATES.forEach { tpl ->
                             val selected = h.headerTemplate.ifBlank { "classic" } == tpl.id
@@ -784,19 +795,69 @@ private fun ExamHeaderTab(
         }
 
         item {
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+
+    // Floating Save bar pinned inside the Header pane so users never have to scroll down to save
+    Surface(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .fillMaxWidth()
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.97f),
+        shadowElevation = if (hasUnsaved) 10.dp else 4.dp,
+        border = BorderStroke(
+            width = if (hasUnsaved) 1.5.dp else 1.dp,
+            color = if (hasUnsaved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+        )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = when {
+                        saving -> "در حال ثبت در سرور..."
+                        hasUnsaved -> "تغییرات سربرگ ذخیره نشده"
+                        else -> "سربرگ هماهنگ با سرور"
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = if (hasUnsaved) MaterialTheme.colorScheme.primary else EduColors.MintAccent,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = if (hasUnsaved) "برای اعمال نهایی روی سرور ذخیره کنید" else "تغییرات جدید بدون ذخیره ثبت نمی‌شوند",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 10.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
             Button(
                 onClick = { onSave(exam) },
                 enabled = !saving,
-                shape = RoundedCornerShape(16.dp),
-                modifier = Modifier.fillMaxWidth().height(52.dp)
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
             ) {
-                if (saving) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                else Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(if (saving) "در حال ذخیره در سرور..." else s.saveChanges)
+                if (saving) {
+                    BuildingCubeLoader(cubeSize = 22.dp, onDarkBackdrop = true)
+                } else {
+                    Icon(Icons.Rounded.Save, null, modifier = Modifier.size(16.dp))
+                }
+                Spacer(Modifier.width(6.dp))
+                Text(if (saving) "ذخیره..." else "ذخیره سربرگ", style = MaterialTheme.typography.labelLarge, maxLines = 1)
             }
-            Spacer(Modifier.height(24.dp))
         }
+    }
     }
 }
 
@@ -865,7 +926,7 @@ private fun ExamQuestionsTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (savingOrder) {
-                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = EduColors.PrimaryBlue)
+                            BuildingCubeLoader(cubeSize = 20.dp)
                         } else {
                             Icon(Icons.Rounded.DragIndicator, null, tint = EduColors.PrimaryBlue, modifier = Modifier.size(18.dp))
                         }
@@ -1801,8 +1862,14 @@ private fun ExamExportsTab(
     val scope = rememberCoroutineScope()
     var busyFmt by remember { mutableStateOf<String?>(null) }
 
+    // Keep reference alive so WebView is not GC'd before PrintManager takes over
+    var printWebViewHolder by remember { mutableStateOf<WebView?>(null) }
+
     val isAdmin = session.user?.isSuperAdmin == true
     val exports = buildList {
+        add(Triple("pdf", "خروجی مستقیم PDF برگه آزمون (A4 سرور)", "application/pdf"))
+        add(Triple("answer_pdf", "خروجی مستقیم PDF پاسخ‌نامه کلید (A4)", "application/pdf"))
+        add(Triple("sheet_pdf", "خروجی مستقیم PDF برگ پاسخ دانش‌آموز (A4)", "application/pdf"))
         add(Triple("docx", "خروجی Word استاندارد (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
         add(Triple("doc", "خروجی Word قدیمی (.doc)", "application/msword"))
         add(Triple("excel", "خروجی اکسل (CSV / UTF-8)", "text/csv"))
@@ -1813,77 +1880,174 @@ private fun ExamExportsTab(
         if (isAdmin) add(Triple("sheet_html", "برگ پاسخ دانش‌آموز HTML", "text/html"))
     }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item {
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.4f),
-                border = BorderStroke(1.dp, EduColors.PrimaryBlue.copy(alpha = 0.35f))
-            ) {
-                Column(modifier = Modifier.padding(14.dp)) {
-                    Text(s.exportCenterTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                    Text(
-                        "فایل‌ها مستقیماً از سرور دریافت و در پوشه ${session.storageTarget.folderPath} ذخیره می‌شوند.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+    fun launchServerPdfPrint(fmt: String, previewMode: Int, jobSuffix: String) {
+        busyFmt = fmt
+        scope.launch {
+            val res = repository.fetchExamPreviewHtml(exam.id, previewMode)
+            res.onSuccess { html ->
+                val webBase = ApiConfig.webRootUrl(session.baseUrl)
+                val safeTitle = exam.title.ifBlank { "exam_${exam.id}" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
+                val jobName = "${safeTitle}_$jobSuffix"
+                val wv = WebView(context).apply {
+                    settings.apply {
+                        javaScriptEnabled = true
+                        domStorageEnabled = false
+                        allowFileAccess = false
+                        allowContentAccess = false
+                        useWideViewPort = true
+                        loadWithOverviewMode = true
+                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        cacheMode = WebSettings.LOAD_DEFAULT
+                    }
+                    webViewClient = object : WebViewClient() {
+                        private var started = false
+                        override fun onPageFinished(view: WebView?, url: String?) {
+                            if (started || view == null) return
+                            started = true
+                            view.postDelayed({
+                                busyFmt = null
+                                runCatching {
+                                    val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+                                    if (pm == null) {
+                                        onMessage("سرویس چاپ PDF روی این دستگاه در دسترس نیست", null, null)
+                                        return@runCatching
+                                    }
+                                    val adapter = view.createPrintDocumentAdapter(jobName)
+                                    val attrs = PrintAttributes.Builder()
+                                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
+                                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
+                                        .setResolution(PrintAttributes.Resolution("pdf", "PDF", 300, 300))
+                                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
+                                        .build()
+                                    pm.print(jobName, adapter, attrs)
+                                }.onFailure { err ->
+                                    onMessage(err.message ?: "خطا در آماده‌سازی چاپ PDF", null, null)
+                                }
+                            }, 550L)
+                        }
+                    }
+                }
+                printWebViewHolder = wv
+                wv.loadDataWithBaseURL(webBase, html, "text/html", "UTF-8", null)
+            }.onFailure { err ->
+                busyFmt = null
+                onMessage(err.message ?: "خطا در دریافت برگه A4 از سرور برای PDF", null, null)
+            }
+        }
+    }
+
+    Box(modifier = Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f))
+                ) {
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text(s.exportCenterTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                        Text(
+                            "خروجی‌های PDF مستقیماً از برگه A4 سرور روی گوشی تولید می‌شوند؛ سایر فایل‌ها در پوشه ${session.storageTarget.folderPath} ذخیره می‌گردند.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+
+            itemsIndexed(exports) { _, (fmt, label, mime) ->
+                val isPdf = fmt.endsWith("pdf")
+                val icon = when {
+                    isPdf -> Icons.Rounded.PictureAsPdf
+                    fmt.contains("excel") -> Icons.Rounded.TableView
+                    fmt.contains("json") -> Icons.Rounded.Code
+                    fmt.contains("html") -> Icons.Rounded.Description
+                    else -> Icons.Rounded.Download
+                }
+                val ext = when (fmt) {
+                    "pdf", "answer_pdf", "sheet_pdf" -> "pdf"
+                    "excel" -> "csv"
+                    "docx", "answer_docx", "sheet_docx" -> "docx"
+                    "doc" -> "doc"
+                    "json" -> "json"
+                    else -> "html"
+                }
+                val accentColor = if (isPdf) Color(0xFFDC2626) else MaterialTheme.colorScheme.primary
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = BorderStroke(
+                        width = if (isPdf) 1.2.dp else 1.dp,
+                        color = if (isPdf) Color(0xFFDC2626).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    modifier = Modifier.fillMaxWidth().clickable(enabled = busyFmt == null) {
+                        when (fmt) {
+                            "pdf" -> launchServerPdfPrint(fmt, 0, "A4")
+                            "answer_pdf" -> launchServerPdfPrint(fmt, 1, "AnswerKey_A4")
+                            "sheet_pdf" -> launchServerPdfPrint(fmt, 2, "StudentSheet_A4")
+                            else -> {
+                                busyFmt = fmt
+                                scope.launch {
+                                    val bytesResult = if (fmt == "json") {
+                                        Result.success(repository.toJson(exam).toByteArray(Charsets.UTF_8))
+                                    } else {
+                                        repository.downloadExamExport(exam.id, fmt)
+                                    }
+                                    busyFmt = null
+                                    bytesResult.onSuccess { bytes ->
+                                        val fileName = "exam_${exam.id}_${fmt}_${System.currentTimeMillis() / 1000}.$ext"
+                                        FileStorageHelper.saveBytes(context, fileName, mime, bytes, session.storageTarget)
+                                            .onSuccess { saved -> onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime) }
+                                            .onFailure { onMessage(it.message ?: "خطا در ذخیره فایل", null, null) }
+                                    }.onFailure { err ->
+                                        onMessage(err.message ?: "خطا در دریافت خروجی از سرور", null, null)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) {
+                    Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(accentColor.copy(alpha = 0.12f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (busyFmt == fmt) BuildingCubeLoader(cubeSize = 28.dp)
+                            else Icon(icon, null, tint = accentColor)
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                text = if (isPdf) "ذخیره مستقیم PDF از برگه دقیق A4 سرور" else ".$ext • ${session.storageTarget.folderPath}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Icon(Icons.Rounded.Download, null, tint = accentColor, modifier = Modifier.size(20.dp))
+                    }
                 }
             }
         }
 
-        itemsIndexed(exports) { _, (fmt, label, mime) ->
-            val icon = when {
-                fmt.contains("excel") -> Icons.Rounded.TableView
-                fmt.contains("json") -> Icons.Rounded.Code
-                fmt.contains("html") -> Icons.Rounded.Description
-                else -> Icons.Rounded.Download
-            }
-            val ext = when (fmt) {
-                "excel" -> "csv"
-                "docx", "answer_docx", "sheet_docx" -> "docx"
-                "doc" -> "doc"
-                "json" -> "json"
-                else -> "html"
-            }
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-                modifier = Modifier.fillMaxWidth().clickable(enabled = busyFmt == null) {
-                    busyFmt = fmt
-                    scope.launch {
-                        val bytesResult = if (fmt == "json") {
-                            Result.success(repository.toJson(exam).toByteArray(Charsets.UTF_8))
-                        } else {
-                            repository.downloadExamExport(exam.id, fmt)
-                        }
-                        busyFmt = null
-                        bytesResult.onSuccess { bytes ->
-                            val fileName = "exam_${exam.id}_${fmt}_${System.currentTimeMillis() / 1000}.$ext"
-                            FileStorageHelper.saveBytes(context, fileName, mime, bytes, session.storageTarget)
-                                .onSuccess { saved -> onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime) }
-                                .onFailure { onMessage(it.message ?: "خطا در ذخیره فایل", null, null) }
-                        }.onFailure { err ->
-                            onMessage(err.message ?: "خطا در دریافت خروجی از سرور", null, null)
-                        }
-                    }
-                }
+        if (busyFmt?.endsWith("pdf") == true) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f)),
+                contentAlignment = Alignment.Center
             ) {
-                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(EduColors.PrimaryBlue.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-                        if (busyFmt == fmt) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                        else Icon(icon, null, tint = EduColors.PrimaryBlue)
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
-                        Text(".$ext • ${session.storageTarget.folderPath}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Icon(Icons.Rounded.Download, null, tint = EduColors.DeepIndigo, modifier = Modifier.size(20.dp))
-                }
+                BuildingCubeLoader(
+                    label = "در حال آماده‌سازی فایل PDF برگه A4...",
+                    cubeSize = 86.dp,
+                    textColor = MaterialTheme.colorScheme.onSurface
+                )
             }
         }
     }

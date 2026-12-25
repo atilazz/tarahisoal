@@ -20,11 +20,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -61,6 +63,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.data.AppLanguage
+import com.blpsoftar.tarahsoal.data.ColorThemeChoice
 import com.blpsoftar.tarahsoal.data.FontChoice
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.SessionState
@@ -71,7 +74,9 @@ import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
 import com.blpsoftar.tarahsoal.ui.theme.fontFamilyFor
+import com.blpsoftar.tarahsoal.ui.theme.themeSwatchColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -130,13 +135,14 @@ fun SettingsScreen(
                     ) {
                         Text(s.appearanceSection, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
 
+                        val palette = LocalAppPalette.current
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Rounded.DarkMode, null, tint = EduColors.PrimaryBlue)
+                                Icon(Icons.Rounded.DarkMode, null, tint = palette.primary)
                                 Spacer(Modifier.width(10.dp))
                                 Column {
                                     Text(s.darkModeLabel, style = MaterialTheme.typography.bodyLarge)
@@ -149,14 +155,97 @@ fun SettingsScreen(
                                     scope.launch { sessionManager.setDarkMode(enabled) }
                                 },
                                 colors = SwitchDefaults.colors(
-                                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
-                                    checkedTrackColor = EduColors.PrimaryBlue,
-                                    checkedBorderColor = EduColors.DeepIndigo,
-                                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
-                                    uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF94A3B8),
-                                    uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B)
+                                    checkedThumbColor = Color.White,
+                                    checkedTrackColor = palette.primary,
+                                    checkedBorderColor = palette.primaryDark,
+                                    uncheckedThumbColor = Color.White,
+                                    uncheckedTrackColor = Color(0xFF94A3B8),
+                                    uncheckedBorderColor = Color(0xFF64748B)
                                 )
                             )
+                        }
+
+                        // Color Theme Picker (Android Only: Default, Golden, Energetic, Joy)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Rounded.Palette, null, tint = palette.primary, modifier = Modifier.size(18.dp))
+                            Text(
+                                text = if (session.language == AppLanguage.EN) "App Color Theme" else "تم رنگی اپلیکیشن",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ColorThemeChoice.entries.chunked(2).forEach { pair ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    pair.forEach { themeOption ->
+                                        val isSelected = session.colorTheme == themeOption
+                                        val swatches = themeSwatchColors(themeOption)
+                                        Surface(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .clickable { scope.launch { sessionManager.setColorTheme(themeOption) } },
+                                            shape = RoundedCornerShape(16.dp),
+                                            color = if (isSelected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                            else MaterialTheme.colorScheme.background,
+                                            border = BorderStroke(
+                                                width = if (isSelected) 2.dp else 1.dp,
+                                                color = if (isSelected) swatches.first() else MaterialTheme.colorScheme.outlineVariant
+                                            )
+                                        ) {
+                                            Column(
+                                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 10.dp),
+                                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier.fillMaxWidth(),
+                                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                                    verticalAlignment = Alignment.CenterVertically
+                                                ) {
+                                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                                        swatches.forEach { sw ->
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .size(15.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(sw)
+                                                            )
+                                                        }
+                                                    }
+                                                    if (isSelected) {
+                                                        Icon(
+                                                            Icons.Rounded.CheckCircle,
+                                                            contentDescription = null,
+                                                            tint = swatches.first(),
+                                                            modifier = Modifier.size(17.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Text(
+                                                    text = if (session.language == AppLanguage.EN) themeOption.labelEn else themeOption.labelFa,
+                                                    style = MaterialTheme.typography.labelMedium,
+                                                    fontWeight = FontWeight.Bold,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                                Text(
+                                                    text = themeOption.descFa,
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    fontSize = 10.sp,
+                                                    maxLines = 1,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    if (pair.size == 1) Spacer(Modifier.weight(1f))
+                                }
+                            }
                         }
 
                         // Font selector (Vazir, Lalezar, Kara) with live preview
@@ -171,7 +260,7 @@ fun SettingsScreen(
                                 else MaterialTheme.colorScheme.background,
                                 border = BorderStroke(
                                     1.dp,
-                                    if (session.fontChoice == font) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outline
+                                    if (session.fontChoice == font) palette.primary else MaterialTheme.colorScheme.outline
                                 )
                             ) {
                                 Row(

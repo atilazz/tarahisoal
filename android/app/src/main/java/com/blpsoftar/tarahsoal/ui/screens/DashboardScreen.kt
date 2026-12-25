@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -62,12 +63,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -98,8 +101,12 @@ import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
+import com.blpsoftar.tarahsoal.ui.components.LazyLoadCubeFooter
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Composable
@@ -141,6 +148,11 @@ fun DashboardScreen(
 
     LaunchedEffect(Unit) { load() }
 
+    val palette = LocalAppPalette.current
+    val listState = rememberLazyListState()
+    var visibleCount by remember { mutableIntStateOf(12) }
+    var loadingMore by remember { mutableStateOf(false) }
+
     val filtered = remember(exams, searchQuery, statusFilter) {
         val q = searchQuery.trim().lowercase()
         exams.filter { ex ->
@@ -151,6 +163,27 @@ fun DashboardScreen(
             }
             val passSearch = q.isEmpty() || "${ex.title} ${ex.courseName} ${ex.gradeLevel} ${ex.examTerm} ${ex.examTrack}".lowercase().contains(q)
             passStatus && passSearch
+        }
+    }
+    LaunchedEffect(searchQuery, statusFilter, exams.size) {
+        visibleCount = 12
+    }
+    val visibleExams = remember(filtered, visibleCount) {
+        filtered.take(visibleCount.coerceAtMost(filtered.size))
+    }
+    val hasMore = visibleExams.size < filtered.size
+    LaunchedEffect(listState, hasMore, filtered.size) {
+        snapshotFlow {
+            val last = listState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
+            val total = listState.layoutInfo.totalItemsCount
+            last >= (total - 3).coerceAtLeast(0) && total > 0
+        }.distinctUntilChanged().collect { nearEnd ->
+            if (nearEnd && hasMore && !loadingMore && !loading) {
+                loadingMore = true
+                delay(180L)
+                visibleCount = (visibleCount + 12).coerceAtMost(filtered.size)
+                loadingMore = false
+            }
         }
     }
     val totalQuestions = remember(exams) { exams.sumOf { it.questionCount } }
@@ -165,7 +198,7 @@ fun DashboardScreen(
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { showCreateDialog = true },
-                containerColor = EduColors.PrimaryBlue,
+                containerColor = palette.primary,
                 contentColor = Color.White,
                 shape = CircleShape
             ) {
@@ -174,6 +207,7 @@ fun DashboardScreen(
         }
     ) { padding ->
         LazyColumn(
+            state = listState,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding),
@@ -224,8 +258,8 @@ fun DashboardScreen(
                                         )
                                         EduTagBadge(
                                             text = planLabel,
-                                            containerColor = EduColors.PrimaryBlue.copy(alpha = 0.12f),
-                                            contentColor = EduColors.PrimaryBlue
+                                            containerColor = palette.primary.copy(alpha = 0.12f),
+                                            contentColor = palette.primary
                                         )
                                     }
                                 }
@@ -239,7 +273,7 @@ fun DashboardScreen(
                                     Icon(
                                         Icons.Rounded.Refresh,
                                         contentDescription = s.refresh,
-                                        tint = EduColors.PrimaryBlue,
+                                        tint = palette.primary,
                                         modifier = Modifier.size(20.dp)
                                     )
                                 }
@@ -247,7 +281,7 @@ fun DashboardScreen(
 
                             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.7.dp)
 
-                            // WordPress Jetpack-style Unified Stats Strip
+                            // Jetpack-style Unified Stats Strip
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -260,7 +294,7 @@ fun DashboardScreen(
                                 Box(Modifier.width(1.dp).height(26.dp).background(MaterialTheme.colorScheme.outlineVariant))
                                 StatMiniCell(num(publicCount), s.publicExamsLabel, Modifier.weight(1f))
                                 Box(Modifier.width(1.dp).height(26.dp).background(MaterialTheme.colorScheme.outlineVariant))
-                                StatMiniCell(planLabel, s.activePlanLabel, Modifier.weight(1f), valueColor = EduColors.PrimaryBlue)
+                                StatMiniCell(planLabel, s.activePlanLabel, Modifier.weight(1f), valueColor = palette.primary)
                             }
                         }
                     }
@@ -365,37 +399,46 @@ fun DashboardScreen(
                         onAction = { showCreateDialog = true }
                     )
                 }
-                else -> itemsIndexed(filtered, key = { _, it -> it.id }) { idx, exam ->
-                    AnimatedEntrance(delayMillis = (idx.coerceAtMost(5)) * 32, offsetY = 10.dp) {
-                        WordPressExamRowCard(
-                            exam = exam,
-                            isFa = isFa,
-                            onOpen = { onOpenExam(exam.id) },
-                            onExportJson = {
-                                scope.launch {
-                                    val cached = repository.getExamCached(exam.id)
-                                    val detail = cached.data
-                                    if (detail != null) {
-                                        val json = repository.toJson(detail)
-                                        val fileName = "exam_${exam.id}_${System.currentTimeMillis() / 1000}.json"
-                                        FileStorageHelper.saveBytes(
-                                            context = context,
-                                            fileName = fileName,
-                                            mimeType = "application/json",
-                                            bytes = json.toByteArray(Charsets.UTF_8),
-                                            target = session.storageTarget
-                                        ).onSuccess { saved ->
-                                            snackbar.showSnackbar("${s.savedToFolder} ${saved.displayPath}")
-                                        }.onFailure { err ->
-                                            snackbar.showSnackbar(err.message ?: "Error")
+                else -> {
+                    itemsIndexed(visibleExams, key = { _, it -> it.id }) { idx, exam ->
+                        AnimatedEntrance(delayMillis = (idx.coerceAtMost(5)) * 28, offsetY = 10.dp) {
+                            WordPressExamRowCard(
+                                exam = exam,
+                                isFa = isFa,
+                                onOpen = { onOpenExam(exam.id) },
+                                onExportJson = {
+                                    scope.launch {
+                                        val cached = repository.getExamCached(exam.id)
+                                        val detail = cached.data
+                                        if (detail != null) {
+                                            val json = repository.toJson(detail)
+                                            val fileName = "exam_${exam.id}_${System.currentTimeMillis() / 1000}.json"
+                                            FileStorageHelper.saveBytes(
+                                                context = context,
+                                                fileName = fileName,
+                                                mimeType = "application/json",
+                                                bytes = json.toByteArray(Charsets.UTF_8),
+                                                target = session.storageTarget
+                                            ).onSuccess { saved ->
+                                                snackbar.showSnackbar("${s.savedToFolder} ${saved.displayPath}")
+                                            }.onFailure { err ->
+                                                snackbar.showSnackbar(err.message ?: "Error")
+                                            }
+                                        } else {
+                                            snackbar.showSnackbar(cached.error ?: "Error")
                                         }
-                                    } else {
-                                        snackbar.showSnackbar(cached.error ?: "Error")
                                     }
-                                }
-                            },
-                            onDelete = { deleteTarget = exam }
-                        )
+                                },
+                                onDelete = { deleteTarget = exam }
+                            )
+                        }
+                    }
+                    if (hasMore) {
+                        item(key = "lazy_footer") {
+                            LazyLoadCubeFooter(
+                                label = "در حال بارگذاری آزمون‌های بیشتر (${num(visibleExams.size)} از ${num(filtered.size)})..."
+                            )
+                        }
                     }
                 }
             }

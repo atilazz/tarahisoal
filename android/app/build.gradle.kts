@@ -24,8 +24,8 @@ android {
         applicationId = "com.blpsoftar.tarahsoal"
         minSdk = 24
         targetSdk = 35
-        versionCode = 102
-        versionName = "0.102.0"
+        versionCode = 103
+        versionName = "0.103.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {

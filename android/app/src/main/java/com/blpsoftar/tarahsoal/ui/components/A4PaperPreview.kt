@@ -70,7 +70,6 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.viewinterop.AndroidView
 import com.blpsoftar.tarahsoal.config.ApiConfig
@@ -97,6 +96,7 @@ fun A4PaperPreview(
     exam: ExamDetail,
     baseUrl: String,
     repository: TarrahRepository? = null,
+    hasUnsavedChanges: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     var previewMode by remember { mutableIntStateOf(0) } // 0=exam, 1=answer key, 2=student sheet
@@ -114,9 +114,10 @@ fun A4PaperPreview(
 
     val effectiveDigitMode = if (exam.header.digitMode == "auto") "persian" else exam.header.digitMode
     val templateKey = exam.header.headerTemplate.ifBlank { "classic" }
+    val showLiveDraft = hasUnsavedChanges || !useServerView || repository == null
 
-    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick) {
-        if (repository != null && useServerView) {
+    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick, hasUnsavedChanges) {
+        if (repository != null && useServerView && !hasUnsavedChanges) {
             serverLoading = true
             serverError = null
             val res = repository.fetchExamPreviewHtml(exam.id, previewMode)
@@ -206,21 +207,40 @@ fun A4PaperPreview(
             }
         }
 
-        // Exact Server-Rendered A4 Preview (100% identical header, slogan, seal, KaTeX, tables, images & ALL pages!)
-        if (useServerView && repository != null) {
+        if (hasUnsavedChanges) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "پیش‌نمایش زنده تغییرات ذخیره‌نشده سربرگ — برای ثبت نهایی در سرور، دکمه «ذخیره سربرگ» را بزنید.",
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                )
+            }
+        }
+
+        // Exact Server-Rendered A4 Preview when saved and server mode is enabled
+        if (!showLiveDraft) {
             if (serverLoading) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF64748B)),
+                        .background(Color(0xFF475569)),
                     contentAlignment = Alignment.Center
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
-                        Text("در حال دریافت برگه دقیق از سرور...", color = Color.White, fontSize = 12.sp)
-                    }
+                    BuildingCubeLoader(
+                        label = "در حال آماده‌سازی برگه دقیق A4 از سرور...",
+                        cubeSize = 86.dp,
+                        textColor = Color.White,
+                        onDarkBackdrop = true
+                    )
                 }
                 return@Column
             }
@@ -244,7 +264,7 @@ fun A4PaperPreview(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "${serverError!!} — نمایش نسخه آفلاین",
+                        text = "${serverError!!} — نمایش نسخه زنده آفلاین",
                         color = EduColors.Terracotta,
                         fontSize = 10.5.sp,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)

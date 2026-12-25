@@ -10,6 +10,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -47,14 +48,20 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
 import kotlinx.coroutines.delay
+import kotlin.math.PI
 import kotlin.math.roundToInt
+import kotlin.math.sin
 
 /**
  * Shared lively spring motion curves used across the Android shell.
@@ -192,7 +199,7 @@ fun PulsingStatusDot(
 }
 
 /**
- * Gently drifting gradient surface with floating glow orbs inspired by Dribbble 26390603.
+ * Theme-aware gently drifting gradient surface with floating glow orbs.
  */
 @Composable
 fun AnimatedGradientSurface(
@@ -200,6 +207,7 @@ fun AnimatedGradientSurface(
     shape: RoundedCornerShape = RoundedCornerShape(26.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
+    val palette = LocalAppPalette.current
     val transition = rememberInfiniteTransition(label = "grad_drift")
     val drift by transition.animateFloat(
         initialValue = 0f,
@@ -225,11 +233,7 @@ fun AnimatedGradientSurface(
             .clip(shape)
             .background(
                 Brush.linearGradient(
-                    colors = listOf(
-                        EduColors.PrimaryBlue,
-                        EduColors.DeepIndigo,
-                        Color(0xFF4A5CE6)
-                    ),
+                    colors = palette.gradientColors,
                     start = Offset(0f, drift * 220f),
                     end = Offset(780f, 380f - drift * 180f)
                 )
@@ -241,7 +245,7 @@ fun AnimatedGradientSurface(
                 .align(Alignment.TopEnd)
                 .offset { IntOffset(24, (-18 + orbY).roundToInt()) }
                 .clip(CircleShape)
-                .background(EduColors.BrightMagenta.copy(alpha = 0.25f))
+                .background(palette.orbPrimary)
         )
         Box(
             modifier = Modifier
@@ -249,7 +253,7 @@ fun AnimatedGradientSurface(
                 .align(Alignment.BottomStart)
                 .offset { IntOffset(-16, (18 - orbY).roundToInt()) }
                 .clip(CircleShape)
-                .background(EduColors.SoftPeriwinkle.copy(alpha = 0.24f))
+                .background(palette.orbSecondary)
         )
         content()
     }
@@ -263,6 +267,7 @@ fun AnimatedWebProgressBar(
     progress: Int,
     modifier: Modifier = Modifier
 ) {
+    val palette = LocalAppPalette.current
     val animatedWidth by animateFloatAsState(
         targetValue = (progress.coerceIn(5, 100) / 100f),
         animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
@@ -292,10 +297,10 @@ fun AnimatedWebProgressBar(
                 .background(
                     Brush.linearGradient(
                         colors = listOf(
-                            EduColors.PrimaryBlue,
-                            EduColors.BrightMagenta,
-                            EduColors.SoftPeriwinkle,
-                            EduColors.PrimaryBlue
+                            palette.primary,
+                            palette.accent,
+                            palette.highlight,
+                            palette.primary
                         ),
                         start = Offset(shimmerOffset - 300f, 0f),
                         end = Offset(shimmerOffset + 300f, 0f)
@@ -306,99 +311,169 @@ fun AnimatedWebProgressBar(
 }
 
 /**
- * Lively bouncing-dot & floating-sparkle loading overlay shown while loading content.
+ * Isometric 3D Building Cube loader inspired by orbui.dev/components/building-cube.
+ * Cubes assemble and breathe in a smooth diagonal wave using the active theme palette.
+ */
+@Composable
+fun BuildingCubeLoader(
+    label: String? = null,
+    modifier: Modifier = Modifier,
+    cubeSize: Dp = 76.dp,
+    textColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    onDarkBackdrop: Boolean = false
+) {
+    val palette = LocalAppPalette.current
+    val transition = rememberInfiniteTransition(label = "building_cube_loader")
+    val phase by transition.animateFloat(
+        initialValue = 0f,
+        targetValue = (2f * PI).toFloat(),
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 1900, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "cube_phase"
+    )
+
+    val topColor = if (onDarkBackdrop) palette.highlight else palette.cubeTop
+    val leftColor = if (onDarkBackdrop) palette.primary else palette.cubeLeft
+    val rightColor = if (onDarkBackdrop) palette.secondary else palette.cubeRight
+    val edgeColor = if (onDarkBackdrop) Color.White.copy(alpha = 0.35f) else Color.White.copy(alpha = 0.45f)
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Canvas(modifier = Modifier.size(cubeSize)) {
+            val w = size.width
+            val h = size.height
+            val cx = w * 0.5f
+            val baseCy = h * 0.60f
+
+            // Isometric tile half-widths for a 3x3 base grid of mini cubes
+            val tileW = w * 0.132f
+            val tileH = tileW * 0.58f
+            val maxCubeH = w * 0.24f
+
+            // Back-to-front painter's order (gx + gy ascending)
+            for (gx in 0..2) {
+                for (gy in 0..2) {
+                    val diag = (gx + gy) / 4f
+                    val wave = sin(phase - diag * 2.15f * PI.toFloat() * 0.65f)
+                    val normalized = ((wave + 1f) * 0.5f)
+                    // Dramatic stepped rise & settle like Building Cube blocks snapping into place
+                    val lift = (normalized * normalized) * (w * 0.11f)
+                    val blockH = (0.34f + 0.66f * normalized) * maxCubeH
+
+                    val isoX = cx + (gx - gy) * tileW
+                    val isoY = baseCy + (gx + gy - 2) * tileH - lift
+
+                    val topCenter = Offset(isoX, isoY - blockH)
+                    val topRight = Offset(isoX + tileW, isoY - blockH + tileH)
+                    val topBottom = Offset(isoX, isoY - blockH + tileH * 2f)
+                    val topLeft = Offset(isoX - tileW, isoY - blockH + tileH)
+
+                    val botRight = Offset(isoX + tileW, isoY + tileH)
+                    val botBottom = Offset(isoX, isoY + tileH * 2f)
+                    val botLeft = Offset(isoX - tileW, isoY + tileH)
+
+                    val shadeAlpha = 0.78f + 0.22f * normalized
+
+                    // Left face
+                    val leftPath = Path().apply {
+                        moveTo(topLeft.x, topLeft.y)
+                        lineTo(topBottom.x, topBottom.y)
+                        lineTo(botBottom.x, botBottom.y)
+                        lineTo(botLeft.x, botLeft.y)
+                        close()
+                    }
+                    drawPath(leftPath, color = leftColor.copy(alpha = shadeAlpha))
+
+                    // Right face
+                    val rightPath = Path().apply {
+                        moveTo(topBottom.x, topBottom.y)
+                        lineTo(topRight.x, topRight.y)
+                        lineTo(botRight.x, botRight.y)
+                        lineTo(botBottom.x, botBottom.y)
+                        close()
+                    }
+                    drawPath(rightPath, color = rightColor.copy(alpha = shadeAlpha))
+
+                    // Top face (brightest)
+                    val topPath = Path().apply {
+                        moveTo(topCenter.x, topCenter.y)
+                        lineTo(topRight.x, topRight.y)
+                        lineTo(topBottom.x, topBottom.y)
+                        lineTo(topLeft.x, topLeft.y)
+                        close()
+                    }
+                    drawPath(topPath, color = topColor.copy(alpha = (0.85f + 0.15f * normalized)))
+
+                    // Subtle crisp seam highlight along top edges
+                    drawLine(edgeColor, topCenter, topRight, strokeWidth = 1.1f)
+                    drawLine(edgeColor, topCenter, topLeft, strokeWidth = 1.1f)
+                }
+            }
+        }
+
+        if (!label.isNullOrBlank()) {
+            Spacer(Modifier.height(if (cubeSize < 48.dp) 4.dp else 10.dp))
+            Text(
+                text = label,
+                style = if (cubeSize < 48.dp) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = textColor,
+                textAlign = TextAlign.Center,
+                lineHeight = if (cubeSize < 48.dp) 15.sp else 20.sp
+            )
+        }
+    }
+}
+
+/**
+ * Compact footer shown while lazy-loading the next batch in infinite lists/grids.
+ */
+@Composable
+fun LazyLoadCubeFooter(
+    label: String = "در حال بارگذاری موارد بیشتر...",
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 14.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        BuildingCubeLoader(cubeSize = 36.dp)
+        Spacer(Modifier.size(8.dp))
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            fontWeight = FontWeight.Medium
+        )
+    }
+}
+
+/**
+ * Full-overlay Building Cube loader shown when fetching heavy views.
  */
 @Composable
 fun LivelyLoadingOverlay(
     label: String,
     modifier: Modifier = Modifier
 ) {
-    val transition = rememberInfiniteTransition(label = "lively_loader")
-    val floatY by transition.animateFloat(
-        initialValue = -5f,
-        targetValue = 5f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1100, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "floatY"
-    )
-    val dot1 by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(550, delayMillis = 0, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot1"
-    )
-    val dot2 by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(550, delayMillis = 160, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot2"
-    )
-    val dot3 by transition.animateFloat(
-        initialValue = 0.45f,
-        targetValue = 1.15f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(550, delayMillis = 320, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "dot3"
-    )
-
-    Column(
+    Box(
         modifier = modifier
-            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+            .background(MaterialTheme.colorScheme.background.copy(alpha = 0.90f))
             .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(64.dp)
-                .offset { IntOffset(0, floatY.roundToInt()) }
-                .clip(RoundedCornerShape(22.dp))
-                .background(
-                    Brush.linearGradient(
-                        colors = listOf(EduColors.PrimaryBlue, EduColors.BrightMagenta)
-                    )
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoAwesome,
-                contentDescription = null,
-                tint = Color.White,
-                modifier = Modifier.size(30.dp)
-            )
-        }
-        Spacer(Modifier.height(18.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                dot1 to EduColors.PrimaryBlue,
-                dot2 to EduColors.BrightMagenta,
-                dot3 to EduColors.DeepIndigo
-            ).forEach { (s, c) ->
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .scale(s)
-                        .clip(CircleShape)
-                        .background(c)
-                )
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        BuildingCubeLoader(
+            label = label,
+            cubeSize = 84.dp,
+            textColor = MaterialTheme.colorScheme.onSurface
         )
     }
 }

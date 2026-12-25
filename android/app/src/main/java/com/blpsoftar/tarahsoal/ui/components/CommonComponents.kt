@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -31,7 +30,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
 
 @Composable
 fun EduHeroBanner(
@@ -41,34 +40,32 @@ fun EduHeroBanner(
     modifier: Modifier = Modifier,
     trailing: @Composable (() -> Unit)? = null
 ) {
+    val palette = LocalAppPalette.current
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(26.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(
-                        EduColors.PrimaryBlue,
-                        EduColors.DeepIndigo
-                    )
+                    colors = palette.gradientColors
                 )
             )
             .padding(20.dp)
     ) {
-        // Subtle decorative circles inspired by Dribbble 26390603
+        // Subtle decorative circles driven by active theme palette
         Box(
             modifier = Modifier
                 .size(110.dp)
                 .align(Alignment.TopEnd)
                 .clip(CircleShape)
-                .background(EduColors.BrightMagenta.copy(alpha = 0.22f))
+                .background(palette.orbPrimary)
         )
         Box(
             modifier = Modifier
                 .size(72.dp)
                 .align(Alignment.BottomStart)
                 .clip(CircleShape)
-                .background(EduColors.SoftPeriwinkle.copy(alpha = 0.20f))
+                .background(palette.orbSecondary)
         )
 
         Row(
@@ -195,22 +192,16 @@ fun EduTagBadge(
 
 @Composable
 fun EduLoadingBox(label: String, modifier: Modifier = Modifier) {
-    Column(
+    Box(
         modifier = modifier
             .fillMaxWidth()
             .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+        contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator(
-            color = MaterialTheme.colorScheme.primary,
-            strokeWidth = 3.dp
-        )
-        Spacer(Modifier.height(12.dp))
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+        BuildingCubeLoader(
+            label = label,
+            cubeSize = 74.dp,
+            textColor = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }

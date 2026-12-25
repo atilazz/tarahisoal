@@ -7,20 +7,25 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Dns
@@ -32,7 +37,6 @@ import androidx.compose.material.icons.rounded.School
 import androidx.compose.material.icons.rounded.Sms
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,10 +71,14 @@ import com.blpsoftar.tarahsoal.data.RegisterRequest
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.ui.components.BuildingCubeLoader
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
+import com.blpsoftar.tarahsoal.ui.theme.LocalAppPalette
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LoginScreen(
     session: SessionState,
@@ -99,17 +107,24 @@ fun LoginScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var showServerDialog by remember { mutableStateOf(false) }
 
+    val palette = LocalAppPalette.current
+    val otpBringIntoView = remember { BringIntoViewRequester() }
+    val pwdBringIntoView = remember { BringIntoViewRequester() }
+    val regBringIntoView = remember { BringIntoViewRequester() }
+    val scrollState = rememberScrollState()
+
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
+            .imePadding()
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .statusBarsPadding()
                 .navigationBarsPadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scrollState)
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
@@ -177,11 +192,7 @@ fun LoginScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(28.dp))
-                    .background(
-                        Brush.linearGradient(
-                            listOf(EduColors.PrimaryBlue, EduColors.DeepIndigo)
-                        )
-                    )
+                    .background(Brush.linearGradient(palette.gradientColors))
                     .padding(24.dp)
             ) {
                 Box(
@@ -189,7 +200,7 @@ fun LoginScreen(
                         .size(120.dp)
                         .align(Alignment.TopEnd)
                         .clip(CircleShape)
-                        .background(EduColors.BrightMagenta.copy(alpha = 0.25f))
+                        .background(palette.orbPrimary)
                 )
                 Column {
                     Image(
@@ -294,7 +305,15 @@ fun LoginScreen(
                                 visualTransformation = PasswordVisualTransformation(),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewRequester(pwdBringIntoView)
+                                    .onFocusEvent { st ->
+                                        if (st.isFocused) scope.launch {
+                                            delay(260L)
+                                            pwdBringIntoView.bringIntoView()
+                                        }
+                                    }
                             )
                             Spacer(Modifier.height(16.dp))
                             Button(
@@ -314,7 +333,7 @@ fun LoginScreen(
                                     .fillMaxWidth()
                                     .height(52.dp)
                             ) {
-                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                                if (loading) BuildingCubeLoader(cubeSize = 24.dp, onDarkBackdrop = true)
                                 else Text(s.signIn)
                             }
                         }
@@ -366,7 +385,15 @@ fun LoginScreen(
                                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewRequester(otpBringIntoView)
+                                    .onFocusEvent { st ->
+                                        if (st.isFocused) scope.launch {
+                                            delay(260L)
+                                            otpBringIntoView.bringIntoView()
+                                        }
+                                    }
                             )
                             Spacer(Modifier.height(16.dp))
                             Button(
@@ -386,7 +413,7 @@ fun LoginScreen(
                                     .fillMaxWidth()
                                     .height(52.dp)
                             ) {
-                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                                if (loading) BuildingCubeLoader(cubeSize = 24.dp, onDarkBackdrop = true)
                                 else Text(s.verifyAndSignIn)
                             }
                         }
@@ -445,7 +472,15 @@ fun LoginScreen(
                                 label = { Text(s.email) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(14.dp),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .bringIntoViewRequester(regBringIntoView)
+                                    .onFocusEvent { st ->
+                                        if (st.isFocused) scope.launch {
+                                            delay(260L)
+                                            regBringIntoView.bringIntoView()
+                                        }
+                                    }
                             )
                             Spacer(Modifier.height(14.dp))
                             Button(
@@ -474,7 +509,7 @@ fun LoginScreen(
                                     .fillMaxWidth()
                                     .height(52.dp)
                             ) {
-                                if (loading) CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                                if (loading) BuildingCubeLoader(cubeSize = 24.dp, onDarkBackdrop = true)
                                 else Text(s.createAccount)
                             }
                         }
@@ -495,8 +530,10 @@ fun LoginScreen(
                             )
                         }
                     }
+                    Spacer(Modifier.height(28.dp))
                 }
             }
+            Spacer(Modifier.height(36.dp))
         }
     }
 

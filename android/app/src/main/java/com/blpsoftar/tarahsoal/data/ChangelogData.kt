@@ -3,6 +3,30 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.103.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "خروجی PDF مستقیم A4، ذخیره شناور و پیش‌نمایش زنده سربرگ، لودینگ مکعبی، لیزی لود و ۳ تم جدید",
+            titleEn = "Direct A4 PDF export, floating header Save & live preview, Building Cube loader, infinite scroll & 3 new themes",
+            itemsFa = listOf(
+                "افزودن خروجی مستقیم PDF برای برگه آزمون، پاسخ‌نامه کلید و برگ پاسخ دانش‌آموز مستقیماً از برگه A4 سرور روی گوشی",
+                "توقف ذخیره خودکار سربرگ هنگام تغییر قالب، افزودن نوار شناور «ذخیره سربرگ» و نمایش پیش‌نمایش زنده تغییرات ذخیره‌نشده در تب A4",
+                "جایگزینی تمام لودینگ‌های اپ (برگه A4، آرشیو فایل‌ها، لیست‌ها و دیالوگ‌ها) با انیمیشن سه‌بعدی Building Cube و متن فارسی",
+                "رفع کامل همپوشانی کیبورد با فیلد کد تایید، رمز عبور و ثبت‌نام با imePadding و اسکرول خودکار به فیلد فعال",
+                "تبدیل داشبورد، آرشیو فایل‌ها، انتخابگر آرشیو تصویر و بانک سوالات به لیزی لود بی‌نهایت (۱۲تایی) بدون نیاز به دکمه صفحه قبل/بعد",
+                "ادغام آزمون‌های شخصی کاربر با بانک سوالات سایت با نشانگر تکی (بانک سوالات سایت / شخصی)، انتخاب پایه با منوی بازشو تمام‌دید، انتخابگر جستجوپذیر جدیدترین-بالا برای ۱۰۰+ آزمون و دکمه «افزودن کل آزمون»",
+                "افزودن سه تم رنگی جدید فقط در تنظیمات اندروید: تم طلایی (فیروزه‌ای و طلایی)، تم انرژی‌ک (قرمز پرانرژی) و تم شادی (EdTech)"
+            ),
+            itemsEn = listOf(
+                "Added direct on-device PDF export for Exam, Answer Key, and Student Sheet generated from server A4 HTML",
+                "Stopped header auto-save on template tap, added floating Save bar inside Header tab, and enabled live unsaved draft preview in A4 tab",
+                "Replaced loading spinners app-wide with an isometric 3D Building Cube animation and contextual Persian labels",
+                "Fixed soft keyboard overlapping OTP code, password, and registration inputs with imePadding and bring-into-view",
+                "Converted Dashboard, Media Library, Archive Picker, and Question Bank to smooth infinite-scroll lazy loading",
+                "Merged personal and site exams in Question Bank with a single source badge, full-width grade dropdown, searchable newest-first target exam picker for 100+ exams, and one-tap Add Whole Exam",
+                "Added 3 Android-only color themes in Settings: Golden, Energetic, and Joy (EdTech palette)"
+            )
+        ),
+        ChangelogEntry(
             version = "0.102.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "ویرایشگر دیداری بلوکی (عین سایت) در فارسی، انگلیسی و پاسخ + اصلاح بارم",

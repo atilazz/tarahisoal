@@ -231,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.102.0',
+        'appVersion' => 'v0.103.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -370,6 +370,30 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.103.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'خروجی PDF مستقیم A4، ذخیره شناور و پیش‌نمایش زنده سربرگ، لودینگ مکعبی، لیزی لود و ۳ تم جدید',
+                'titleEn' => 'Direct A4 PDF export, floating header Save & live preview, Building Cube loader, infinite scroll & 3 new themes',
+                'itemsFa' => [
+                    'افزودن خروجی مستقیم PDF برگه آزمون، پاسخ‌نامه کلید و برگ پاسخ دانش‌آموز مستقیماً از برگه A4 سرور روی گوشی',
+                    'توقف ذخیره خودکار سربرگ هنگام انتخاب قالب، افزودن دکمه شناور ذخیره سربرگ و پیش‌نمایش زنده در تب A4',
+                    'جایگزینی تمام لودینگ‌های اپ با انیمیشن سه‌بعدی Building Cube و متن فارسی',
+                    'رفع کامل همپوشانی کیبورد در صفحات ورود، کد تایید و ثبت‌نام با imePadding و اسکرول خودکار',
+                    'پیاده‌سازی لیزی لود بی‌نهایت (۱۲تایی) در داشبورد، آرشیو فایل‌ها، انتخابگر تصویر و بانک سوالات',
+                    'ادغام آزمون‌های شخصی و سایت در بانک سوالات با برچسب تکی، منوی انتخاب پایه، انتخابگر جستجوپذیر جدیدترین-بالا و افزودن کل آزمون',
+                    'افزودن سه تم رنگی جدید فقط در اندروید: تم طلایی، تم انرژی‌ک و تم شادی',
+                ],
+                'itemsEn' => [
+                    'Added direct on-device A4 PDF export from server-rendered HTML',
+                    'Stopped header auto-save on template tap, added floating Save bar and live draft A4 preview',
+                    'Replaced app-wide spinners with 3D Building Cube loader with Persian labels',
+                    'Fixed soft keyboard overlapping OTP, password, and register inputs',
+                    'Added infinite-scroll lazy loading across Dashboard, Media Library, Archive Picker, and Question Bank',
+                    'Merged personal and site exams in Question Bank with grade dropdown, searchable newest-first target picker, and one-tap Add Whole Exam',
+                    'Added 3 Android-only themes in Settings: Golden, Energetic, and Joy',
+                ],
+            ],
             [
                 'version' => '0.102.0',
                 'date' => '1405/10/05',
@@ -1071,7 +1095,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.102.0',
+                'serverVersion' => 'v0.103.0',
             ],
         ]);
     }

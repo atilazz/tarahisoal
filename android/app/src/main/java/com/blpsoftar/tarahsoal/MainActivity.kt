@@ -171,7 +171,8 @@ class MainActivity : ComponentActivity() {
             ) {
                 TarahSoalTheme(
                     darkTheme = current.darkMode,
-                    fontChoice = current.fontChoice
+                    fontChoice = current.fontChoice,
+                    colorTheme = current.colorTheme
                 ) {
                     if (!current.isLoggedIn) {
                         LoginScreen(
