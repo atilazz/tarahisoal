@@ -8940,7 +8940,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.90.0)</title>
+  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.91.0)</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -20979,7 +20979,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       ], null, 2);
 
       var AI_PROMPT = [
-        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.90.0) تولید کن.',
+        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.91.0) تولید کن.',
         'هیچ متن، توضیح، سلام یا علامت اضافه‌ای بیرون از JSON ننویس و فقط JSON خالص و معتبر برگردان.',
         'نکته بسیار مهم JSON: داخل متن‌های فارسی به‌هیچ‌وجه از گیومه دوتایی خام " استفاده نکن؛ به‌جای آن از «...» یا \\\\" استفاده کن تا JSON خراب نشود. برای خط جدید فقط از یک \\\\n استفاده کن.',
         '',
@@ -21500,7 +21500,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 
   <footer class="app-footer">
     <span>طراح سوال استاندارد مدارس و هنرستان‌ها</span>
-    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.90.0</span>
+    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.91.0</span>
   </footer>
   <?= auth_get_confirm_modal_assets() ?>
 
@@ -23686,7 +23686,7 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
-const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.90.0 — تجمیع واقعی سوالات چندبخشی در یک ردیف واحد در PHP و React + الگوهای آماده سوالات ترکیبی/باکس کلمات/وصل‌کردنی تصویری — PHP + SQLite / MySQL)
+const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.91.0 — تجمیع واقعی سوالات چندبخشی در یک ردیف واحد در PHP و React + الگوهای آماده سوالات ترکیبی/باکس کلمات/وصل‌کردنی تصویری — PHP + SQLite / MySQL)
 =======================================================================================================================
 
 1. اجرای سریع با SQLite (بدون نیاز به هیچ تنظیمات دیتابیس):
@@ -23697,11 +23697,11 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
    - صفحه اصلی سئو-محور (home.php) با هر ۶ قالب تعاملی، ابزارهای تخصصی طراح سؤال، ویترین سربرگ‌های رسمی و فوتر کامل به‌صورت خودکار باز می‌شود و دیتابیس SQLite (exams.db) بدون حذف آزمون‌های قبلی به‌صورت خودکار به‌روزرسانی می‌گردد.
 
 2. اتصال اپلیکیشن موبایل اندروید (Kotlin + Jetpack Compose) به REST API v1:
-   - فایل api.php به‌صورت آماده در همین پوشه قرار دارد و تمام مسیرهای /api/v1/* را با احراز هویت Bearer Token پشتیبانی می‌کند:
-     * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1
-     * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1
+   - فایل api.php و .htaccess به‌صورت آماده در همین پوشه قرار دارند و هر دو مسیر /api.php/v1/* و /api/v1/* را با احراز هویت Bearer Token پشتیبانی می‌کنند:
+     * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1/ (یا با فعال بودن .htaccess: https://ts.azmoongram.ir/api/v1/)
+     * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1/
    - تست سلامت سرور: GET .../api.php/v1/health
-   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.90.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
+   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.91.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
 
 3. روش‌های ورود و حساب مدیر کل:
    - ورود با نام کاربری و رمز عبور:
@@ -23710,7 +23710,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
    - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
 
-4. امکانات پنل کاربری و طراح سؤال (v0.90.0):
+4. امکانات پنل کاربری و طراح سؤال (v0.91.0):
    - ویرایشگر دیداری بولد و زیرخط درون کادرهای متن سوال، متن بعد از تصویر و پاسخ تشریحی (با قابلیت روشن/خاموش کردن انتخاب یا حالت دکمه‌ها)
    - سامانه کامل Undo / Redo (آندو / ردو + کلیدهای میانبر Ctrl+Z / Ctrl+Y) در تمام فیلدهای متنی و کد
    - لیست شمارشی و نقطه‌ای با حداقل ۴ مورد آماده هنگام درج سریع
@@ -24192,8 +24192,21 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
+const API_HTACCESS = `# Tarah Soal REST API v1 Routing & Bearer Token Forwarding
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  RewriteCond %{HTTP:Authorization} .
+  RewriteRule .* - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+  RewriteRule ^api/v1/?(.*)$ api.php?route=/v1/$1 [QSA,L]
+</IfModule>
+<IfModule mod_setenvif.c>
+  SetEnvIf Authorization "(.*)" HTTP_AUTHORIZATION=$1
+</IfModule>
+`;
+
 export async function downloadPhpLocalPackageZip(): Promise<void> {
   const zip = new JSZip();
+  zip.file('.htaccess', API_HTACCESS);
   zip.file('config.php', CONFIG_PHP);
   zip.file('auth.php', AUTH_PHP);
   zip.file('api.php', API_PHP);
@@ -24225,7 +24238,7 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tarrah-soal-php-v0.90.0.zip';
+  a.download = 'tarrah-soal-php-v0.91.0.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

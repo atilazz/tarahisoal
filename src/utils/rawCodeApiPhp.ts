@@ -195,6 +195,8 @@ if (!empty($_GET['route'])) {
     $pos = strpos($uri, 'api.php');
     if ($pos !== false) {
         $route = substr($uri, $pos + 7);
+    } elseif (($posApi = strpos($uri, '/api/v1')) !== false) {
+        $route = substr($uri, $posApi + 7);
     }
 }
 $route = '/' . trim($route, '/');
@@ -210,7 +212,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.90.0',
+        'appVersion' => 'v0.91.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -349,6 +351,23 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.91.0',
+                'date' => '1405/10/03',
+                'titleFa' => 'رفع خطای ۴۰۴ و ۴۰۵ در اتصال اپ اندروید به هاست PHP',
+                'titleEn' => 'Fix 404/405 when connecting Android app to PHP host',
+                'itemsFa' => [
+                    'اصلاح نرمال‌سازی آدرس api.php/v1/ در اپلیکیشن اندروید (حذف تکرار اشتباه /api/v1/)',
+                    'افزودن فایل .htaccess به بسته PHP برای پشتیبانی همزمان از /api/v1 و /api.php/v1 و عبور هدر Authorization',
+                    'اصلاح دکمه تست اتصال در صفحه ورود و تنظیمات اپ اندروید برای نمایش دقیق نتیجه',
+                ],
+                'itemsEn' => [
+                    'Fixed api.php/v1/ URL normalization in Android ApiConfig',
+                    'Added .htaccess rewrite rule in PHP package for /api/v1 and Authorization header forwarding',
+                    'Fixed Test Connection dialog race condition in Android app',
+                ],
+                'tags' => ['android', 'web'],
+            ],
             [
                 'version' => '0.90.0',
                 'date' => '1405/10/03',
@@ -725,7 +744,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.90.0',
+                'serverVersion' => 'v0.91.0',
             ],
         ]);
     }

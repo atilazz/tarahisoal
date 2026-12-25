@@ -3,6 +3,23 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.91.0",
+            date = "1405/10/03",
+            titleFa = "رفع خطای ۴۰۴ و ۴۰۵ در اتصال اپ اندروید به هاست PHP",
+            titleEn = "Fix 404/405 when connecting Android app to PHP host",
+            itemsFa = listOf(
+                "اصلاح نرمال‌سازی آدرس api.php/v1/ در اپلیکیشن اندروید (حذف تکرار اشتباه /api/v1/)",
+                "افزودن فایل .htaccess به بسته PHP برای پشتیبانی همزمان از /api/v1 و /api.php/v1 و عبور هدر Authorization",
+                "اصلاح دکمه تست اتصال در صفحه ورود و تنظیمات اپ اندروید برای نمایش دقیق نتیجه"
+            ),
+            itemsEn = listOf(
+                "Fixed api.php/v1/ URL normalization in Android ApiConfig",
+                "Added .htaccess rewrite rule in PHP package for /api/v1 and Authorization header forwarding",
+                "Fixed Test Connection dialog race condition in Android app"
+            ),
+            tags = listOf("android", "web")
+        ),
+        ChangelogEntry(
             version = "0.90.0",
             date = "1405/10/03",
             titleFa = "فعال‌سازی بیلد اجباری امضاشده در گیت‌هاب اکشنز",

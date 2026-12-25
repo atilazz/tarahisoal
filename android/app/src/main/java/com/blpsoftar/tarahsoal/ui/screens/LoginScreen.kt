@@ -502,6 +502,7 @@ fun LoginScreen(
         ServerUrlDialog(
             currentUrl = session.baseUrl,
             repository = repository,
+            onApplyUrl = { nextUrl -> sessionManager.setBaseUrl(nextUrl) },
             onSave = { nextUrl ->
                 scope.launch {
                     sessionManager.setBaseUrl(nextUrl)
@@ -517,6 +518,7 @@ fun LoginScreen(
 fun ServerUrlDialog(
     currentUrl: String,
     repository: TarrahRepository,
+    onApplyUrl: suspend (String) -> Unit,
     onSave: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -524,6 +526,7 @@ fun ServerUrlDialog(
     val scope = rememberCoroutineScope()
     var urlInput by remember { mutableStateOf(currentUrl) }
     var testStatus by remember { mutableStateOf<String?>(null) }
+    var testOk by remember { mutableStateOf<Boolean?>(null) }
     var testing by remember { mutableStateOf(false) }
 
     AlertDialog(
@@ -533,7 +536,11 @@ fun ServerUrlDialog(
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = urlInput,
-                    onValueChange = { urlInput = it },
+                    onValueChange = {
+                        urlInput = it
+                        testStatus = null
+                        testOk = null
+                    },
                     label = { Text(s.serverUrl) },
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
@@ -546,7 +553,11 @@ fun ServerUrlDialog(
                 )
                 ApiConfig.PRESET_URLS.forEach { preset ->
                     TextButton(
-                        onClick = { urlInput = preset },
+                        onClick = {
+                            urlInput = preset
+                            testStatus = null
+                            testOk = null
+                        },
                         modifier = Modifier.height(34.dp)
                     ) {
                         Text(preset, style = MaterialTheme.typography.labelSmall)
@@ -556,14 +567,20 @@ fun ServerUrlDialog(
                     onClick = {
                         testing = true
                         testStatus = null
+                        testOk = null
                         scope.launch {
-                            onSave(urlInput)
+                            val normalized = ApiConfig.normalizeBaseUrl(urlInput)
+                            urlInput = normalized
+                            onApplyUrl(normalized)
                             val res = repository.pingHealth()
                             testing = false
-                            testStatus = res.fold(
-                                onSuccess = { "${s.connectionOk} (${it.appVersion ?: "ok"})" },
-                                onFailure = { it.message ?: "Error" }
-                            )
+                            res.onSuccess {
+                                testOk = true
+                                testStatus = "${s.connectionOk} (${it.appVersion ?: "ok"})\n${normalized}health"
+                            }.onFailure {
+                                testOk = false
+                                testStatus = "${it.message ?: "Error"}\n${normalized}health"
+                            }
                         }
                     },
                     enabled = !testing,
@@ -572,12 +589,20 @@ fun ServerUrlDialog(
                     Text(if (testing) s.loading else s.testConnection)
                 }
                 if (!testStatus.isNullOrBlank()) {
-                    Text(testStatus!!, style = MaterialTheme.typography.bodySmall)
+                    Text(
+                        text = testStatus!!,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = when (testOk) {
+                            true -> EduColors.MintAccent
+                            false -> EduColors.Terracotta
+                            null -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
                 }
             }
         },
         confirmButton = {
-            Button(onClick = { onSave(urlInput) }) {
+            Button(onClick = { onSave(ApiConfig.normalizeBaseUrl(urlInput)) }) {
                 Text(s.save)
             }
         },

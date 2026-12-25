@@ -322,6 +322,7 @@ fun SettingsScreen(
         ServerUrlDialog(
             currentUrl = session.baseUrl,
             repository = repository,
+            onApplyUrl = { nextUrl -> sessionManager.setBaseUrl(nextUrl) },
             onSave = { nextUrl ->
                 scope.launch {
                     sessionManager.setBaseUrl(nextUrl)
