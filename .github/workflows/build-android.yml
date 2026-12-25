@@ -38,7 +38,7 @@ jobs:
         id: meta
         run: |
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
-          if [ -z "$VERSION" ]; then VERSION="0.93.0"; fi
+          if [ -z "$VERSION" ]; then VERSION="0.95.0"; fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Detected Android version: v$VERSION"
 

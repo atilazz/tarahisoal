@@ -1,8 +1,14 @@
 package com.blpsoftar.tarahsoal.ui.screens
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -16,6 +22,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -38,6 +46,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TableChart
@@ -49,6 +59,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -68,10 +79,12 @@ import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -86,13 +99,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.unit.sp
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.data.ExamDetail
 import com.blpsoftar.tarahsoal.data.ExamHeader
 import com.blpsoftar.tarahsoal.data.FileStorageHelper
 import com.blpsoftar.tarahsoal.data.MatchingBlockData
 import com.blpsoftar.tarahsoal.data.MatchingPair
+import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_GRADES
+import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_TERMS
+import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_TRACKS
 import com.blpsoftar.tarahsoal.data.OFFICIAL_HEADER_TEMPLATES
 import com.blpsoftar.tarahsoal.data.QuestionAnswer
 import com.blpsoftar.tarahsoal.data.QuestionImage
@@ -101,13 +117,16 @@ import com.blpsoftar.tarahsoal.data.QuestionTable
 import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.UpdateExamBody
+import com.blpsoftar.tarahsoal.data.toPersianDigits
 import com.blpsoftar.tarahsoal.ui.components.A4PaperPreview
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
 import com.blpsoftar.tarahsoal.ui.components.ImageCropperDialog
 import com.blpsoftar.tarahsoal.ui.components.LtrCodeBlockView
+import com.blpsoftar.tarahsoal.ui.components.NativeInlineTableView
 import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
+import com.blpsoftar.tarahsoal.ui.components.ParsedInlineTable
 import com.blpsoftar.tarahsoal.ui.components.RichFormattedText
 import com.blpsoftar.tarahsoal.ui.components.RichTextEditor
 import com.blpsoftar.tarahsoal.ui.components.parseMatchingData
@@ -126,6 +145,18 @@ private fun highContrastSwitchColors() = SwitchDefaults.colors(
     uncheckedBorderColor = Color(0xFF64748B)
 )
 
+private fun cleanQuestionSnippet(raw: String): String {
+    return raw
+        .replace(Regex("\\[\\[TABLE[\\s\\S]*?\\]\\]"), " [جدول] ")
+        .replace(Regex("\\{\\{IMG:[^}]+\\}\\}"), " [تصویر] ")
+        .replace("**", "")
+        .replace("__", "")
+        .replace("\n", " ")
+        .replace(Regex("\\s+"), " ")
+        .trim()
+        .ifBlank { "بدون متن" }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExamEditorScreen(
@@ -143,6 +174,8 @@ fun ExamEditorScreen(
     var exam by remember { mutableStateOf<ExamDetail?>(null) }
     var fromCache by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(true) }
+    var savingHeader by remember { mutableStateOf(false) }
+    var hasUnsavedHeader by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     var editingQuestion by remember { mutableStateOf<QuestionItem?>(null) }
@@ -173,17 +206,34 @@ fun ExamEditorScreen(
 
     LaunchedEffect(examId) { load() }
 
-    fun saveExamMeta(next: ExamDetail) {
+    fun saveExamMeta(next: ExamDetail, silentOk: Boolean = false) {
         exam = next
         repository.cacheExamLocally(next)
+        savingHeader = true
+        // Normalize digitMode strictly to PHP allowed enum values
+        val normalizedDigitMode = when (next.header.digitMode.lowercase()) {
+            "fa", "persian" -> "persian"
+            "en", "english", "latin" -> "english"
+            else -> "auto"
+        }
+        val fixedHeader = next.header.copy(
+            digitMode = normalizedDigitMode,
+            headerTemplate = next.header.headerTemplate.ifBlank { "classic" }
+        )
         scope.launch {
-            repository.updateExam(
+            val res = repository.updateExam(
                 next.id,
-                UpdateExamBody(title = next.title, header = next.header, isPublic = next.isPublic)
-            ).onSuccess {
-                snackbar.showSnackbar("مشخصات آزمون ذخیره شد")
+                UpdateExamBody(title = next.title, header = fixedHeader, isPublic = next.isPublic)
+            )
+            savingHeader = false
+            res.onSuccess {
+                hasUnsavedHeader = false
+                exam = next.copy(header = fixedHeader)
+                repository.cacheExamLocally(next.copy(header = fixedHeader))
+                if (!silentOk) snackbar.showSnackbar("تغییرات سربرگ با موفقیت در سرور ذخیره شد")
             }.onFailure { err ->
-                snackbar.showSnackbar(err.message ?: "خطا در ذخیره")
+                hasUnsavedHeader = true
+                snackbar.showSnackbar("خطا در ذخیره سربرگ: ${err.message ?: "نامشخص"}")
             }
         }
     }
@@ -200,9 +250,50 @@ fun ExamEditorScreen(
         repository.cacheExamLocally(updated)
     }
 
+    // FULL-SCREEN QUESTION EDITOR (replaces popup dialog completely!)
+    val activeQ = editingQuestion
+    if (activeQ != null && exam != null) {
+        QuestionEditorFullScreen(
+            initial = activeQ,
+            isNew = isNewQuestion,
+            baseUrl = session.baseUrl,
+            onRequestImageCrop = { onUrlReady ->
+                cropForLogo = false
+                pendingImageTarget = onUrlReady
+                imagePicker.launch("image/*")
+            },
+            onBack = { editingQuestion = null },
+            onSave = { updatedQ ->
+                scope.launch {
+                    val result = if (isNewQuestion) repository.addQuestion(exam!!.id, updatedQ)
+                    else repository.updateQuestion(exam!!.id, updatedQ).map { updatedQ.id }
+                    result.onSuccess {
+                        editingQuestion = null
+                        load()
+                    }.onFailure { err ->
+                        snackbar.showSnackbar(err.message ?: "خطا در ذخیره سوال")
+                    }
+                }
+            }
+        )
+        pendingCropUri?.let { uri ->
+            ImageCropperDialog(
+                imageUri = uri,
+                onDismiss = { pendingCropUri = null },
+                onCropped = { dataUrl, _ ->
+                    pendingCropUri = null
+                    pendingImageTarget?.invoke(dataUrl)
+                }
+            )
+        }
+        return
+    }
+
     Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = null)
@@ -217,11 +308,15 @@ fun ExamEditorScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        if (fromCache) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Icon(Icons.Rounded.CloudOff, null, modifier = Modifier.size(12.dp), tint = EduColors.Terracotta)
-                                Text("نمایش آفلاین (کش محلی)", style = MaterialTheme.typography.labelSmall, color = EduColors.Terracotta)
-                            }
+                        val (statusTxt, statusClr) = when {
+                            savingHeader -> "در حال همگام‌سازی..." to EduColors.PrimaryBlue
+                            hasUnsavedHeader -> "تغییرات ذخیره‌نشده" to EduColors.Terracotta
+                            fromCache -> "حالت آفلاین (کش محلی)" to EduColors.Terracotta
+                            else -> "ذخیره‌شده روی سرور" to EduColors.MintAccent
+                        }
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                            if (fromCache) Icon(Icons.Rounded.CloudOff, null, modifier = Modifier.size(11.dp), tint = statusClr)
+                            Text(statusTxt, style = MaterialTheme.typography.labelSmall, color = statusClr)
                         }
                     }
                 },
@@ -230,8 +325,9 @@ fun ExamEditorScreen(
                         Icon(Icons.Rounded.UploadFile, contentDescription = "ورود JSON")
                     }
                     exam?.let { cur ->
-                        IconButton(onClick = { saveExamMeta(cur) }) {
-                            Icon(Icons.Rounded.Save, contentDescription = s.save, tint = EduColors.PrimaryBlue)
+                        IconButton(onClick = { saveExamMeta(cur) }, enabled = !savingHeader) {
+                            if (savingHeader) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            else Icon(Icons.Rounded.Save, contentDescription = s.save, tint = EduColors.PrimaryBlue)
                         }
                     }
                 }
@@ -261,7 +357,7 @@ fun ExamEditorScreen(
         ) {
             TabRow(selectedTabIndex = tab) {
                 Tab(selected = tab == 0, onClick = { tab = 0 }, text = { Text("سربرگ", maxLines = 1) })
-                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("سوالات (${exam?.questions?.size ?: 0})", maxLines = 1) })
+                Tab(selected = tab == 1, onClick = { tab = 1 }, text = { Text("سوالات (${toPersianDigits((exam?.questions?.size ?: 0).toString())})", maxLines = 1) })
                 Tab(selected = tab == 2, onClick = { tab = 2 }, text = { Text("برگه A4", maxLines = 1) })
                 Tab(selected = tab == 3, onClick = { tab = 3 }, text = { Text("خروجی‌ها", maxLines = 1) })
             }
@@ -278,8 +374,16 @@ fun ExamEditorScreen(
                 tab == 0 -> ExamHeaderTab(
                     exam = exam!!,
                     baseUrl = session.baseUrl,
-                    onExamChange = { next -> exam = next },
+                    saving = savingHeader,
+                    onExamChange = { next ->
+                        hasUnsavedHeader = true
+                        exam = next
+                    },
                     onSave = { saveExamMeta(it) },
+                    onTemplateQuickSelect = { tplId ->
+                        val updated = exam!!.copy(header = exam!!.header.copy(headerTemplate = tplId))
+                        saveExamMeta(updated, silentOk = false)
+                    },
                     onPickLogo = {
                         cropForLogo = true
                         pendingImageTarget = null
@@ -335,32 +439,6 @@ fun ExamEditorScreen(
         }
     }
 
-    if (editingQuestion != null && exam != null) {
-        RichQuestionEditorDialog(
-            initial = editingQuestion!!,
-            isNew = isNewQuestion,
-            baseUrl = session.baseUrl,
-            onRequestImageCrop = { onUrlReady ->
-                cropForLogo = false
-                pendingImageTarget = onUrlReady
-                imagePicker.launch("image/*")
-            },
-            onDismiss = { editingQuestion = null },
-            onSave = { updatedQ ->
-                scope.launch {
-                    val result = if (isNewQuestion) repository.addQuestion(exam!!.id, updatedQ)
-                    else repository.updateQuestion(exam!!.id, updatedQ).map { updatedQ.id }
-                    result.onSuccess {
-                        editingQuestion = null
-                        load()
-                    }.onFailure { err ->
-                        snackbar.showSnackbar(err.message ?: "خطا در ذخیره سوال")
-                    }
-                }
-            }
-        )
-    }
-
     if (showImportDialog && exam != null) {
         var jsonInput by remember { mutableStateOf("") }
         AlertDialog(
@@ -383,7 +461,7 @@ fun ExamEditorScreen(
                         scope.launch {
                             repository.importJson(exam!!.id, jsonInput).onSuccess { count ->
                                 showImportDialog = false
-                                snackbar.showSnackbar("$count سوال با موفقیت افزوده شد")
+                                snackbar.showSnackbar("${toPersianDigits(count.toString())} سوال با موفقیت افزوده شد")
                                 load()
                             }.onFailure { err ->
                                 snackbar.showSnackbar(err.message ?: "خطا در JSON")
@@ -416,8 +494,10 @@ fun ExamEditorScreen(
 private fun ExamHeaderTab(
     exam: ExamDetail,
     baseUrl: String,
+    saving: Boolean,
     onExamChange: (ExamDetail) -> Unit,
     onSave: (ExamDetail) -> Unit,
+    onTemplateQuickSelect: (String) -> Unit,
     onPickLogo: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -433,20 +513,20 @@ private fun ExamHeaderTab(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("انتخاب قالب رسمی سربرگ (۱۱ قالب)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("انتخاب قالب رسمی سربرگ (ذخیره آنی روی سرور)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OFFICIAL_HEADER_TEMPLATES.forEach { tpl ->
-                            val selected = h.headerTemplate == tpl.id
+                            val selected = h.headerTemplate.ifBlank { "classic" } == tpl.id
                             Surface(
                                 shape = RoundedCornerShape(14.dp),
                                 color = if (selected) EduColors.PrimaryBlue.copy(alpha = 0.14f) else MaterialTheme.colorScheme.background,
-                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outline),
+                                border = BorderStroke(if (selected) 2.dp else 1.dp, if (selected) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outlineVariant),
                                 modifier = Modifier
-                                    .width(155.dp)
-                                    .clickable { updateH { copy(headerTemplate = tpl.id) } }
+                                    .width(160.dp)
+                                    .clickable { onTemplateQuickSelect(tpl.id) }
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
                                     Text(tpl.titleFa, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -472,15 +552,27 @@ private fun ExamHeaderTab(
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("اطلاعات اصلی و سازمانی آزمون", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     OutlinedTextField(exam.title, { onExamChange(exam.copy(title = it)) }, label = { Text(s.examTitle) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(h.examTitleAndYear, { updateH { copy(examTitleAndYear = it) } }, label = { Text("عنوان رسمی روی سربرگ و سال تحصیلی") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(h.courseName, { updateH { copy(courseName = it) } }, label = { Text(s.courseName) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
+                    TarahDropdownField("پایه تحصیلی", h.examGrade.ifBlank { h.gradeLevel }, OFFICIAL_EXAM_GRADES) { g ->
+                        updateH { copy(gradeLevel = g, examGrade = g) }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedTextField(h.courseName, { updateH { copy(courseName = it) } }, label = { Text(s.courseName) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
-                        OutlinedTextField(h.gradeLevel, { updateH { copy(gradeLevel = it, examGrade = it) } }, label = { Text(s.gradeLevel) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
+                        Box(Modifier.weight(1f)) {
+                            TarahDropdownField("نوبت آزمون", h.examTerm, OFFICIAL_EXAM_TERMS) { t ->
+                                updateH { copy(examTerm = t) }
+                            }
+                        }
+                        Box(Modifier.weight(1f)) {
+                            TarahDropdownField("دوره / مقطع", h.examTrack, OFFICIAL_EXAM_TRACKS) { tr ->
+                                updateH { copy(examTrack = tr) }
+                            }
+                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(h.className, { updateH { copy(className = it) } }, label = { Text("کلاس") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
@@ -488,7 +580,7 @@ private fun ExamHeaderTab(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(h.teacherName, { updateH { copy(teacherName = it) } }, label = { Text("نام دبیر / طراح") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
-                        OutlinedTextField(h.examShift, { updateH { copy(examShift = it) } }, label = { Text("نوبت / شیفت") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(h.examShift, { updateH { copy(examShift = it) } }, label = { Text("شیفت") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(h.examDate, { updateH { copy(examDate = it) } }, label = { Text(s.examDate) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.weight(1f))
@@ -503,12 +595,11 @@ private fun ExamHeaderTab(
             }
         }
 
-        // Logo & Branding Section
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text("لوگو و برچسب سربرگ", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -535,24 +626,23 @@ private fun ExamHeaderTab(
             }
         }
 
-        // Layout, Density & Digit Controls
         item {
             Surface(
                 shape = RoundedCornerShape(22.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("تنظیمات چاپ و چیدمان A4", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text("تراکم برگه:", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("normal" to "عادی", "compact" to "فشرده (صرفه‌جویی)").forEach { (k, lbl) ->
+                        listOf("normal" to "عادی", "compact" to "فشرده").forEach { (k, lbl) ->
                             FilterChip(selected = h.examDensity == k, onClick = { updateH { copy(examDensity = k) } }, label = { Text(lbl) })
                         }
                     }
                     Text("نوع ارقام:", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("auto" to "خودکار", "fa" to "فارسی ۱۲۳", "en" to "لاتین 123").forEach { (k, lbl) ->
+                        listOf("auto" to "خودکار", "persian" to "فارسی ۱۲۳", "english" to "لاتین 123").forEach { (k, lbl) ->
                             FilterChip(selected = h.digitMode == k, onClick = { updateH { copy(digitMode = k) } }, label = { Text(lbl) })
                         }
                     }
@@ -569,14 +659,16 @@ private fun ExamHeaderTab(
         item {
             Button(
                 onClick = { onSave(exam) },
+                enabled = !saving,
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp)
             ) {
-                Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp))
+                if (saving) CircularProgressIndicator(modifier = Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                else Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(s.saveChanges)
+                Text(if (saving) "در حال ذخیره در سرور..." else s.saveChanges)
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(24.dp))
         }
     }
 }
@@ -592,6 +684,9 @@ private fun ExamQuestionsTab(
     onAdd: () -> Unit
 ) {
     val s = LocalAppStrings.current
+    // Accordion state: all questions start COLLAPSED, click to animate open/closed!
+    val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
+
     if (exam.questions.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             EduEmptyState(
@@ -610,51 +705,484 @@ private fun ExamQuestionsTab(
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         itemsIndexed(exam.questions, key = { _, q -> q.id }) { idx, q ->
+            val isExpanded = expandedMap[q.id] == true
+            val hasTable = q.tables.isNotEmpty() || q.prompt.contains("[[TABLE") || q.codeBlock.contains("[[TABLE")
+            val hasImg = q.images.isNotEmpty() || q.prompt.contains("{{IMG:")
+            val hasMatching = parseMatchingData(q) != null
+
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                border = BorderStroke(if (isExpanded) 1.5.dp else 1.dp, if (isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outlineVariant),
+                shadowElevation = if (isExpanded) 2.dp else 0.dp
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            EduTagBadge("#${idx + 1}", MaterialTheme.colorScheme.primaryContainer, MaterialTheme.colorScheme.primary)
-                            EduTagBadge("${q.score} نمره", EduColors.MintAccent.copy(alpha = 0.14f), EduColors.MintAccent)
-                            if (q.images.isNotEmpty()) EduTagBadge("${q.images.size} تصویر", EduColors.BrightMagenta.copy(alpha = 0.14f), EduColors.BrightMagenta)
-                            if (q.tables.isNotEmpty()) EduTagBadge("${q.tables.size} جدول", EduColors.Terracotta.copy(alpha = 0.14f), EduColors.Terracotta)
-                        }
-                        Row {
-                            IconButton(onClick = { onMoveUp(idx) }, enabled = idx > 0, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(16.dp))
-                            }
-                            IconButton(onClick = { onMoveDown(idx) }, enabled = idx < exam.questions.lastIndex, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(16.dp))
-                            }
-                            IconButton(onClick = { onEdit(q) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Edit, null, tint = EduColors.PrimaryBlue, modifier = Modifier.size(17.dp))
-                            }
-                            IconButton(onClick = { onDelete(q) }, modifier = Modifier.size(30.dp)) {
-                                Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(17.dp))
-                            }
-                        }
-                    }
-                    RichFormattedText(text = q.prompt, fontSize = MaterialTheme.typography.bodyMedium.fontSize, digitMode = exam.header.digitMode)
-                    if (q.codeBlock.isNotBlank()) LtrCodeBlockView(q.codeBlock, compact = true)
-                    if (q.images.isNotEmpty()) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            q.images.take(3).forEach { img ->
-                                NetworkImageBox(
-                                    src = ApiConfig.resolveMediaUrl(baseUrl, img.dataUrl),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(56.dp).clip(RoundedCornerShape(8.dp))
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Compact Collapsed Header (Tap to Expand/Collapse with animation!)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { expandedMap[q.id] = !isExpanded }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.primaryContainer,
+                            modifier = Modifier.size(32.dp)
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Text(
+                                    text = toPersianDigits("${idx + 1}"),
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 13.sp,
+                                    color = if (isExpanded) Color.White else MaterialTheme.colorScheme.primary
                                 )
+                            }
+                        }
+
+                        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(
+                                text = cleanQuestionSnippet(q.prompt),
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isExpanded) FontWeight.Bold else FontWeight.Medium,
+                                maxLines = if (isExpanded) 2 else 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                                EduTagBadge("${toPersianDigits(q.score.ifBlank { "1" })} نمره", EduColors.MintAccent.copy(alpha = 0.14f), EduColors.MintAccent)
+                                if (hasImg) EduTagBadge("تصویر", EduColors.BrightMagenta.copy(alpha = 0.14f), EduColors.BrightMagenta)
+                                if (hasTable) EduTagBadge("جدول", EduColors.Terracotta.copy(alpha = 0.14f), EduColors.Terracotta)
+                                if (hasMatching) EduTagBadge("وصل‌کردنی", EduColors.DeepIndigo.copy(alpha = 0.14f), EduColors.DeepIndigo)
+                            }
+                        }
+
+                        Icon(
+                            imageVector = if (isExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    // Smooth Animated Expanded Body!
+                    AnimatedVisibility(
+                        visible = isExpanded,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(MaterialTheme.colorScheme.background.copy(alpha = 0.55f))
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            // Full Rich Prompt + inline [[TABLE ...]] + inline {{IMG:...}} + LaTeX!
+                            RichFormattedText(
+                                text = q.prompt,
+                                fontSize = 13.5.sp,
+                                digitMode = if (exam.header.digitMode == "auto") "persian" else exam.header.digitMode,
+                                baseUrl = baseUrl
+                            )
+                            if (q.codeBlock.isNotBlank()) {
+                                LtrCodeBlockView(q.codeBlock, compact = true, baseUrl = baseUrl)
+                            }
+                            if (q.images.isNotEmpty()) {
+                                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    q.images.forEach { img ->
+                                        NetworkImageBox(
+                                            src = ApiConfig.resolveMediaUrl(baseUrl, img.effectiveSrc),
+                                            contentScale = ContentScale.Fit,
+                                            modifier = Modifier.height(90.dp).width(120.dp).clip(RoundedCornerShape(10.dp))
+                                        )
+                                    }
+                                }
+                            }
+                            q.tables.forEach { tbl ->
+                                val mat = remember(tbl) { tbl.matrix() }
+                                if (mat.isNotEmpty()) {
+                                    NativeInlineTableView(
+                                        table = ParsedInlineTable(
+                                            widthPercent = tbl.widthPercent.coerceIn(35, 100),
+                                            align = tbl.align,
+                                            headerRow = tbl.headerRow,
+                                            isLtr = tbl.direction.equals("ltr", ignoreCase = true),
+                                            outerBorder = tbl.outerBorder,
+                                            innerBorder = tbl.innerBorder,
+                                            rows = mat
+                                        ),
+                                        baseUrl = baseUrl,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                            if (q.optionStyle != "none") {
+                                val nonEmpty = q.options.filter { it.isNotBlank() }
+                                if (nonEmpty.isNotEmpty()) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                        nonEmpty.forEachIndexed { oi, opt ->
+                                            Text("• ${toPersianDigits("${oi + 1}")}) $opt", style = MaterialTheme.typography.bodySmall)
+                                        }
+                                    }
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                            // Action Buttons Row
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row {
+                                    IconButton(onClick = { onMoveUp(idx) }, enabled = idx > 0, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { onMoveDown(idx) }, enabled = idx < exam.questions.lastIndex, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(18.dp))
+                                    }
+                                    IconButton(onClick = { onDelete(q) }, modifier = Modifier.size(34.dp)) {
+                                        Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                    }
+                                }
+                                Button(
+                                    onClick = { onEdit(q) },
+                                    shape = RoundedCornerShape(12.dp),
+                                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp)
+                                ) {
+                                    Icon(Icons.Rounded.Edit, null, modifier = Modifier.size(16.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("ویرایش کامل سوال", style = MaterialTheme.typography.labelMedium)
+                                }
                             }
                         }
                     }
                 }
             }
         }
-        item { Spacer(Modifier.height(72.dp)) }
+        item { Spacer(Modifier.height(78.dp)) }
+    }
+}
+
+/**
+ * FULL-SCREEN PROFESSIONAL QUESTION EDITOR (no popup AlertDialog!).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun QuestionEditorFullScreen(
+    initial: QuestionItem,
+    isNew: Boolean,
+    baseUrl: String,
+    onRequestImageCrop: ((String) -> Unit) -> Unit,
+    onBack: () -> Unit,
+    onSave: (QuestionItem) -> Unit
+) {
+    val s = LocalAppStrings.current
+    val initialAns = remember(initial) { initial.parsedAnswer() }
+
+    var prompt by remember { mutableStateOf(initial.prompt) }
+    var score by remember { mutableStateOf(initial.score) }
+    var codeBlock by remember { mutableStateOf(initial.codeBlock) }
+    var optionStyle by remember { mutableStateOf(initial.optionStyle) }
+    var optionLayout by remember { mutableStateOf(initial.optionLayout) }
+    var opt0 by remember { mutableStateOf(initial.options.getOrElse(0) { "" }) }
+    var opt1 by remember { mutableStateOf(initial.options.getOrElse(1) { "" }) }
+    var opt2 by remember { mutableStateOf(initial.options.getOrElse(2) { "" }) }
+    var opt3 by remember { mutableStateOf(initial.options.getOrElse(3) { "" }) }
+    var correctOpt by remember { mutableIntStateOf(initialAns.correctOption ?: 0) }
+    var answerText by remember { mutableStateOf(initialAns.answerText) }
+    var blankLines by remember { mutableStateOf(initial.blankLines.toString()) }
+    var images by remember { mutableStateOf(initial.images) }
+    var afterImagesText by remember { mutableStateOf(initial.afterImagesText) }
+    var tables by remember { mutableStateOf(initial.tables) }
+    var matchingData by remember { mutableStateOf(parseMatchingData(initial)) }
+
+    var showTableDialog by remember { mutableStateOf(false) }
+    var showMatchingDialog by remember { mutableStateOf(false) }
+
+    BackHandler { onBack() }
+
+    fun buildUpdated(): QuestionItem {
+        val matchingJson = matchingData?.let { Gson().toJsonTree(it) }
+        return initial.copy(
+            prompt = prompt.trim(),
+            score = score.ifBlank { "1" },
+            codeBlock = codeBlock,
+            optionStyle = optionStyle,
+            optionLayout = optionLayout,
+            options = listOf(opt0, opt1, opt2, opt3),
+            blankLines = blankLines.toIntOrNull() ?: 0,
+            images = images,
+            afterImagesText = afterImagesText,
+            tables = tables,
+            matching = matchingJson
+        ).withAnswer(
+            QuestionAnswer(
+                kind = if (optionStyle == "none") "descriptive" else "mcq",
+                correctOption = if (optionStyle == "none") null else correctOpt,
+                answerText = answerText
+            )
+        )
+    }
+
+    Scaffold(
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "برگشت")
+                    }
+                },
+                title = {
+                    Text(
+                        if (isNew) s.addQuestion else s.editQuestion,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                actions = {
+                    Button(
+                        enabled = prompt.isNotBlank() || images.isNotEmpty() || tables.isNotEmpty(),
+                        onClick = { onSave(buildUpdated()) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.padding(end = 8.dp)
+                    ) {
+                        Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text(s.save)
+                    }
+                }
+            )
+        },
+        bottomBar = {
+            Surface(
+                color = MaterialTheme.colorScheme.surface,
+                tonalElevation = 0.dp,
+                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+            ) {
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.8.dp)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش") {
+                            onRequestImageCrop { dataUrl ->
+                                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
+                            }
+                        }
+                        AttachmentBtn(Icons.Rounded.TableChart, "جدول") { showTableDialog = true }
+                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
+                        AttachmentBtn(Icons.Rounded.Code, "فرمول") {
+                            prompt = if (prompt.isBlank()) "$$\\frac{a}{b}$$" else "$prompt\n$$\\frac{a}{b}$$"
+                        }
+                    }
+                }
+            }
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            // Card 1: Rich Prompt Editor (full toolbar + math + live preview!)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("متن و فرمول سوال", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    RichTextEditor(
+                        value = prompt,
+                        onValueChange = { prompt = it },
+                        label = s.questionPrompt,
+                        minLines = 5,
+                        baseUrl = baseUrl
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(score, { score = it }, label = { Text(s.questionScore) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                        OutlinedTextField(blankLines, { blankLines = it.filter { c -> c.isDigit() } }, label = { Text(s.blankLinesLabel) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
+                    }
+                }
+            }
+
+            // Card 2: Attachments (Images + Cropper, Tables, Matching)
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("افزودن تصویر، جدول و وصل‌کردنی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش", Modifier.weight(1f)) {
+                            onRequestImageCrop { dataUrl ->
+                                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
+                            }
+                        }
+                        AttachmentBtn(Icons.Rounded.TableChart, "جدول جدید", Modifier.weight(1f)) { showTableDialog = true }
+                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی", Modifier.weight(1f)) { showMatchingDialog = true }
+                    }
+
+                    if (images.isNotEmpty()) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            images.forEachIndexed { idx, img ->
+                                Box {
+                                    NetworkImageBox(
+                                        src = ApiConfig.resolveMediaUrl(baseUrl, img.effectiveSrc),
+                                        contentScale = ContentScale.Fit,
+                                        modifier = Modifier.size(92.dp).clip(RoundedCornerShape(12.dp))
+                                    )
+                                    IconButton(
+                                        onClick = { images = images.filterIndexed { i, _ -> i != idx } },
+                                        modifier = Modifier.size(26.dp).align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                                    ) {
+                                        Icon(Icons.Rounded.Delete, null, tint = Color.White, modifier = Modifier.size(15.dp))
+                                    }
+                                }
+                            }
+                        }
+                        OutlinedTextField(afterImagesText, { afterImagesText = it }, label = { Text("متن بعد از تصاویر (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    }
+
+                    tables.forEachIndexed { idx, t ->
+                        val mat = t.matrix()
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.background, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    Text("جدول ${toPersianDigits("${idx + 1}")} (${toPersianDigits("${t.rowCount}")}×${toPersianDigits("${t.colCount}")})", style = MaterialTheme.typography.labelLarge)
+                                    TextButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }) { Text("حذف", color = EduColors.Terracotta) }
+                                }
+                                if (mat.isNotEmpty()) {
+                                    NativeInlineTableView(
+                                        table = ParsedInlineTable(t.widthPercent, t.align, t.headerRow, t.direction == "ltr", t.outerBorder, t.innerBorder, mat),
+                                        baseUrl = baseUrl,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    matchingData?.let { md ->
+                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
+                            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                Text("وصل‌کردنی (${toPersianDigits(md.pairs.size.toString())} جفت)", style = MaterialTheme.typography.labelLarge)
+                                Row {
+                                    TextButton(onClick = { showMatchingDialog = true }) { Text("ویرایش") }
+                                    TextButton(onClick = { matchingData = null }) { Text("حذف", color = EduColors.Terracotta) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Card 3: Question Type & Options
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(s.questionType, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(
+                            "none" to s.typeDescriptive,
+                            "abcd_fa" to s.typeMcq,
+                            "abcd_en" to "A/B/C/D",
+                            "tf_fa" to s.typeTrueFalse,
+                            "tf_en" to "True/False"
+                        ).forEach { (style, label) ->
+                            FilterChip(selected = optionStyle == style, onClick = { optionStyle = style }, label = { Text(label) })
+                        }
+                    }
+                    if (optionStyle == "abcd_fa" || optionStyle == "abcd_en") {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            listOf("auto" to "خودکار", "row" to "افقی", "grid" to "دوتایی", "stack" to "عمودی").forEach { (k, lbl) ->
+                                FilterChip(selected = optionLayout == k, onClick = { optionLayout = k }, label = { Text(lbl, style = MaterialTheme.typography.labelSmall) })
+                            }
+                        }
+                        listOf(opt0 to { v: String -> opt0 = v }, opt1 to { v: String -> opt1 = v }, opt2 to { v: String -> opt2 = v }, opt3 to { v: String -> opt3 = v }).forEachIndexed { idx, (valStr, setter) ->
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                RadioButton(selected = correctOpt == idx, onClick = { correctOpt = idx })
+                                OutlinedTextField(
+                                    value = valStr,
+                                    onValueChange = setter,
+                                    label = { Text("گزینه ${toPersianDigits("${idx + 1}")}") },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    } else if (optionStyle.startsWith("tf")) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FilterChip(selected = correctOpt == 0, onClick = { correctOpt = 0 }, label = { Text(if (optionStyle == "tf_fa") "صحیح" else "True") })
+                            FilterChip(selected = correctOpt == 1, onClick = { correctOpt = 1 }, label = { Text(if (optionStyle == "tf_fa") "غلط" else "False") })
+                        }
+                    }
+                }
+            }
+
+            // Card 4: Code Block & Answer Key
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("کد / متن انگلیسی و پاسخ‌نامه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    OutlinedTextField(codeBlock, { codeBlock = it }, label = { Text(s.codeBlockLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(answerText, { answerText = it }, label = { Text(s.answerLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                }
+            }
+
+            Button(
+                enabled = prompt.isNotBlank() || images.isNotEmpty() || tables.isNotEmpty(),
+                onClick = { onSave(buildUpdated()) },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth().height(52.dp)
+            ) {
+                Icon(Icons.Rounded.Save, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("ذخیره سوال")
+            }
+            Spacer(Modifier.height(24.dp))
+        }
+    }
+
+    if (showTableDialog) {
+        TableBuilderDialog(
+            onDismiss = { showTableDialog = false },
+            onAddTable = { tbl ->
+                tables = tables + tbl
+                showTableDialog = false
+            }
+        )
+    }
+
+    if (showMatchingDialog) {
+        MatchingBuilderDialog(
+            initial = matchingData ?: MatchingBlockData(),
+            onDismiss = { showMatchingDialog = false },
+            onSave = { data ->
+                matchingData = data
+                showMatchingDialog = false
+            }
+        )
     }
 }
 
@@ -696,7 +1224,7 @@ private fun ExamExportsTab(
                 Column(modifier = Modifier.padding(14.dp)) {
                     Text(s.exportCenterTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                     Text(
-                        "فایل‌ها مستقیماً از سرور با احراز هویت دریافت و در پوشه ${session.storageTarget.folderPath} ذخیره می‌شوند.",
+                        "فایل‌ها مستقیماً از سرور دریافت و در پوشه ${session.storageTarget.folderPath} ذخیره می‌شوند.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -721,7 +1249,7 @@ private fun ExamExportsTab(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier.fillMaxWidth().clickable(enabled = busyFmt == null) {
                     busyFmt = fmt
                     scope.launch {
@@ -734,9 +1262,7 @@ private fun ExamExportsTab(
                         bytesResult.onSuccess { bytes ->
                             val fileName = "exam_${exam.id}_${fmt}_${System.currentTimeMillis() / 1000}.$ext"
                             FileStorageHelper.saveBytes(context, fileName, mime, bytes, session.storageTarget)
-                                .onSuccess { saved ->
-                                    onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime)
-                                }
+                                .onSuccess { saved -> onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime) }
                                 .onFailure { onMessage(it.message ?: "خطا در ذخیره فایل", null, null) }
                         }.onFailure { err ->
                             onMessage(err.message ?: "خطا در دریافت خروجی از سرور", null, null)
@@ -744,15 +1270,8 @@ private fun ExamExportsTab(
                     }
                 }
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Box(
-                        modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(EduColors.PrimaryBlue.copy(alpha = 0.12f)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Box(modifier = Modifier.size(42.dp).clip(RoundedCornerShape(12.dp)).background(EduColors.PrimaryBlue.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
                         if (busyFmt == fmt) CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
                         else Icon(icon, null, tint = EduColors.PrimaryBlue)
                     }
@@ -768,230 +1287,8 @@ private fun ExamExportsTab(
 }
 
 @Composable
-private fun RichQuestionEditorDialog(
-    initial: QuestionItem,
-    isNew: Boolean,
-    baseUrl: String,
-    onRequestImageCrop: ((String) -> Unit) -> Unit,
-    onDismiss: () -> Unit,
-    onSave: (QuestionItem) -> Unit
-) {
-    val s = LocalAppStrings.current
-    var prompt by remember { mutableStateOf(initial.prompt) }
-    var score by remember { mutableStateOf(initial.score) }
-    var codeBlock by remember { mutableStateOf(initial.codeBlock) }
-    var optionStyle by remember { mutableStateOf(initial.optionStyle) }
-    var optionLayout by remember { mutableStateOf(initial.optionLayout) }
-    var opt0 by remember { mutableStateOf(initial.options.getOrElse(0) { "" }) }
-    var opt1 by remember { mutableStateOf(initial.options.getOrElse(1) { "" }) }
-    var opt2 by remember { mutableStateOf(initial.options.getOrElse(2) { "" }) }
-    var opt3 by remember { mutableStateOf(initial.options.getOrElse(3) { "" }) }
-    var correctOpt by remember { mutableStateOf(initial.answer?.correctOption ?: 0) }
-    var answerText by remember { mutableStateOf(initial.answer?.answerText.orEmpty()) }
-    var blankLines by remember { mutableStateOf(initial.blankLines.toString()) }
-    var images by remember { mutableStateOf(initial.images) }
-    var afterImagesText by remember { mutableStateOf(initial.afterImagesText) }
-    var tables by remember { mutableStateOf(initial.tables) }
-    var matchingData by remember { mutableStateOf(parseMatchingData(initial)) }
-
-    var showTableDialog by remember { mutableStateOf(false) }
-    var showMatchingDialog by remember { mutableStateOf(false) }
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 16.dp),
-        title = { Text(if (isNew) s.addQuestion else s.editQuestion) },
-        text = {
-            Column(
-                modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                RichTextEditor(
-                    value = prompt,
-                    onValueChange = { prompt = it },
-                    label = s.questionPrompt,
-                    minLines = 3
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(score, { score = it }, label = { Text(s.questionScore) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
-                    OutlinedTextField(blankLines, { blankLines = it.filter { c -> c.isDigit() } }, label = { Text(s.blankLinesLabel) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
-                }
-
-                // Attachment Buttons: Image+Crop, Table, Matching
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AttachmentBtn(Icons.Rounded.Image, "تصویر", Modifier.weight(1f)) {
-                        onRequestImageCrop { dataUrl ->
-                            images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
-                        }
-                    }
-                    AttachmentBtn(Icons.Rounded.TableChart, "جدول", Modifier.weight(1f)) { showTableDialog = true }
-                    AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی", Modifier.weight(1f)) { showMatchingDialog = true }
-                }
-
-                // Attached Images
-                if (images.isNotEmpty()) {
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        images.forEachIndexed { idx, img ->
-                            Box {
-                                NetworkImageBox(
-                                    src = ApiConfig.resolveMediaUrl(baseUrl, img.dataUrl),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.size(64.dp).clip(RoundedCornerShape(10.dp))
-                                )
-                                IconButton(
-                                    onClick = { images = images.filterIndexed { i, _ -> i != idx } },
-                                    modifier = Modifier.size(22.dp).align(Alignment.TopEnd).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp))
-                                ) {
-                                    Icon(Icons.Rounded.Delete, null, tint = Color.White, modifier = Modifier.size(13.dp))
-                                }
-                            }
-                        }
-                    }
-                    OutlinedTextField(afterImagesText, { afterImagesText = it }, label = { Text("متن بعد از تصاویر (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
-                }
-
-                // Attached Tables summary
-                if (tables.isNotEmpty()) {
-                    tables.forEachIndexed { idx, t ->
-                        Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("جدول ${idx + 1} (${t.rows}×${t.cols})", style = MaterialTheme.typography.labelMedium)
-                                TextButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }) { Text("حذف") }
-                            }
-                        }
-                    }
-                }
-
-                if (matchingData != null) {
-                    Surface(shape = RoundedCornerShape(10.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                        Row(modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text("بخش وصل‌کردنی (${matchingData!!.pairs.size} جفت)", style = MaterialTheme.typography.labelMedium)
-                            TextButton(onClick = { matchingData = null }) { Text("حذف") }
-                        }
-                    }
-                }
-
-                // Question Type
-                Text(s.questionType, style = MaterialTheme.typography.labelLarge)
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    listOf(
-                        "none" to s.typeDescriptive,
-                        "abcd_fa" to s.typeMcq,
-                        "abcd_en" to "A/B/C/D",
-                        "tf_fa" to s.typeTrueFalse,
-                        "tf_en" to "True/False"
-                    ).forEach { (style, label) ->
-                        FilterChip(selected = optionStyle == style, onClick = { optionStyle = style }, label = { Text(label, style = MaterialTheme.typography.labelSmall) })
-                    }
-                }
-
-                if (optionStyle == "abcd_fa" || optionStyle == "abcd_en") {
-                    Text(s.optionLayout, style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf("auto" to "خودکار", "row" to "افقی", "grid" to "دوتایی", "stack" to "عمودی").forEach { (k, lbl) ->
-                            FilterChip(selected = optionLayout == k, onClick = { optionLayout = k }, label = { Text(lbl, style = MaterialTheme.typography.labelSmall) })
-                        }
-                    }
-                    listOf(opt0 to { v: String -> opt0 = v }, opt1 to { v: String -> opt1 = v }, opt2 to { v: String -> opt2 = v }, opt3 to { v: String -> opt3 = v }).forEachIndexed { idx, (valStr, setter) ->
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            RadioButton(selected = correctOpt == idx, onClick = { correctOpt = idx })
-                            OutlinedTextField(
-                                value = valStr,
-                                onValueChange = setter,
-                                label = { Text("گزینه ${idx + 1}") },
-                                singleLine = true,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                } else if (optionStyle.startsWith("tf")) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        FilterChip(selected = correctOpt == 0, onClick = { correctOpt = 0 }, label = { Text(if (optionStyle == "tf_fa") "صحیح" else "True") })
-                        FilterChip(selected = correctOpt == 1, onClick = { correctOpt = 1 }, label = { Text(if (optionStyle == "tf_fa") "غلط" else "False") })
-                    }
-                }
-
-                OutlinedTextField(
-                    value = codeBlock,
-                    onValueChange = { codeBlock = it },
-                    label = { Text(s.codeBlockLabel) },
-                    minLines = 2,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = answerText,
-                    onValueChange = { answerText = it },
-                    label = { Text(s.answerLabel) },
-                    minLines = 2,
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                enabled = prompt.isNotBlank(),
-                onClick = {
-                    val matchingJson = matchingData?.let { Gson().toJsonTree(it) }
-                    onSave(
-                        initial.copy(
-                            prompt = prompt.trim(),
-                            score = score.ifBlank { "1" },
-                            codeBlock = codeBlock,
-                            optionStyle = optionStyle,
-                            optionLayout = optionLayout,
-                            options = listOf(opt0, opt1, opt2, opt3),
-                            blankLines = blankLines.toIntOrNull() ?: 0,
-                            images = images,
-                            afterImagesText = afterImagesText,
-                            tables = tables,
-                            matching = matchingJson,
-                            answer = QuestionAnswer(
-                                kind = if (optionStyle == "none") "descriptive" else "mcq",
-                                correctOption = if (optionStyle == "none") null else correctOpt,
-                                answerText = answerText
-                            )
-                        )
-                    )
-                }
-            ) {
-                Icon(Icons.Rounded.CheckCircle, null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(s.save)
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(s.cancel) } }
-    )
-
-    if (showTableDialog) {
-        TableBuilderDialog(
-            onDismiss = { showTableDialog = false },
-            onAddTable = { tbl ->
-                tables = tables + tbl
-                showTableDialog = false
-            }
-        )
-    }
-
-    if (showMatchingDialog) {
-        MatchingBuilderDialog(
-            initial = matchingData ?: MatchingBlockData(),
-            onDismiss = { showMatchingDialog = false },
-            onSave = { data ->
-                matchingData = data
-                showMatchingDialog = false
-            }
-        )
-    }
-}
-
-@Composable
 private fun AttachmentBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp), modifier = modifier) {
+    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), modifier = modifier) {
         Icon(icon, null, modifier = Modifier.size(16.dp))
         Spacer(Modifier.width(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
@@ -1003,7 +1300,7 @@ private fun TableBuilderDialog(onDismiss: () -> Unit, onAddTable: (QuestionTable
     var rows by remember { mutableIntStateOf(2) }
     var cols by remember { mutableIntStateOf(3) }
     var headerRow by remember { mutableStateOf(true) }
-    var cells by remember { mutableStateOf(List(2) { r -> List(3) { c -> if (r == 0) "ستون ${c + 1}" else "" } }) }
+    var cells by remember { mutableStateOf(List(2) { r -> List(3) { c -> if (r == 0) "ستون ${toPersianDigits("${c + 1}")}" else "" } }) }
 
     fun resize(r: Int, c: Int) {
         val nr = r.coerceIn(1, 6)
@@ -1017,11 +1314,11 @@ private fun TableBuilderDialog(onDismiss: () -> Unit, onAddTable: (QuestionTable
         title = { Text("ساخت جدول سوال") },
         text = {
             Column(modifier = Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text("سطر: $rows", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("سطر: ${toPersianDigits("$rows")}", style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = { resize(rows - 1, cols) }) { Text("-") }
                     TextButton(onClick = { resize(rows + 1, cols) }) { Text("+") }
-                    Text("ستون: $cols", style = MaterialTheme.typography.labelLarge)
+                    Text("ستون: ${toPersianDigits("$cols")}", style = MaterialTheme.typography.labelLarge)
                     TextButton(onClick = { resize(rows, cols - 1) }) { Text("-") }
                     TextButton(onClick = { resize(rows, cols + 1) }) { Text("+") }
                 }
@@ -1049,7 +1346,7 @@ private fun TableBuilderDialog(onDismiss: () -> Unit, onAddTable: (QuestionTable
         },
         confirmButton = {
             Button(onClick = {
-                onAddTable(QuestionTable(id = "tbl_${System.currentTimeMillis()}", rows = rows, cols = cols, cells = cells, headerRow = headerRow))
+                onAddTable(QuestionTable.fromMatrix(id = "tbl_${System.currentTimeMillis()}", data = cells, headerRow = headerRow))
             }) { Text("افزودن جدول") }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("انصراف") } }
@@ -1077,8 +1374,8 @@ private fun MatchingBuilderDialog(
                 }
                 pairs.forEachIndexed { idx, p ->
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        OutlinedTextField(p.left, { v -> pairs = pairs.mapIndexed { i, it -> if (i == idx) it.copy(left = v) else it } }, label = { Text("الف ${idx + 1}") }, singleLine = true, modifier = Modifier.weight(1f))
-                        OutlinedTextField(p.right, { v -> pairs = pairs.mapIndexed { i, it -> if (i == idx) it.copy(right = v) else it } }, label = { Text("ب ${idx + 1}") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(p.left, { v -> pairs = pairs.mapIndexed { i, it -> if (i == idx) it.copy(left = v) else it } }, label = { Text("الف ${toPersianDigits("${idx + 1}")}") }, singleLine = true, modifier = Modifier.weight(1f))
+                        OutlinedTextField(p.right, { v -> pairs = pairs.mapIndexed { i, it -> if (i == idx) it.copy(right = v) else it } }, label = { Text("ب ${toPersianDigits("${idx + 1}")}") }, singleLine = true, modifier = Modifier.weight(1f))
                     }
                 }
                 OutlinedButton(onClick = { pairs = pairs + MatchingPair() }, modifier = Modifier.fillMaxWidth()) {

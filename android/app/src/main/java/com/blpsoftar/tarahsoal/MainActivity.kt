@@ -1,8 +1,10 @@
 package com.blpsoftar.tarahsoal
 
+import android.graphics.Color as AndroidColor
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -15,18 +17,24 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -73,10 +81,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
@@ -109,7 +120,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
+        )
 
         val sessionManager = SessionManager(applicationContext)
         val repository = TarrahRepository(sessionManager, applicationContext)
@@ -239,38 +253,61 @@ private fun PureNativeShell(
         drawerState = drawerState,
         drawerContent = {
             ModalDrawerSheet(
-                drawerShape = RoundedCornerShape(topEnd = 26.dp, bottomEnd = 26.dp),
+                drawerShape = RoundedCornerShape(topEnd = 24.dp, bottomEnd = 24.dp),
+                windowInsets = WindowInsets(0, 0, 0, 0),
                 modifier = Modifier.width(300.dp)
             ) {
-                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+                Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).navigationBarsPadding()) {
                     AnimatedGradientSurface(
-                        shape = RoundedCornerShape(0.dp),
+                        shape = RoundedCornerShape(topEnd = 24.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(modifier = Modifier.padding(20.dp)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .statusBarsPadding()
+                                .padding(horizontal = 20.dp, vertical = 20.dp)
+                        ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
-                                PulsingStatusDot(color = EduColors.MintAccent, size = 8.dp)
-                                Text(
-                                    text = "${s.appName} v${ApiConfig.APP_VERSION}",
-                                    style = MaterialTheme.typography.titleLarge,
-                                    fontWeight = FontWeight.Bold,
-                                    color = Color.White
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_app_logo),
+                                    contentDescription = s.appName,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .clip(CircleShape)
+                                        .border(1.5.dp, Color.White.copy(alpha = 0.6f), CircleShape)
                                 )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = s.appName,
+                                            style = MaterialTheme.typography.titleLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White
+                                        )
+                                        PulsingStatusDot(color = EduColors.MintAccent, size = 7.dp)
+                                    }
+                                    Text(
+                                        text = session.user?.displayName.orEmpty().ifBlank { s.roleTeacher },
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = Color.White.copy(alpha = 0.94f),
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${if (isAdmin) s.roleAdmin else s.roleTeacher} • v${ApiConfig.APP_VERSION}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Color.White.copy(alpha = 0.78f)
+                                    )
+                                }
                             }
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                text = session.user?.displayName.orEmpty().ifBlank { s.roleTeacher },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = Color.White.copy(alpha = 0.92f)
-                            )
-                            Text(
-                                text = if (isAdmin) s.roleAdmin else s.roleTeacher,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = Color.White.copy(alpha = 0.78f)
-                            )
                         }
                     }
 
@@ -346,59 +383,78 @@ private fun PureNativeShell(
     ) {
         Scaffold(
             topBar = {
-                TopAppBar(
-                    colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.surface
-                    ),
-                    navigationIcon = {
-                        IconButton(onClick = { scope.launch { drawerState.open() } }) {
-                            Icon(Icons.Rounded.Menu, contentDescription = "Menu")
+                Column {
+                    TopAppBar(
+                        colors = TopAppBarDefaults.topAppBarColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        navigationIcon = {
+                            IconButton(onClick = { scope.launch { drawerState.open() } }) {
+                                Icon(Icons.Rounded.Menu, contentDescription = "Menu")
+                            }
+                        },
+                        title = {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                if (activeSection == AppSection.DASHBOARD) {
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_app_logo),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(26.dp).clip(CircleShape)
+                                    )
+                                }
+                                Text(
+                                    text = when (activeSection) {
+                                        AppSection.DASHBOARD -> s.appName
+                                        AppSection.BUILDER -> s.sideBuilder
+                                        AppSection.PUBLIC_BANK -> s.sidePublicBank
+                                        AppSection.MEDIA -> s.sideMedia
+                                        AppSection.COLLEAGUES -> s.sideColleagues
+                                        AppSection.PLANS -> s.sidePlans
+                                        AppSection.ADMIN -> s.sideAdmin
+                                        AppSection.LANDING_THEMES -> s.sideLandingThemes
+                                        AppSection.LANDING_CONTENT -> s.sideLandingContent
+                                        AppSection.LANDING_FOOTER -> s.sideLandingFooter
+                                        AppSection.BACKUPS -> s.sideBackups
+                                        AppSection.PROFILE -> s.sideProfile
+                                        AppSection.SETTINGS -> s.navSettings
+                                        AppSection.CHANGELOG -> s.changelogTitle
+                                    },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
-                    },
-                    title = {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = when (activeSection) {
-                                    AppSection.DASHBOARD -> s.appName
-                                    AppSection.BUILDER -> s.sideBuilder
-                                    AppSection.PUBLIC_BANK -> s.sidePublicBank
-                                    AppSection.MEDIA -> s.sideMedia
-                                    AppSection.COLLEAGUES -> s.sideColleagues
-                                    AppSection.PLANS -> s.sidePlans
-                                    AppSection.ADMIN -> s.sideAdmin
-                                    AppSection.LANDING_THEMES -> s.sideLandingThemes
-                                    AppSection.LANDING_CONTENT -> s.sideLandingContent
-                                    AppSection.LANDING_FOOTER -> s.sideLandingFooter
-                                    AppSection.BACKUPS -> s.sideBackups
-                                    AppSection.PROFILE -> s.sideProfile
-                                    AppSection.SETTINGS -> s.navSettings
-                                    AppSection.CHANGELOG -> s.changelogTitle
-                                },
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                )
+                    )
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.7.dp)
+                }
             },
             bottomBar = {
-                NavigationBar(containerColor = MaterialTheme.colorScheme.surface) {
-                    val bottomItems = listOf(
-                        Triple(AppSection.DASHBOARD, s.sideDashboard, Icons.Rounded.Dashboard),
-                        Triple(AppSection.BUILDER, s.navExams, Icons.Rounded.EditNote),
-                        Triple(AppSection.PUBLIC_BANK, s.navBank, Icons.Rounded.LibraryBooks),
-                        Triple(AppSection.MEDIA, s.navFiles, Icons.Rounded.Image),
-                        Triple(AppSection.SETTINGS, s.navSettings, Icons.Rounded.Settings)
-                    )
-                    bottomItems.forEach { (sec, label, icon) ->
-                        NavigationBarItem(
-                            selected = activeSection == sec || (sec == AppSection.SETTINGS && activeSection == AppSection.PROFILE),
-                            onClick = { navigateTo(sec) },
-                            icon = { Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp)) },
-                            label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) }
+                Column {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.7.dp)
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 0.dp
+                    ) {
+                        val bottomItems = listOf(
+                            Triple(AppSection.DASHBOARD, s.sideDashboard, Icons.Rounded.Dashboard),
+                            Triple(AppSection.BUILDER, s.navExams, Icons.Rounded.EditNote),
+                            Triple(AppSection.PUBLIC_BANK, s.navBank, Icons.Rounded.LibraryBooks),
+                            Triple(AppSection.MEDIA, s.navFiles, Icons.Rounded.Image),
+                            Triple(AppSection.SETTINGS, s.navSettings, Icons.Rounded.Settings)
                         )
+                        bottomItems.forEach { (sec, label, icon) ->
+                            NavigationBarItem(
+                                selected = activeSection == sec || (sec == AppSection.SETTINGS && activeSection == AppSection.PROFILE),
+                                onClick = { navigateTo(sec) },
+                                icon = { Icon(icon, contentDescription = label, modifier = Modifier.size(22.dp)) },
+                                label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
                     }
                 }
             }
@@ -416,7 +472,8 @@ private fun PureNativeShell(
                         AppSection.DASHBOARD, AppSection.BUILDER -> DashboardScreen(
                             session = session,
                             repository = repository,
-                            onOpenExam = { openExam(it) }
+                            onOpenExam = { openExam(it) },
+                            onNavigateSection = { navigateTo(it) }
                         )
                         AppSection.PUBLIC_BANK -> PublicBankScreen(
                             repository = repository,

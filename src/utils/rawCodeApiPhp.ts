@@ -226,7 +226,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.93.0',
+        'appVersion' => 'v0.95.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -365,6 +365,42 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.95.0',
+                'date' => '1405/10/04',
+                'titleFa' => 'آیکون جدید + تجربه کاربری حرفه‌ای الهام‌گرفته از وردپرس + ذخیره کامل سربرگ در API',
+                'titleEn' => 'New Launcher Icons + WordPress-Inspired Native UX + Full Header API Persistence',
+                'itemsFa' => [
+                    'افزودن آیکون‌های رسمی مربعی و دایره‌ای (و Adaptive Icon) برای اپلیکیشن اندروید و وب',
+                    'ذخیره کامل فیلدهای لوگو، تکرار سربرگ و کادر مصحح در روت PUT /exams/:id نسخه PHP API',
+                    'بازطراحی داشبورد و ویرایشگر سوال با استاندارد حرفه‌ای و روان شبیه اپ WordPress Android',
+                    'نوار ابزار چسبان و دسترس‌پذیر، وضعیت زنده ذخیره در سربرگ و منوی عملیات سریع روی هر آزمون',
+                ],
+                'itemsEn' => [
+                    'Added official square, round, and adaptive launcher icons for Android and web favicon',
+                    'Persisted logo_data_url, header_repeat_mode, and grader_row_mode in PHP API PUT /exams/:id',
+                    'Polished Dashboard and Question Editor with WordPress Android-grade clarity and responsiveness',
+                    'Added sticky quick formatting toolbar, live save status indicator, and exam overflow actions',
+                ],
+                'tags' => ['android', 'web', 'ui', 'editor'],
+            ],
+            [
+                'version' => '0.94.0',
+                'date' => '1405/10/04',
+                'titleFa' => 'ویرایشگر تمام‌صفحه، رندر جدول و تصاویر، زوم A4 و رفع حاشیه بالای صفحات',
+                'titleEn' => 'Full-Screen Editor, Real Tables & Images, Zoomable A4 & Full-Bleed Edge-to-Edge',
+                'itemsFa' => [
+                    'تمام‌صفحه شدن کامل برنامه و منوی کشویی، فارسی‌سازی اعداد و ترجمه نام پلن‌ها',
+                    'منوهای کشویی رسمی پایه، نوبت و دوره، لیست آکاردئونی سوالات و ویرایشگر تمام‌صفحه',
+                    'رندر کامل جداول ساختاریافته و خطی، تصاویر و زوم دو‌انگشتی برگه A4',
+                ],
+                'itemsEn' => [
+                    'Full edge-to-edge layout, Persian digits, localized plan names, and official dropdowns',
+                    'Collapsible accordion questions list and full-screen Question Editor',
+                    'Real native table/image rendering and pinch-to-zoom A4 paper preview',
+                ],
+                'tags' => ['android', 'editor', 'ui'],
+            ],
             [
                 'version' => '0.93.0',
                 'date' => '1405/10/03',
@@ -776,10 +812,13 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
         if ($nextTitle === '') $nextTitle = (string)$exam['title'];
         $density = in_array((string)($h['examDensity'] ?? ($exam['exam_density'] ?? 'normal')), ['compact', 'normal', 'spacious'], true) ? (string)($h['examDensity'] ?? ($exam['exam_density'] ?? 'normal')) : 'normal';
         $dMode = in_array((string)($h['digitMode'] ?? ($exam['digit_mode'] ?? 'auto')), ['auto', 'persian', 'english'], true) ? (string)($h['digitMode'] ?? ($exam['digit_mode'] ?? 'auto')) : 'auto';
+        $repeatMode = in_array((string)($h['headerRepeatMode'] ?? ($exam['header_repeat_mode'] ?? 'first')), ['first', 'odd', 'all', 'none'], true) ? (string)($h['headerRepeatMode'] ?? ($exam['header_repeat_mode'] ?? 'first')) : 'first';
+        $graderMode = in_array((string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')), ['none', 'single', 'double'], true) ? (string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')) : 'double';
+        $logoUrl = array_key_exists('logoDataUrl', $h) ? (string)$h['logoDataUrl'] : (string)($exam['logo_data_url'] ?? '');
         $exGrade = array_key_exists('examGrade', $h) ? tarrah_normalize_exam_grade($h['examGrade']) : (array_key_exists('examGrade', $body) ? tarrah_normalize_exam_grade($body['examGrade']) : (string)($exam['exam_grade'] ?? ''));
         $exTerm = array_key_exists('examTerm', $h) ? tarrah_normalize_exam_term($h['examTerm']) : (array_key_exists('examTerm', $body) ? tarrah_normalize_exam_term($body['examTerm']) : (string)($exam['exam_term'] ?? ''));
         $exTrack = array_key_exists('examTrack', $h) ? tarrah_normalize_exam_track($h['examTrack']) : (array_key_exists('examTrack', $body) ? tarrah_normalize_exam_track($body['examTrack']) : (string)($exam['exam_track'] ?? ''));
-        $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
+        $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, header_repeat_mode = ?, grader_row_mode = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_data_url = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
             ->execute([
                 $nextTitle,
                 (string)($h['courseName'] ?? ($exam['course_name'] ?? '')),
@@ -793,6 +832,8 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
                 (string)($h['duration'] ?? ($exam['duration'] ?? '')),
                 (string)($h['headerTemplate'] ?? ($exam['header_template'] ?? 'classic')),
                 array_key_exists('showHeader', $h) ? (!empty($h['showHeader']) ? 1 : 0) : (int)($exam['show_header'] ?? 1),
+                $repeatMode,
+                $graderMode,
                 (string)($h['examInstruction'] ?? ($exam['exam_instruction'] ?? '')),
                 (string)($h['provinceOffice'] ?? ($exam['province_office'] ?? '')),
                 (string)($h['districtOffice'] ?? ($exam['district_office'] ?? '')),
@@ -815,6 +856,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json)(?:/(\\d+))?)?$#', $ro
                 (float)($h['optionLineSpacing'] ?? ($exam['option_line_spacing'] ?? 0)),
                 (float)($h['codeLineSpacing'] ?? ($exam['code_line_spacing'] ?? 0)),
                 array_key_exists('isPublic', $body) ? (!empty($body['isPublic']) ? 1 : 0) : (int)($exam['is_public'] ?? 0),
+                $logoUrl,
                 (string)($h['logoBrandTitle'] ?? ($exam['logo_brand_title'] ?? '')),
                 (string)($h['logoBrandSubtitle'] ?? ($exam['logo_brand_subtitle'] ?? '')),
                 (string)($h['examBadgeText'] ?? ($exam['exam_badge_text'] ?? '')),
@@ -894,7 +936,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.93.0',
+                'serverVersion' => 'v0.95.0',
             ],
         ]);
     }

@@ -2277,7 +2277,7 @@ export const LandingRichFooter: React.FC<{
             © {settings.brandName} — {settings.footerPrivacyNote}
           </span>
           <span dir="ltr" className="font-mono tabular-nums">
-            v0.93.0
+            v0.95.0
           </span>
         </div>
       </div>

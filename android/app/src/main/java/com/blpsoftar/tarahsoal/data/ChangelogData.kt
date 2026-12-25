@@ -3,6 +3,52 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.95.0",
+            date = "1405/10/04",
+            titleFa = "آیکون‌های رسمی جدید + تجربه کاربری حرفه‌ای شبیه وردپرس + ذخیره کامل سربرگ",
+            titleEn = "New Launcher Icons + WordPress-Inspired UX + Full Header Persistence",
+            itemsFa = listOf(
+                "افزودن آیکون‌های رسمی مربعی، دایره‌ای و Adaptive Icon مطابق لوگوی ارسالی و نمایش لوگو در ورود، منو و داشبورد",
+                "بازطراحی داشبورد با سبک مرتب و حرفه‌ای WordPress Android: هدر هویتی، نوار آمار یکپارچه، دسترسی سریع، فیلتر وضعیت و منوی عملیات آزمون",
+                "افزودن نشانگر زنده وضعیت همگام‌سازی/ذخیره سربرگ و نوار ابزار چسبان سریع داخل ویرایشگر تمام‌صفحه سوال",
+                "به‌روزرسانی هم‌زمان نسخه وب و PHP API (پشتیبانی کامل از ذخیره logo_data_url، header_repeat_mode و grader_row_mode)"
+            ),
+            itemsEn = listOf(
+                "Added official square, round, and adaptive launcher icons and in-app brand logos",
+                "Upgraded Dashboard with WordPress Android-grade identity card, stats strip, quick actions, filters, and overflow menu",
+                "Added live sync/save status indicator and sticky bottom quick-insert toolbar inside the Question Editor",
+                "Synced web and PHP API to v0.95.0 with full persistence for logo_data_url, header_repeat_mode, and grader_row_mode"
+            ),
+            tags = listOf("android", "web", "ui", "editor")
+        ),
+        ChangelogEntry(
+            version = "0.94.0",
+            date = "1405/10/04",
+            titleFa = "ویرایشگر تمام‌صفحه، رندر جدول و تصاویر، زوم A4 و رفع حاشیه بالای صفحات",
+            titleEn = "Full-Screen Editor, Real Tables & Images, Zoomable A4 & Full-Bleed Edge-to-Edge",
+            itemsFa = listOf(
+                "تمام‌صفحه شدن کامل برنامه و منوی کشویی (حذف حاشیه سفید بالای نوار وضعیت و دراور)",
+                "اصلاح زیرعنوان دبیر در داشبورد (نمایش فقط نقش: دبیر یا مدیر کل)، فارسی‌سازی تمام اعداد و ترجمه پلن (رایگان، حرفه‌ای و...)",
+                "افزودن منوهای کشویی رسمی پایه تحصیلی، نوبت و دوره در ساخت آزمون و ویرایش سربرگ با پیش‌فرض کلاسیک مدارس",
+                "تبدیل ویرایشگر سوال به صفحه کامل حرفه‌ای با نوار ابزار قالب‌بندی، پیش‌نمایش زنده، برشگر تصویر، جدول‌ساز و وصل‌کردنی",
+                "نمایش آکاردئونی و جمع‌شده لیست سوالات با انیمیشن باز و بسته شدن نرم",
+                "رندر کامل و واقعی جداول ساختاریافته (rows/cells) و خطی ([[TABLE ...]]) و تمام تصاویر (dataUrl، url و {{IMG:...}})",
+                "اصلاح ذخیره سربرگ روی سرور و هم‌خوان‌سازی digitMode با مقادیر مجاز PHP API",
+                "مقیاس‌بندی واقعی برگه A4 متناسب با صفحه گوشی همراه با زوم و پن دو‌انگشتی (Pinch-to-Zoom)"
+            ),
+            itemsEn = listOf(
+                "Full edge-to-edge layout across all screens, drawer, and login with zero white status-bar gap",
+                "Dashboard hero shows role only, Persian digits throughout, and localized plan badges",
+                "Official Grade, Term, and Track dropdowns in exam creation and header editor defaulting to classic",
+                "Full-screen Question Editor with formatting toolbar, live preview, image cropper, table & matching builders",
+                "Animated collapsible accordion list for exam questions",
+                "Native rendering of structured PHP tables (rows/cells), inline [[TABLE ...]], and images (dataUrl/url/{{IMG:...}})",
+                "Fixed header saving on server and aligned digitMode values with PHP API",
+                "Fit-to-width authentic A4 paper preview with smooth pinch-to-zoom and pan"
+            ),
+            tags = listOf("android", "editor", "ui")
+        ),
+        ChangelogEntry(
             version = "0.93.0",
             date = "1405/10/04",
             titleFa = "بازسازی ۱۰۰٪ نیتیو Kotlin + Jetpack Compose (بدون WebView)",

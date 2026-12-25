@@ -31,34 +31,48 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 private object BitmapMemoryCache {
-    private val cache = object : LruCache<String, Bitmap>(24 * 1024 * 1024) {
+    private val cache = object : LruCache<String, Bitmap>(32 * 1024 * 1024) {
         override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
     }
 
     fun get(key: String): Bitmap? = cache.get(key)
     fun put(key: String, bmp: Bitmap) {
-        if (bmp.byteCount < 6 * 1024 * 1024) cache.put(key, bmp)
+        if (bmp.byteCount < 8 * 1024 * 1024) cache.put(key, bmp)
     }
 }
 
 suspend fun decodeImageFromDataUrlOrHttp(src: String): Bitmap? = withContext(Dispatchers.IO) {
-    if (src.isBlank()) return@withContext null
-    val key = src.hashCode().toString() + "_" + src.length
+    val clean = src.trim().replace("\\/", "/")
+    if (clean.isBlank()) return@withContext null
+    val key = clean.hashCode().toString() + "_" + clean.length
     BitmapMemoryCache.get(key)?.let { return@withContext it }
 
     val bmp = runCatching {
-        if (src.startsWith("data:image", ignoreCase = true) && src.contains("base64,")) {
-            val b64 = src.substringAfter("base64,")
+        if (clean.startsWith("data:", ignoreCase = true) && clean.contains("base64,", ignoreCase = true)) {
+            val idx = clean.indexOf("base64,", ignoreCase = true)
+            val b64 = clean.substring(idx + 7)
+                .replace("\n", "")
+                .replace("\r", "")
+                .replace(" ", "")
+                .trim()
             val bytes = Base64.decode(b64, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-        } else if (src.startsWith("http://", ignoreCase = true) || src.startsWith("https://", ignoreCase = true)) {
-            val conn = (URL(src).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 8000
-                readTimeout = 10000
+        } else if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
+            val conn = (URL(clean).openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10000
+                readTimeout = 15000
+                instanceFollowRedirects = true
+                setRequestProperty("User-Agent", "Mozilla/5.0 TarahSoal-Android")
                 doInput = true
             }
             conn.connect()
-            conn.inputStream.use { BitmapFactory.decodeStream(it) }
+            val code = conn.responseCode
+            if (code in 200..299) {
+                conn.inputStream.use { stream ->
+                    val bytes = stream.readBytes()
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                }
+            } else null
         } else null
     }.getOrNull()
 
@@ -71,7 +85,7 @@ fun NetworkImageBox(
     src: String,
     contentDescription: String? = null,
     modifier: Modifier = Modifier,
-    contentScale: ContentScale = ContentScale.Crop,
+    contentScale: ContentScale = ContentScale.Fit,
     placeholderColor: Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
     var bmp by remember(src) { mutableStateOf<Bitmap?>(null) }
@@ -101,7 +115,7 @@ fun NetworkImageBox(
                 imageVector = if (failed) Icons.Rounded.BrokenImage else Icons.Rounded.Image,
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f),
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(22.dp)
             )
         }
     }

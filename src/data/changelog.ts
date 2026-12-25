@@ -10,6 +10,44 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.95.0',
+    date: '1405/10/04',
+    titleFa: 'آیکون‌های رسمی جدید + طراحی الهام‌گرفته از WordPress + ذخیره کامل سربرگ در API',
+    titleEn: 'New Launcher Icons + WordPress-Inspired Native UX + Full Header API Persistence',
+    itemsFa: [
+      'افزودن آیکون‌های رسمی مربعی، دایره‌ای و Adaptive Icon در اندروید و وب',
+      'افزودن ذخیره کامل لوگو، تکرار سربرگ و کادر مصحح در روت PUT /exams/:id نسخه PHP API',
+      'بازطراحی داشبورد و ویرایشگر سوال با استاندارد حرفه‌ای، سریع و مرتب شبیه اپ WordPress Android',
+      'افزودن شبکه دسترسی سریع، فیلتر وضعیت آزمون‌ها، منوی عملیات سریع و نشانگر زنده ذخیره در ویرایشگر',
+    ],
+    itemsEn: [
+      'Added official square, round, and adaptive launcher icons for Android and web favicon',
+      'Persisted logo_data_url, header_repeat_mode, and grader_row_mode in PHP API PUT /exams/:id',
+      'Refined Dashboard and Question Editor with WordPress Android-grade clarity and speed',
+      'Added Quick Action grid, status filter chips, exam overflow menu, and live save status pill',
+    ],
+    tags: ['android', 'web', 'ui', 'editor'],
+  },
+  {
+    version: '0.94.0',
+    date: '1405/10/04',
+    titleFa: 'ویرایشگر تمام‌صفحه، رندر جدول و تصاویر، زوم A4 و رفع حاشیه بالای صفحات',
+    titleEn: 'Full-Screen Editor, Real Tables & Images, Zoomable A4 & Full-Bleed Edge-to-Edge',
+    itemsFa: [
+      'تمام‌صفحه شدن کامل برنامه و منوی کشویی (حذف حاشیه سفید بالای نوار وضعیت و دراور)',
+      'نمایش فقط نقش کاربر در داشبورد، فارسی‌سازی اعداد و ترجمه پلن (رایگان، حرفه‌ای و...)',
+      'منوهای کشویی رسمی پایه، نوبت و دوره، لیست آکاردئونی سوالات و ویرایشگر تمام‌صفحه',
+      'رندر واقعی جداول و تصاویر و پیش‌نمایش استاندارد A4 با زوم دو‌انگشتی (Pinch-to-Zoom)',
+    ],
+    itemsEn: [
+      'Full edge-to-edge layout across all screens, drawer, and login',
+      'Dashboard role-only subtitle, Persian digits, and localized plan badges',
+      'Official dropdowns, animated collapsible questions list, and full-screen Question Editor',
+      'Real native table/image rendering and pinch-to-zoom A4 paper preview',
+    ],
+    tags: ['android', 'editor', 'ui'],
+  },
+  {
     version: '0.93.0',
     date: '1405/10/04',
     titleFa: 'بازسازی ۱۰۰٪ نیتیو Kotlin + Jetpack Compose (بدون WebView)',

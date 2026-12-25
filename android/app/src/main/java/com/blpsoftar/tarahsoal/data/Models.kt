@@ -165,23 +165,77 @@ data class ExamHeader(
 
 data class QuestionImage(
     val id: String = "",
+    val name: String = "",
     val dataUrl: String = "",
+    val url: String = "",
+    val width: Int = 200,
+    val widthPercent: Int = 45,
+    val align: String = "center",
     val caption: String = "",
-    val widthPercent: Int = 45
-)
+    val slot: String = "question"
+) {
+    /** Returns the best usable source (dataUrl or relative/absolute url). */
+    val effectiveSrc: String
+        get() = dataUrl.ifBlank { url }
+}
 
+/**
+ * Note: PHP API stores table matrix in `rows` (2D array) whereas some clients use `cells`.
+ * Using JsonElement avoids Gson JsonSyntaxException when `rows` is an array instead of Int.
+ */
 data class QuestionTable(
     val id: String = "",
-    val rows: Int = 2,
-    val cols: Int = 3,
-    val cells: List<List<String>> = listOf(listOf("ستون ۱", "ستون ۲", "ستون ۳"), listOf("", "", "")),
+    val rows: JsonElement? = null,
+    val cells: JsonElement? = null,
     val widthPercent: Int = 100,
     val align: String = "center",
+    val cellAlign: String = "",
     val direction: String = "rtl",
     val headerRow: Boolean = true,
     val outerBorder: Boolean = true,
     val innerBorder: Boolean = true
-)
+) {
+    fun matrix(): List<List<String>> {
+        val el = cells?.takeIf { it.isJsonArray } ?: rows?.takeIf { it.isJsonArray } ?: return emptyList()
+        return runCatching {
+            el.asJsonArray.mapNotNull { rowEl ->
+                if (rowEl.isJsonArray) rowEl.asJsonArray.map { cellEl ->
+                    if (cellEl.isJsonNull) "" else cellEl.asString
+                } else null
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    val rowCount: Int get() = matrix().size
+    val colCount: Int get() = matrix().maxOfOrNull { it.size } ?: 0
+
+    companion object {
+        fun fromMatrix(
+            id: String,
+            data: List<List<String>>,
+            widthPercent: Int = 100,
+            align: String = "center",
+            direction: String = "rtl",
+            headerRow: Boolean = true,
+            outerBorder: Boolean = true,
+            innerBorder: Boolean = true
+        ): QuestionTable {
+            val gson = com.google.gson.Gson()
+            val arr = gson.toJsonTree(data)
+            return QuestionTable(
+                id = id,
+                rows = arr,
+                cells = arr,
+                widthPercent = widthPercent,
+                align = align,
+                direction = direction,
+                headerRow = headerRow,
+                outerBorder = outerBorder,
+                innerBorder = innerBorder
+            )
+        }
+    }
+}
 
 data class MatchingPair(
     val left: String = "",
@@ -216,8 +270,49 @@ data class QuestionItem(
     val afterImagesPosition: String = "below",
     val tables: List<QuestionTable> = emptyList(),
     val matching: JsonElement? = null,
-    val answer: QuestionAnswer? = null
-)
+    val answer: JsonElement? = null // JsonElement avoids crash when PHP returns [] instead of {}
+) {
+    fun parsedAnswer(): QuestionAnswer {
+        val el = answer ?: return QuestionAnswer()
+        if (!el.isJsonObject) return QuestionAnswer()
+        return runCatching {
+            val obj = el.asJsonObject
+            QuestionAnswer(
+                kind = obj.get("kind")?.takeIf { !it.isJsonNull }?.asString ?: "descriptive",
+                correctOption = obj.get("correctOption")?.takeIf { !it.isJsonNull && it.isJsonPrimitive }?.asInt,
+                answerText = obj.get("answerText")?.takeIf { !it.isJsonNull }?.asString.orEmpty()
+            )
+        }.getOrDefault(QuestionAnswer())
+    }
+
+    fun withAnswer(ans: QuestionAnswer): QuestionItem {
+        return copy(answer = com.google.gson.Gson().toJsonTree(ans))
+    }
+}
+
+val OFFICIAL_EXAM_GRADES = listOf("اول", "دوم", "سوم", "چهارم", "پنجم", "ششم", "هفتم", "هشتم", "نهم", "دهم", "یازدهم", "دوازدهم")
+val OFFICIAL_EXAM_TERMS = listOf("مستمر اول", "پایانی اول", "مستمر دوم", "پایانی دوم", "شهریور")
+val OFFICIAL_EXAM_TRACKS = listOf("دوره اول دبستان", "دوره دوم دبستان", "متوسطه اول", "متوسطه دوم", "هنرستان")
+
+fun localizePlanName(plan: String?, isFa: Boolean): String {
+    if (!isFa) return (plan ?: "free").uppercase()
+    return when (plan?.lowercase()) {
+        "pro" -> "حرفه‌ای"
+        "vip" -> "ویژه"
+        "school" -> "مدرسه‌ای"
+        "enterprise" -> "سازمانی"
+        else -> "رایگان"
+    }
+}
+
+fun toPersianDigits(input: String): String {
+    val fa = charArrayOf('۰', '۱', '۲', '۳', '۴', '۵', '۶', '۷', '۸', '۹')
+    return buildString(input.length) {
+        for (ch in input) {
+            if (ch in '0'..'9') append(fa[ch - '0']) else append(ch)
+        }
+    }
+}
 
 data class ExamDetail(
     val id: String = "",
@@ -303,7 +398,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.93.0"
+    val serverVersion: String = "v0.95.0"
 )
 data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 

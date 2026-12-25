@@ -14,28 +14,30 @@ import androidx.compose.ui.unit.sp
 import com.blpsoftar.tarahsoal.R
 import com.blpsoftar.tarahsoal.data.FontChoice
 
-// Exact Education App UI (Dribbble shot 26390603) palette
+// Crisp WordPress-Android-grade neutral surfaces with TarahSoal brand accents
 object EduColors {
-    val PrimaryBlue = Color(0xFF517BFE)
-    val SoftPeriwinkle = Color(0xFFAFC4FD)
-    val DeepIndigo = Color(0xFF334FBB)
+    val PrimaryBlue = Color(0xFF3858E9)
+    val SoftPeriwinkle = Color(0xFF9FB4FF)
+    val DeepIndigo = Color(0xFF2140B8)
     val BrightMagenta = Color(0xFFD753F8)
-    val Terracotta = Color(0xFFBF694E)
-    val MintAccent = Color(0xFF22B573)
+    val Terracotta = Color(0xFFCC4A3B)
+    val MintAccent = Color(0xFF1A9E5C)
+    val BrandNavy = Color(0xFF0F142F)
+    val BrandTeal = Color(0xFF0E6C7A)
 
-    val LightBackground = Color(0xFFF8F8F8)
+    val LightBackground = Color(0xFFF3F5F8)
     val LightSurface = Color(0xFFFFFFFF)
-    val LightSurfaceVariant = Color(0xFFEEF2FF)
-    val LightOutline = Color(0xFFE1E6F5)
-    val LightText = Color(0xFF0A0A0E)
-    val LightMutedText = Color(0xFF666B7A)
+    val LightSurfaceVariant = Color(0xFFEEF2FB)
+    val LightOutline = Color(0xFFE3E8F0)
+    val LightText = Color(0xFF101517)
+    val LightMutedText = Color(0xFF5F6878)
 
-    val DarkBackground = Color(0xFF0F111A)
-    val DarkSurface = Color(0xFF181B2A)
-    val DarkSurfaceVariant = Color(0xFF232840)
-    val DarkOutline = Color(0xFF2D3350)
-    val DarkText = Color(0xFFF3F5FF)
-    val DarkMutedText = Color(0xFFA4ACC4)
+    val DarkBackground = Color(0xFF0B0E17)
+    val DarkSurface = Color(0xFF141824)
+    val DarkSurfaceVariant = Color(0xFF1F2536)
+    val DarkOutline = Color(0xFF293044)
+    val DarkText = Color(0xFFF1F5F9)
+    val DarkMutedText = Color(0xFF98A2B8)
 }
 
 private val LightColors = lightColorScheme(
