@@ -75,6 +75,12 @@ interface TarrahApiService {
         @Path("qid") questionId: String
     ): Response<MessageResponse>
 
+    @POST("exams/{id}/reorder-questions")
+    suspend fun reorderQuestions(
+        @Path("id") examId: String,
+        @Body body: ReorderQuestionsBody
+    ): Response<MessageResponse>
+
     @POST("exams/{id}/import-json")
     suspend fun importJson(@Path("id") examId: String, @Body body: ImportJsonBody): Response<ImportJsonResponse>
 

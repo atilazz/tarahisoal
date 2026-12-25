@@ -350,6 +350,7 @@ data class CreateExamBody(val title: String, val header: ExamHeader = ExamHeader
 data class UpdateExamBody(val title: String? = null, val header: ExamHeader? = null, val isPublic: Boolean? = null)
 data class IdResponse(val ok: Boolean = false, val id: String = "", val title: String? = null, val questionCount: Int? = null, val error: String? = null)
 data class ImportJsonBody(val questions: List<JsonElement>)
+data class ReorderQuestionsBody(val questionIds: List<String>)
 data class ImportJsonResponse(val ok: Boolean = false, val importedCount: Int = 0, val error: String? = null)
 
 // ---------------------------------------------------------------------------
@@ -425,7 +426,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.99.0"
+    val serverVersion: String = "v0.100.0"
 )
 data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 

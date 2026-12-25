@@ -3,6 +3,22 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.100.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "جابجایی سوالات با کشیدن و رها کردن (ذخیره در سرور) و رفع خطای کامپایل",
+            titleEn = "Drag-and-drop question reordering with server save & build fixes",
+            itemsFa = listOf(
+                "امکان گرفتن دستگیره کنار هر سوال و تغییر ترتیب با کشیدن و رها کردن (همراه با ویبره و جلوه بصری)",
+                "ذخیره دائمی ترتیب جدید سوالات در سرور از طریق کشیدن/رها کردن و دکمه‌های بالا/پایین",
+                "رفع خطای کامپایل کاتلین در پیش‌نمایش A4 و ویرایشگر متن سوال"
+            ),
+            itemsEn = listOf(
+                "Added long-press drag-and-drop handle to reorder questions with haptic feedback",
+                "Saved new question order persistently on the server for both drag-and-drop and arrow buttons",
+                "Fixed Kotlin compile errors in A4PaperPreview and RichTextEditor"
+            )
+        ),
+        ChangelogEntry(
             version = "0.99.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "آیکون دایره‌ای، آرشیو سایت، فونت واقعی، پیش‌نمایش زنده تک‌سوال A4 و وصل‌کردنی ویژوال",

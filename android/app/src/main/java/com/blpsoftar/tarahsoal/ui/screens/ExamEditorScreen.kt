@@ -12,6 +12,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.rounded.Crop
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.DragIndicator
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
@@ -87,23 +90,31 @@ import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.zIndex
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.data.ExamDetail
 import com.blpsoftar.tarahsoal.data.ExamHeader
@@ -259,6 +270,26 @@ fun ExamEditorScreen(
         }
     }
 
+    var savingOrder by remember { mutableStateOf(false) }
+
+    fun saveQuestionOrder(ordered: List<QuestionItem>) {
+        val current = exam ?: return
+        val updated = current.copy(questions = ordered)
+        exam = updated
+        repository.cacheExamLocally(updated)
+        if (ordered.size < 2) return
+        scope.launch {
+            savingOrder = true
+            val res = repository.reorderQuestions(current.id, ordered.map { it.id })
+            savingOrder = false
+            res.onSuccess {
+                snackbar.showSnackbar("ترتیب سوالات در سرور ذخیره شد")
+            }.onFailure { err ->
+                snackbar.showSnackbar(err.message ?: "خطا در ذخیره ترتیب سوالات در سرور")
+            }
+        }
+    }
+
     fun reorderQuestion(index: Int, delta: Int) {
         val current = exam ?: return
         val target = index + delta
@@ -266,9 +297,7 @@ fun ExamEditorScreen(
         val mutable = current.questions.toMutableList()
         val item = mutable.removeAt(index)
         mutable.add(target, item)
-        val updated = current.copy(questions = mutable)
-        exam = updated
-        repository.cacheExamLocally(updated)
+        saveQuestionOrder(mutable)
     }
 
     // FULL-SCREEN QUESTION EDITOR (replaces popup dialog completely!)
@@ -351,6 +380,7 @@ fun ExamEditorScreen(
                             fontWeight = FontWeight.Bold
                         )
                         val (statusTxt, statusClr) = when {
+                            savingOrder -> "در حال ذخیره ترتیب سوالات..." to EduColors.PrimaryBlue
                             savingHeader -> "در حال همگام‌سازی..." to EduColors.PrimaryBlue
                             hasUnsavedHeader -> "تغییرات ذخیره‌نشده" to EduColors.Terracotta
                             fromCache -> "حالت آفلاین (کش محلی)" to EduColors.Terracotta
@@ -435,12 +465,14 @@ fun ExamEditorScreen(
                 tab == 1 -> ExamQuestionsTab(
                     exam = exam!!,
                     baseUrl = session.baseUrl,
+                    savingOrder = savingOrder,
                     onEdit = { q ->
                         isNewQuestion = false
                         editingQuestion = q
                     },
                     onMoveUp = { idx -> reorderQuestion(idx, -1) },
                     onMoveDown = { idx -> reorderQuestion(idx, 1) },
+                    onCommitOrder = { ordered -> saveQuestionOrder(ordered) },
                     onDelete = { q ->
                         scope.launch {
                             repository.deleteQuestion(exam!!.id, q.id).onSuccess {
@@ -769,9 +801,11 @@ private fun ExamHeaderTab(
 private fun ExamQuestionsTab(
     exam: ExamDetail,
     baseUrl: String,
+    savingOrder: Boolean = false,
     onEdit: (QuestionItem) -> Unit,
     onMoveUp: (Int) -> Unit,
     onMoveDown: (Int) -> Unit,
+    onCommitOrder: (List<QuestionItem>) -> Unit,
     onDelete: (QuestionItem) -> Unit,
     onAdd: () -> Unit
 ) {
@@ -779,7 +813,24 @@ private fun ExamQuestionsTab(
     // Accordion state: all questions start COLLAPSED, click to animate open/closed!
     val expandedMap = remember { mutableStateMapOf<String, Boolean>() }
 
-    if (exam.questions.isEmpty()) {
+    // Drag-and-drop ordering state
+    var orderedQuestions by remember(exam.id) { mutableStateOf(exam.questions) }
+    var draggingId by remember { mutableStateOf<String?>(null) }
+    var dragDeltaY by remember { mutableFloatStateOf(0f) }
+    var hasMovedDuringDrag by remember { mutableStateOf(false) }
+
+    LaunchedEffect(exam.questions, draggingId) {
+        if (draggingId == null) {
+            orderedQuestions = exam.questions
+        }
+    }
+
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+    val itemSpacingPx = with(LocalDensity.current) { 10.dp.toPx() }
+    val currentOrdered by rememberUpdatedState(orderedQuestions)
+
+    if (orderedQuestions.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize().padding(16.dp), contentAlignment = Alignment.Center) {
             EduEmptyState(
                 icon = Icons.Rounded.Description,
@@ -792,12 +843,44 @@ private fun ExamQuestionsTab(
     }
 
     LazyColumn(
+        state = listState,
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        itemsIndexed(exam.questions, key = { _, q -> q.id }) { idx, q ->
+        if (orderedQuestions.size > 1) {
+            item(key = "reorder_hint") {
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = EduColors.PrimaryBlue.copy(alpha = 0.08f),
+                    border = BorderStroke(1.dp, EduColors.PrimaryBlue.copy(alpha = 0.22f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        if (savingOrder) {
+                            CircularProgressIndicator(modifier = Modifier.size(15.dp), strokeWidth = 2.dp, color = EduColors.PrimaryBlue)
+                        } else {
+                            Icon(Icons.Rounded.DragIndicator, null, tint = EduColors.PrimaryBlue, modifier = Modifier.size(18.dp))
+                        }
+                        Text(
+                            text = if (savingOrder) "در حال ذخیره ترتیب جدید سوالات در سرور..."
+                            else "برای تغییر ترتیب، دستگیره کنار سوال را نگه دارید و جابجا کنید (ذخیره خودکار در سرور).",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = EduColors.PrimaryBlue,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        itemsIndexed(orderedQuestions, key = { _, q -> q.id }) { idx, q ->
             val isExpanded = expandedMap[q.id] == true
+            val isDragging = draggingId == q.id
             val hasTable = q.tables.isNotEmpty() || q.prompt.contains("[[TABLE") || q.codeBlock.contains("[[TABLE")
             val hasImg = q.images.isNotEmpty() || q.prompt.contains("{{IMG:")
             val hasMatching = parseMatchingData(q) != null
@@ -805,22 +888,119 @@ private fun ExamQuestionsTab(
             Surface(
                 shape = RoundedCornerShape(18.dp),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(if (isExpanded) 1.5.dp else 1.dp, if (isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outlineVariant),
-                shadowElevation = if (isExpanded) 2.dp else 0.dp
+                border = BorderStroke(
+                    width = if (isDragging) 2.dp else if (isExpanded) 1.5.dp else 1.dp,
+                    color = if (isDragging || isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.outlineVariant
+                ),
+                shadowElevation = if (isDragging) 10.dp else if (isExpanded) 2.dp else 0.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .zIndex(if (isDragging) 2f else 0f)
+                    .graphicsLayer {
+                        translationY = if (isDragging) dragDeltaY else 0f
+                        scaleX = if (isDragging) 1.02f else 1f
+                        scaleY = if (isDragging) 1.02f else 1f
+                        alpha = if (isDragging) 0.96f else 1f
+                    }
             ) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    // Compact Collapsed Header (Tap to Expand/Collapse with animation!)
+                    // Compact Collapsed Header (Tap to Expand/Collapse, Long-press handle to Drag & Reorder!)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { expandedMap[q.id] = !isExpanded }
-                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                            .clickable(enabled = draggingId == null) { expandedMap[q.id] = !isExpanded }
+                            .padding(start = 6.dp, end = 12.dp, top = 12.dp, bottom = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // Drag handle (long press + drag up/down)
+                        if (orderedQuestions.size > 1) {
+                            Box(
+                                modifier = Modifier
+                                    .size(width = 28.dp, height = 38.dp)
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(if (isDragging) EduColors.PrimaryBlue.copy(alpha = 0.14f) else Color.Transparent)
+                                    .pointerInput(q.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggingId = q.id
+                                                dragDeltaY = 0f
+                                                hasMovedDuringDrag = false
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                dragDeltaY += dragAmount.y
+                                                val items = listState.layoutInfo.visibleItemsInfo
+                                                val draggingInfo = items.firstOrNull { it.key == q.id } ?: return@detectDragGesturesAfterLongPress
+                                                val draggedCenter = draggingInfo.offset + draggingInfo.size / 2f + dragDeltaY
+                                                val list = currentOrdered
+                                                val fromIdx = list.indexOfFirst { it.id == q.id }
+                                                if (fromIdx < 0) return@detectDragGesturesAfterLongPress
+
+                                                val targetInfo = items.firstOrNull { info ->
+                                                    val k = info.key as? String ?: return@firstOrNull false
+                                                    if (k == q.id) return@firstOrNull false
+                                                    val toIdxCandidate = list.indexOfFirst { it.id == k }
+                                                    if (toIdxCandidate < 0) return@firstOrNull false
+                                                    val mid = info.offset + info.size / 2f
+                                                    (toIdxCandidate > fromIdx && draggedCenter > mid) ||
+                                                        (toIdxCandidate < fromIdx && draggedCenter < mid)
+                                                }
+
+                                                if (targetInfo != null) {
+                                                    val targetKey = targetInfo.key as String
+                                                    val toIdx = list.indexOfFirst { it.id == targetKey }
+                                                    if (toIdx >= 0 && toIdx != fromIdx) {
+                                                        val mutable = list.toMutableList()
+                                                        val moved = mutable.removeAt(fromIdx)
+                                                        mutable.add(toIdx, moved)
+                                                        val stepShift = targetInfo.size.toFloat() + itemSpacingPx
+                                                        dragDeltaY += if (toIdx > fromIdx) -stepShift else stepShift
+                                                        orderedQuestions = mutable
+                                                        hasMovedDuringDrag = true
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    }
+                                                }
+                                            },
+                                            onDragEnd = {
+                                                val shouldSave = hasMovedDuringDrag
+                                                val finalList = currentOrdered
+                                                draggingId = null
+                                                dragDeltaY = 0f
+                                                hasMovedDuringDrag = false
+                                                if (shouldSave) {
+                                                    onCommitOrder(finalList)
+                                                }
+                                            },
+                                            onDragCancel = {
+                                                val shouldSave = hasMovedDuringDrag
+                                                val finalList = currentOrdered
+                                                draggingId = null
+                                                dragDeltaY = 0f
+                                                hasMovedDuringDrag = false
+                                                if (shouldSave) {
+                                                    onCommitOrder(finalList)
+                                                }
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DragIndicator,
+                                    contentDescription = "جابجایی ترتیب سوال",
+                                    tint = if (isDragging) EduColors.PrimaryBlue else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
+                                    modifier = Modifier.size(20.dp)
+                                )
+                            }
+                        } else {
+                            Spacer(Modifier.width(6.dp))
+                        }
+
                         Surface(
                             shape = RoundedCornerShape(10.dp),
-                            color = if (isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.primaryContainer,
+                            color = if (isDragging || isExpanded) EduColors.PrimaryBlue else MaterialTheme.colorScheme.primaryContainer,
                             modifier = Modifier.size(32.dp)
                         ) {
                             Box(contentAlignment = Alignment.Center) {
@@ -828,7 +1008,7 @@ private fun ExamQuestionsTab(
                                     text = toPersianDigits("${idx + 1}"),
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp,
-                                    color = if (isExpanded) Color.White else MaterialTheme.colorScheme.primary
+                                    color = if (isDragging || isExpanded) Color.White else MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
@@ -837,7 +1017,7 @@ private fun ExamQuestionsTab(
                             Text(
                                 text = cleanQuestionSnippet(q.prompt),
                                 style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = if (isExpanded) FontWeight.Bold else FontWeight.Medium,
+                                fontWeight = if (isExpanded || isDragging) FontWeight.Bold else FontWeight.Medium,
                                 maxLines = if (isExpanded) 2 else 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -931,7 +1111,7 @@ private fun ExamQuestionsTab(
                                     IconButton(onClick = { onMoveUp(idx) }, enabled = idx > 0, modifier = Modifier.size(34.dp)) {
                                         Icon(Icons.Rounded.ArrowUpward, null, modifier = Modifier.size(18.dp))
                                     }
-                                    IconButton(onClick = { onMoveDown(idx) }, enabled = idx < exam.questions.lastIndex, modifier = Modifier.size(34.dp)) {
+                                    IconButton(onClick = { onMoveDown(idx) }, enabled = idx < orderedQuestions.lastIndex, modifier = Modifier.size(34.dp)) {
                                         Icon(Icons.Rounded.ArrowDownward, null, modifier = Modifier.size(18.dp))
                                     }
                                     IconButton(onClick = { onDelete(q) }, modifier = Modifier.size(34.dp)) {

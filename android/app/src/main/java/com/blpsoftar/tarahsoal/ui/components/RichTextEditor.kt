@@ -410,11 +410,22 @@ fun RichTextEditor(
     minLines: Int = 4,
     baseUrl: String = "",
     onOpenFormulaStudio: (() -> Unit)? = null,
+    cursorTarget: Int? = null,
+    onCursorConsumed: (() -> Unit)? = null,
+    onSelectionChange: ((Int, Int) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
     if (tfv.text != value) {
-        tfv = TextFieldValue(value, TextRange(value.length.coerceAtMost(tfv.selection.end)))
+        val nextCursor = (cursorTarget ?: tfv.selection.end).coerceIn(0, value.length)
+        tfv = TextFieldValue(value, TextRange(nextCursor))
+        if (cursorTarget != null) {
+            onCursorConsumed?.invoke()
+        }
+    } else if (cursorTarget != null && cursorTarget.coerceIn(0, value.length) != tfv.selection.end) {
+        val nextCursor = cursorTarget.coerceIn(0, value.length)
+        tfv = tfv.copy(selection = TextRange(nextCursor))
+        onCursorConsumed?.invoke()
     }
 
     val undoStack = remember { mutableStateListOf<String>() }

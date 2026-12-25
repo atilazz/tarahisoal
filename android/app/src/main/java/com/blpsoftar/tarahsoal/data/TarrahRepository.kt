@@ -260,6 +260,14 @@ class TarrahRepository(
         }
     }
 
+    suspend fun reorderQuestions(examId: String, questionIds: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().reorderQuestions(examId, ReorderQuestionsBody(questionIds))
+            if (res.isSuccessful && res.body()?.ok != false) Unit
+            else throw IllegalStateException(res.body()?.error ?: parseError(res, "ذخیره ترتیب سوالات ناموفق بود"))
+        }
+    }
+
     suspend fun importJson(examId: String, rawJson: String): Result<Int> = withContext(Dispatchers.IO) {
         runCatching {
             val el = JsonParser.parseString(rawJson.trim())
@@ -405,7 +413,7 @@ class TarrahRepository(
                 }
             }
             if (lastCode == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.99.0 را جایگزین کنید.")
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.100.0 را جایگزین کنید.")
             }
             if (lastCode == 403 || lastCode == 401) {
                 throw IllegalStateException(lastDetail.ifBlank { "عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید." })

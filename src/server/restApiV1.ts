@@ -26,7 +26,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.99.0';
+const API_VERSION = 'v0.100.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 
@@ -766,6 +766,41 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     db.prepare('DELETE FROM questions WHERE id = ? AND exam_id = ?').run(req.params.qid, exam.id);
     db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
     res.json({ ok: true, deleted: true });
+  });
+
+  router.post('/exams/:id/reorder-questions', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam || (exam.owner_user_id !== user.id && user.role !== 'super_admin')) {
+      res.status(403).json({ ok: false, error: 'دسترسی غیرمجاز یا آزمون یافت نشد.' });
+      return;
+    }
+    const body = req.body as { questionIds?: unknown };
+    const rawIds = Array.isArray(body?.questionIds) ? body.questionIds : [];
+    const seen = new Set<string>();
+    const cleanIds: string[] = [];
+    for (const r of rawIds) {
+      const id = String(r ?? '').trim();
+      if (id && !seen.has(id)) {
+        seen.add(id);
+        cleanIds.push(id);
+      }
+    }
+    if (cleanIds.length === 0) {
+      res.status(400).json({ ok: false, error: 'لیست ترتیب سؤالات خالی یا نامعتبر است.' });
+      return;
+    }
+    const updStmt = db.prepare('UPDATE questions SET sort_order = ? WHERE id = ? AND exam_id = ?');
+    const applyOrder = db.transaction((ids: string[]) => {
+      ids.forEach((qid, idx) => {
+        updStmt.run(idx, qid, exam.id);
+      });
+      db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
+    });
+    applyOrder(cleanIds);
+    res.json({ ok: true, count: cleanIds.length, message: 'ترتیب سؤالات ذخیره شد.' });
   });
 
   router.post('/exams/:id/import-json', requireBearer, (req: ApiV1Request, res: Response) => {

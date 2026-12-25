@@ -4868,7 +4868,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.99.0</div>
+      <div class="sb-ver" dir="ltr">v0.100.0</div>
     </div>
   </aside>
 

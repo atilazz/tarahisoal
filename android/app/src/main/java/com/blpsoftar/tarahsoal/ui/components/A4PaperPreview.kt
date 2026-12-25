@@ -78,6 +78,7 @@ import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.ExamDetail
 import com.blpsoftar.tarahsoal.data.ExamHeader
 import com.blpsoftar.tarahsoal.data.MatchingBlockData
+import com.blpsoftar.tarahsoal.data.MatchingPair
 import com.blpsoftar.tarahsoal.data.QuestionItem
 import com.blpsoftar.tarahsoal.data.QuestionTable
 import com.blpsoftar.tarahsoal.data.toPersianDigits

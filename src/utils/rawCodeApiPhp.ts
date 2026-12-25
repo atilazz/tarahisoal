@@ -231,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.99.0',
+        'appVersion' => 'v0.100.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -371,7 +371,7 @@ if ($method === 'GET' && $route === '/changelog') {
         'ok' => true,
         'entries' => [
             [
-                'version' => '0.99.0',
+                'version' => '0.100.0',
                 'date' => '1405/10/05',
                 'titleFa' => 'آیکون دایره‌ای، انتخابگر آرشیو سایت، فونت واقعی خروجی، پیش‌نمایش زنده تک‌سوال A4 و کارت ویژوال وصل‌کردنی',
                 'titleEn' => 'Circular icon, archive-first picker, real export fonts, live single-question A4 preview, visual matching cards',
@@ -713,7 +713,7 @@ if ($method === 'POST' && preg_match('#^/public-bank/(\\d+)/clone$#', $route, $m
 }
 
 // Single Exam & Questions (+ Exports)
-if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
+if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
     $examId = (int)$m[1];
     $sub = $m[2] ?? '';
     $qId = isset($m[3]) ? (int)$m[3] : 0;
@@ -956,6 +956,34 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\
         api_json_out(['ok' => true, 'deleted' => true]);
     }
 
+    if ($sub === 'reorder-questions' && $method === 'POST') {
+        if (!$isOwner) api_json_out(['ok' => false, 'error' => 'عدم دسترسی.'], 403);
+        $body = api_read_json_body();
+        $ids = isset($body['questionIds']) && is_array($body['questionIds']) ? $body['questionIds'] : [];
+        $cleanIds = [];
+        foreach ($ids as $rawId) {
+            $idNum = (int)$rawId;
+            if ($idNum > 0 && !in_array($idNum, $cleanIds, true)) {
+                $cleanIds[] = $idNum;
+            }
+        }
+        if (empty($cleanIds)) {
+            api_json_out(['ok' => false, 'error' => 'لیست ترتیب سؤالات خالی یا نامعتبر است.'], 400);
+        }
+        try {
+            $pdo->beginTransaction();
+            $upd = $pdo->prepare("UPDATE questions SET sort_order = ? WHERE id = ? AND exam_id = ?");
+            foreach ($cleanIds as $idx => $idNum) {
+                $upd->execute([$idx, $idNum, $examId]);
+            }
+            $pdo->commit();
+        } catch (Throwable $e) {
+            if ($pdo->inTransaction()) $pdo->rollBack();
+            api_json_out(['ok' => false, 'error' => 'خطا در ذخیره ترتیب سؤالات.'], 500);
+        }
+        api_json_out(['ok' => true, 'count' => count($cleanIds), 'message' => 'ترتیب سؤالات ذخیره شد.']);
+    }
+
     if ($sub === 'import-json' && $method === 'POST') {
         if (!$isAdmin) api_json_out(['ok' => false, 'error' => 'ورود JSON فقط برای مدیر کل مجاز است.'], 403);
         $body = api_read_json_body();
@@ -1005,7 +1033,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.99.0',
+                'serverVersion' => 'v0.100.0',
             ],
         ]);
     }

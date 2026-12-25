@@ -10,6 +10,23 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.100.0',
+    date: '1405/10/05',
+    titleFa: 'تغییر ترتیب سوالات با کشیدن و رها کردن (Drag & Drop) و ذخیره دائمی در سرور + رفع خطای کامپایل اندروید',
+    titleEn: 'Drag-and-Drop Question Reordering with Server Persistence & Android Build Fixes',
+    itemsFa: [
+      'افزودن قابلیت گرفتن دستگیره و جابجایی سوالات (Drag & Drop) در لیست سوالات اپلیکیشن اندروید همراه با ویبره و هایلایت کارت',
+      'افزودن مسیر API ذخیره ترتیب سوالات (/exams/{id}/reorder-questions) در سرور PHP و Node و اتصال دکمه‌های بالا/پایین و Drag & Drop به سرور',
+      'رفع خطای کامپایل Kotlin در A4PaperPreview.kt (وارد کردن MatchingPair) و RichTextEditor.kt (پارامترهای موقعیت نشانگر)',
+    ],
+    itemsEn: [
+      'Added long-press drag-and-drop question reordering in Android with haptic feedback and card elevation',
+      'Added POST /exams/{id}/reorder-questions endpoint in PHP and Node backends and wired both drag-and-drop and arrow buttons to persist order',
+      'Fixed Kotlin compilation errors in A4PaperPreview.kt (missing MatchingPair import) and RichTextEditor.kt (missing cursor callback parameters)',
+    ],
+    tags: ['android', 'web', 'editor'],
+  },
+  {
     version: '0.99.0',
     date: '1405/10/05',
     titleFa: 'آیکون دایره‌ای، انتخابگر آرشیو سایت، فونت واقعی خروجی، پیش‌نمایش زنده تک‌سوال A4 و کارت ویژوال وصل‌کردنی',
