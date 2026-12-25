@@ -2423,39 +2423,97 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
           </button>
         )}
 
-        {supportsMatching && hasMatching && field === 'prompt' && (
-          <span className="inline-flex items-center rounded-md border border-teal-400 bg-teal-50 text-teal-900 overflow-hidden">
-            <button
-              type="button"
+        {supportsMatching && hasMatching && (field === 'prompt' || field === 'codeBlock') && (() => {
+          const m = draft.matching!;
+          const isLtr = m.direction === 'ltr';
+          const rItems = m.rightItems || [];
+          const lItems = m.leftItems || [];
+          const maxRows = Math.max(rItems.length, lItems.length);
+          return (
+            <div
               onClick={() => setMatchingModalOpen(true)}
-              className="inline-flex items-center gap-1 px-2 py-0.5 hover:bg-teal-100 text-[10.5px] font-bold cursor-pointer"
-              title="ویرایش جدول وصل‌کردنی"
+              title="برای ویرایش ویژوال جدول وصل‌کردنی کلیک کنید"
+              className="w-full mt-1.5 rounded-xl border border-teal-300 bg-teal-50/70 overflow-hidden cursor-pointer hover:border-teal-500 transition-colors"
             >
-              <ArrowLeftRight className="w-3 h-3 text-teal-700" />
-              <span>
-                ویرایش وصل‌کردنی (
-                {toPersianDigits(
-                  Math.max(
-                    draft.matching?.rightItems?.length || 0,
-                    draft.matching?.leftItems?.length || 0
-                  )
-                )}{' '}
-                ردیف)
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                updateDraftLive((prev) => ({ ...prev, matching: undefined }));
-                showToast('جدول وصل‌کردنی حذف شد.');
-              }}
-              className="px-1.5 py-0.5 border-r border-teal-300 text-rose-700 hover:bg-rose-100 text-[11px] font-bold cursor-pointer"
-              title="حذف جدول وصل‌کردنی"
-            >
-              ×
-            </button>
-          </span>
-        )}
+              <div className="flex items-center justify-between px-2.5 py-1.5 bg-teal-100/80 border-b border-teal-200 text-[11px] font-bold text-teal-900">
+                <span className="inline-flex items-center gap-1.5">
+                  <ArrowLeftRight className="w-3.5 h-3.5 text-teal-700" />
+                  جدول وصل‌کردنی ({toPersianDigits(maxRows)} ردیف) — کلیک برای ویرایش
+                </span>
+                <span className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setMatchingModalOpen(true);
+                    }}
+                    className="px-2 py-0.5 rounded-md border border-teal-400 bg-white hover:bg-teal-50 text-teal-800 text-[10px] font-bold cursor-pointer"
+                  >
+                    ویرایش
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      updateDraftLive((prev) => ({ ...prev, matching: undefined }));
+                      showToast('جدول وصل‌کردنی حذف شد.');
+                    }}
+                    className="px-2 py-0.5 rounded-md border border-rose-300 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[10px] font-bold cursor-pointer"
+                  >
+                    حذف
+                  </button>
+                </span>
+              </div>
+              <div className="p-2 bg-white">
+                <table
+                  dir={isLtr ? 'ltr' : 'rtl'}
+                  className="w-full border-collapse text-[11.5px] text-slate-900"
+                >
+                  <tbody>
+                    {m.showTitles !== false && m.showHeaders !== false && (
+                      <tr>
+                        <th
+                          colSpan={2}
+                          className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-bold"
+                        >
+                          {m.rightTitle || (isLtr ? 'A' : 'ستون اول')}
+                        </th>
+                        <th className="w-[14%] border-0" />
+                        <th
+                          colSpan={2}
+                          className="border border-slate-300 bg-slate-50 px-2 py-1 text-center font-bold"
+                        >
+                          {m.leftTitle || (isLtr ? 'B' : 'ستون دوم')}
+                        </th>
+                      </tr>
+                    )}
+                    {Array.from({ length: maxRows }).map((_, rIdx) => (
+                      <tr key={`mp-${rIdx}`}>
+                        <td
+                          className={`border border-slate-300 px-2 py-1 ${isLtr ? 'text-left' : 'text-right'}`}
+                        >
+                          {rItems[rIdx] || ''}
+                        </td>
+                        <td className="w-5 border border-slate-300 text-center text-teal-700">
+                          {rIdx < rItems.length ? '●' : ''}
+                        </td>
+                        <td className="w-[14%] border-0" />
+                        <td className="w-5 border border-slate-300 text-center text-teal-700">
+                          {rIdx < lItems.length ? '●' : ''}
+                        </td>
+                        <td
+                          className={`border border-slate-300 px-2 py-1 ${isLtr ? 'text-left' : 'text-right'}`}
+                        >
+                          {lItems[rIdx] || ''}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          );
+        })()}
 
         {found.map((tbl, idx) => (
           <span

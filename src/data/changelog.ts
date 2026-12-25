@@ -10,6 +10,29 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.99.0',
+    date: '1405/10/05',
+    titleFa: 'آیکون دایره‌ای، انتخابگر آرشیو سایت، فونت واقعی خروجی، پیش‌نمایش زنده تک‌سوال A4 و کارت ویژوال وصل‌کردنی',
+    titleEn: 'Circular Icon, Archive-First Image Picker, Real Export Fonts, Live Single-Question A4 Preview & Visual Matching Card',
+    itemsFa: [
+      'دایره‌ای کردن آیکون اصلی فایل نصبی (APK) و لانچر اندروید',
+      'باز شدن آرشیو تصاویر کاربر در سایت قبل از آپلود از گوشی (همراه با جستجو، صفحه‌بندی ۱۰تایی و دکمه آپلود تصویر جدید)',
+      'بارگذاری واقعی فونت‌های فارسی (B Mitra، B Nazanin، B Yekan، B Zar و...) در خروجی‌های HTML/A4 سرور و افزودن انتخابگر فونت فارسی و انگلیسی در تنظیمات سربرگ موبایل',
+      'اصلاح درج دقیق فرمول، تصویر و جدول در محل نشانگر داخل متن اصلی سوال',
+      'افزودن پیش‌نمایش زنده برگه A4 برای تک‌سوال پایین ویرایشگر موبایل با زوم دوانگشتی، بدون نیاز به ذخیره و منطبق بر فونت انتخابی',
+      'نمایش کارت ویژوال و قابل ویرایش جدول وصل‌کردنی در بخش سوال و کد/انگلیسی (وب، PHP و اندروید)',
+    ],
+    itemsEn: [
+      'Set circular icon as the primary Android APK/installer launcher icon',
+      'Opened server image archive picker first before device gallery upload (with search, 10/page pagination, and upload button)',
+      'Loaded persianfonts webfont stylesheet in server exports and added Persian/English font selectors inside Android exam header settings',
+      'Fixed cursor-aware insertion for formulas, images, and tables in the main question prompt',
+      'Added live unsaved single-question A4 WebView preview below the Android question editor with two-finger pinch-to-zoom',
+      'Rendered interactive visual editable matching table cards in prompt and code/English sections across React web, PHP, and Android',
+    ],
+    tags: ['android', 'web', 'editor', 'ui'],
+  },
+  {
     version: '0.98.0',
     date: '1405/10/05',
     titleFa: 'رفع قطعی خطای HTTP 200 در خروجی و A4، درج تصویر داخل جدول، حذف همه تصاویر با صفحه‌بندی ۱۰تایی و ابزارک آیکونی',

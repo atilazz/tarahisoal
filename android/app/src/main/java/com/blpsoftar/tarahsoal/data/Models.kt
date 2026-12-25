@@ -249,6 +249,28 @@ data class MatchingBlockData(
     val showAnswerBox: Boolean = true
 )
 
+val OFFICIAL_PERSIAN_FONTS: List<String> = listOf(
+    "B Mitra",
+    "B Nazanin",
+    "B Zar",
+    "B Lotus",
+    "B Yekan",
+    "B Roya",
+    "Vazirmatn",
+    "Tahoma"
+)
+
+val OFFICIAL_ENGLISH_FONTS: List<String> = listOf(
+    "Courier New",
+    "Times New Roman",
+    "Arial",
+    "Calibri",
+    "Cambria",
+    "Consolas",
+    "Georgia",
+    "Segoe UI"
+)
+
 data class QuestionAnswer(
     val kind: String = "descriptive",
     val correctOption: Int? = null,
@@ -403,7 +425,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.98.0"
+    val serverVersion: String = "v0.99.0"
 )
 data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 

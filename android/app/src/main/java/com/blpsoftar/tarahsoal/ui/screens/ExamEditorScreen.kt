@@ -110,10 +110,12 @@ import com.blpsoftar.tarahsoal.data.ExamHeader
 import com.blpsoftar.tarahsoal.data.FileStorageHelper
 import com.blpsoftar.tarahsoal.data.MatchingBlockData
 import com.blpsoftar.tarahsoal.data.MatchingPair
+import com.blpsoftar.tarahsoal.data.OFFICIAL_ENGLISH_FONTS
 import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_GRADES
 import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_TERMS
 import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_TRACKS
 import com.blpsoftar.tarahsoal.data.OFFICIAL_HEADER_TEMPLATES
+import com.blpsoftar.tarahsoal.data.OFFICIAL_PERSIAN_FONTS
 import com.blpsoftar.tarahsoal.data.QuestionAnswer
 import com.blpsoftar.tarahsoal.data.QuestionImage
 import com.blpsoftar.tarahsoal.data.QuestionItem
@@ -134,8 +136,10 @@ import com.blpsoftar.tarahsoal.ui.components.EduLoadingBox
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
 import com.blpsoftar.tarahsoal.ui.components.ImageCropperDialog
 import com.blpsoftar.tarahsoal.ui.components.InlineTableMatch
+import com.blpsoftar.tarahsoal.ui.components.LiveQuestionA4Preview
 import com.blpsoftar.tarahsoal.ui.components.LtrCodeBlockView
 import com.blpsoftar.tarahsoal.ui.components.MathFormulaEditorDialog
+import com.blpsoftar.tarahsoal.ui.components.MediaArchivePickerDialog
 import com.blpsoftar.tarahsoal.ui.components.NativeInlineTableView
 import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
 import com.blpsoftar.tarahsoal.ui.components.ParsedInlineTable
@@ -200,6 +204,7 @@ fun ExamEditorScreen(
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var cropForLogo by remember { mutableStateOf(false) }
     var pendingImageTarget by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    var showArchivePicker by remember { mutableStateOf(false) }
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         if (uri != null) pendingCropUri = uri
@@ -269,14 +274,20 @@ fun ExamEditorScreen(
     // FULL-SCREEN QUESTION EDITOR (replaces popup dialog completely!)
     val activeQ = editingQuestion
     if (activeQ != null && exam != null) {
+        val activeIdx = exam!!.questions.indexOfFirst { it.id == activeQ.id }
+        val activeQNum = if (activeIdx >= 0) activeIdx + 1 else (exam!!.questions.size + 1)
         QuestionEditorFullScreen(
             initial = activeQ,
             isNew = isNewQuestion,
+            questionNumber = activeQNum,
+            persianFont = exam!!.header.persianFont.ifBlank { "B Mitra" },
+            englishFont = exam!!.header.englishFont.ifBlank { "Courier New" },
+            digitMode = exam!!.header.digitMode,
             baseUrl = session.baseUrl,
             onRequestImageCrop = { onUrlReady ->
                 cropForLogo = false
                 pendingImageTarget = onUrlReady
-                imagePicker.launch("image/*")
+                showArchivePicker = true
             },
             onBack = { editingQuestion = null },
             onSave = { updatedQ ->
@@ -292,6 +303,21 @@ fun ExamEditorScreen(
                 }
             }
         )
+        if (showArchivePicker) {
+            MediaArchivePickerDialog(
+                baseUrl = session.baseUrl,
+                repository = repository,
+                onDismiss = { showArchivePicker = false },
+                onSelectFromArchive = { chosenUrl ->
+                    showArchivePicker = false
+                    pendingImageTarget?.invoke(chosenUrl)
+                },
+                onUploadNewFromDevice = {
+                    showArchivePicker = false
+                    imagePicker.launch("image/*")
+                }
+            )
+        }
         pendingCropUri?.let { uri ->
             ImageCropperDialog(
                 imageUri = uri,
@@ -399,8 +425,11 @@ fun ExamEditorScreen(
                     },
                     onPickLogo = {
                         cropForLogo = true
-                        pendingImageTarget = null
-                        imagePicker.launch("image/*")
+                        pendingImageTarget = { url ->
+                            exam = exam?.let { cur -> cur.copy(header = cur.header.copy(logoDataUrl = url)) }
+                            hasUnsavedHeader = true
+                        }
+                        showArchivePicker = true
                     }
                 )
                 tab == 1 -> ExamQuestionsTab(
@@ -488,6 +517,27 @@ fun ExamEditorScreen(
         )
     }
 
+    if (showArchivePicker) {
+        MediaArchivePickerDialog(
+            baseUrl = session.baseUrl,
+            repository = repository,
+            onDismiss = { showArchivePicker = false },
+            onSelectFromArchive = { chosenUrl ->
+                showArchivePicker = false
+                if (cropForLogo && exam != null) {
+                    exam = exam!!.copy(header = exam!!.header.copy(logoDataUrl = chosenUrl))
+                    hasUnsavedHeader = true
+                } else {
+                    pendingImageTarget?.invoke(chosenUrl)
+                }
+            },
+            onUploadNewFromDevice = {
+                showArchivePicker = false
+                imagePicker.launch("image/*")
+            }
+        )
+    }
+
     pendingCropUri?.let { uri ->
         ImageCropperDialog(
             imageUri = uri,
@@ -496,6 +546,7 @@ fun ExamEditorScreen(
                 pendingCropUri = null
                 if (cropForLogo && exam != null) {
                     exam = exam!!.copy(header = exam!!.header.copy(logoDataUrl = dataUrl))
+                    hasUnsavedHeader = true
                 } else {
                     pendingImageTarget?.invoke(dataUrl)
                 }
@@ -656,7 +707,25 @@ private fun ExamHeaderTab(
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("تنظیمات چاپ و چیدمان A4", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text("تنظیمات چاپ، فونت و چیدمان A4", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Box(Modifier.weight(1f)) {
+                            TarahDropdownField(
+                                label = "فونت فارسی",
+                                value = h.persianFont.ifBlank { "B Mitra" },
+                                options = OFFICIAL_PERSIAN_FONTS,
+                                onSelect = { f -> updateH { copy(persianFont = f) } }
+                            )
+                        }
+                        Box(Modifier.weight(1f)) {
+                            TarahDropdownField(
+                                label = "فونت انگلیسی / کد",
+                                value = h.englishFont.ifBlank { "Courier New" },
+                                options = OFFICIAL_ENGLISH_FONTS,
+                                onSelect = { f -> updateH { copy(englishFont = f) } }
+                            )
+                        }
+                    }
                     Text("تراکم برگه:", style = MaterialTheme.typography.labelLarge)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf("normal" to "عادی", "compact" to "فشرده").forEach { (k, lbl) ->
@@ -896,6 +965,10 @@ private fun ExamQuestionsTab(
 private fun QuestionEditorFullScreen(
     initial: QuestionItem,
     isNew: Boolean,
+    questionNumber: Int,
+    persianFont: String,
+    englishFont: String,
+    digitMode: String,
     baseUrl: String,
     onRequestImageCrop: ((String) -> Unit) -> Unit,
     onBack: () -> Unit,
@@ -905,6 +978,9 @@ private fun QuestionEditorFullScreen(
     val initialAns = remember(initial) { initial.parsedAnswer() }
 
     var prompt by remember { mutableStateOf(initial.prompt) }
+    var promptCursorStart by remember { mutableIntStateOf(initial.prompt.length) }
+    var promptCursorEnd by remember { mutableIntStateOf(initial.prompt.length) }
+    var promptCursorTarget by remember { mutableStateOf<Int?>(null) }
     var score by remember { mutableStateOf(initial.score) }
     var codeBlock by remember { mutableStateOf(initial.codeBlock) }
     var optionStyle by remember { mutableStateOf(initial.optionStyle) }
@@ -934,24 +1010,38 @@ private fun QuestionEditorFullScreen(
     val codeInlineTables = remember(codeBlock) { findInlineTableTokens(codeBlock) }
     val promptInlineTables = remember(prompt) { findInlineTableTokens(prompt) }
 
+    fun insertIntoPromptAtCursor(snippet: String) {
+        if (snippet.isBlank()) return
+        val start = promptCursorStart.coerceIn(0, prompt.length)
+        val end = promptCursorEnd.coerceIn(start, prompt.length)
+        val padBefore = if (start > 0 && !prompt[start - 1].isWhitespace() && !snippet.startsWith("\n")) " " else ""
+        val padAfter = if (end < prompt.length && !prompt[end].isWhitespace() && !snippet.endsWith("\n")) " " else ""
+        val insertion = "$padBefore$snippet$padAfter"
+        prompt = prompt.replaceRange(start, end, insertion)
+        val nextCursor = start + insertion.length
+        promptCursorStart = nextCursor
+        promptCursorEnd = nextCursor
+        promptCursorTarget = nextCursor
+    }
+
     fun appendToField(target: String, snippet: String) {
         if (snippet.isBlank()) return
         when (target) {
-            "prompt" -> prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+            "prompt" -> insertIntoPromptAtCursor(snippet)
             "codeBlock" -> codeBlock = if (codeBlock.isBlank()) snippet else "$codeBlock\n$snippet"
             "answer" -> answerText = if (answerText.isBlank()) snippet else "$answerText $snippet"
             "opt0" -> opt0 = if (opt0.isBlank()) snippet else "$opt0 $snippet"
             "opt1" -> opt1 = if (opt1.isBlank()) snippet else "$opt1 $snippet"
             "opt2" -> opt2 = if (opt2.isBlank()) snippet else "$opt2 $snippet"
             "opt3" -> opt3 = if (opt3.isBlank()) snippet else "$opt3 $snippet"
-            else -> prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+            else -> insertIntoPromptAtCursor(snippet)
         }
     }
 
     fun openImageFor(target: String) {
         onRequestImageCrop { dataUrl ->
             if (target == "prompt") {
-                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
+                insertIntoPromptAtCursor("{{IMG:180:$dataUrl}}")
             } else {
                 appendToField(target, "{{IMG:140:$dataUrl}}")
             }
@@ -978,7 +1068,21 @@ private fun QuestionEditorFullScreen(
     BackHandler { onBack() }
 
     fun buildUpdated(): QuestionItem {
-        val matchingJson = matchingData?.let { Gson().toJsonTree(it) }
+        val matchingJson = matchingData?.takeIf { it.pairs.isNotEmpty() }?.let { md ->
+            val map = linkedMapOf<String, Any>(
+                "enabled" to true,
+                "direction" to "rtl",
+                "rightTitle" to md.leftTitle.ifBlank { "ستون الف" },
+                "leftTitle" to md.rightTitle.ifBlank { "ستون ب" },
+                "rightItems" to md.pairs.map { it.left },
+                "leftItems" to md.pairs.map { it.right },
+                "showColumnTitles" to true,
+                "outerBorder" to true,
+                "innerBorder" to true,
+                "showAnswerBox" to md.showAnswerBox
+            )
+            Gson().toJsonTree(map)
+        }
         return initial.copy(
             prompt = prompt.trim(),
             score = score.ifBlank { "1" },
@@ -999,6 +1103,8 @@ private fun QuestionEditorFullScreen(
             )
         )
     }
+
+    val liveDraftQuestion = buildUpdated()
 
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
@@ -1069,6 +1175,12 @@ private fun QuestionEditorFullScreen(
                         label = s.questionPrompt,
                         minLines = 5,
                         baseUrl = baseUrl,
+                        cursorTarget = promptCursorTarget,
+                        onCursorConsumed = { promptCursorTarget = null },
+                        onSelectionChange = { st, en ->
+                            promptCursorStart = st
+                            promptCursorEnd = en
+                        },
                         onOpenFormulaStudio = { openFormulaFor("prompt") }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1151,15 +1263,11 @@ private fun QuestionEditorFullScreen(
                     }
 
                     matchingData?.let { md ->
-                        Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant, modifier = Modifier.fillMaxWidth()) {
-                            Row(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text("وصل‌کردنی (${toPersianDigits(md.pairs.size.toString())} جفت)", style = MaterialTheme.typography.labelLarge)
-                                Row {
-                                    TextButton(onClick = { showMatchingDialog = true }) { Text("ویرایش") }
-                                    TextButton(onClick = { matchingData = null }) { Text("حذف", color = EduColors.Terracotta) }
-                                }
-                            }
-                        }
+                        VisualMatchingPreviewCard(
+                            data = md,
+                            onEdit = { showMatchingDialog = true },
+                            onDelete = { matchingData = null }
+                        )
                     }
                 }
             }
@@ -1340,6 +1448,14 @@ private fun QuestionEditorFullScreen(
                         }
                     }
 
+                    matchingData?.let { md ->
+                        VisualMatchingPreviewCard(
+                            data = md,
+                            onEdit = { showMatchingDialog = true },
+                            onDelete = { matchingData = null }
+                        )
+                    }
+
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
                     Row(
@@ -1360,8 +1476,19 @@ private fun QuestionEditorFullScreen(
                 }
             }
 
+            // LIVE REAL-TIME SINGLE-QUESTION A4 PREVIEW (updates immediately without saving!)
+            LiveQuestionA4Preview(
+                question = liveDraftQuestion,
+                matchingData = matchingData,
+                questionNumber = questionNumber,
+                persianFont = persianFont,
+                englishFont = englishFont,
+                digitMode = digitMode,
+                baseUrl = baseUrl
+            )
+
             Button(
-                enabled = prompt.isNotBlank() || images.isNotEmpty() || tables.isNotEmpty(),
+                enabled = prompt.isNotBlank() || images.isNotEmpty() || tables.isNotEmpty() || matchingData != null,
                 onClick = { onSave(buildUpdated()) },
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth().height(52.dp)
@@ -1617,6 +1744,79 @@ private fun IconTooltipBtn(
                     tint = EduColors.DeepIndigo,
                     modifier = Modifier.size(15.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun VisualMatchingPreviewCard(
+    data: MatchingBlockData,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = Color(0xFFF0FDFA),
+        border = BorderStroke(1.2.dp, Color(0xFF5EEAD4)),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onEdit() }
+    ) {
+        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    "⇄ جدول وصل‌کردنی (${toPersianDigits("${data.pairs.size}")} ردیف) — کلیک برای ویرایش",
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFF0F766E),
+                    modifier = Modifier.weight(1f)
+                )
+                Row {
+                    TextButton(onClick = onEdit, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("ویرایش", fontSize = 11.sp, color = Color(0xFF0F766E))
+                    }
+                    TextButton(onClick = onDelete, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)) {
+                        Text("حذف", fontSize = 11.sp, color = EduColors.Terracotta)
+                    }
+                }
+            }
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = Color.White,
+                border = BorderStroke(0.8.dp, Color(0xFFCBD5E1)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(Color(0xFFF8FAFC))
+                            .padding(horizontal = 8.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(data.leftTitle.ifBlank { "ستون الف" }, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(24.dp))
+                        Text(data.rightTitle.ifBlank { "ستون ب" }, fontWeight = FontWeight.Bold, fontSize = 11.sp, modifier = Modifier.weight(1f))
+                    }
+                    data.pairs.forEachIndexed { idx, p ->
+                        HorizontalDivider(color = Color(0xFFE2E8F0), thickness = 0.7.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(p.left.ifBlank { "—" }, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(" ●  ┄  ● ", fontSize = 10.sp, color = Color(0xFF0F766E))
+                            Text(p.right.ifBlank { "—" }, fontSize = 11.sp, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
             }
         }
     }

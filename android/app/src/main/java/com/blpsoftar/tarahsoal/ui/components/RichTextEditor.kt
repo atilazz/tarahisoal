@@ -517,6 +517,7 @@ fun RichTextEditor(
                     redoStack.clear()
                 }
                 tfv = updated
+                onSelectionChange?.invoke(updated.selection.min, updated.selection.max)
                 onValueChange(updated.text)
             },
             label = { Text(label) },

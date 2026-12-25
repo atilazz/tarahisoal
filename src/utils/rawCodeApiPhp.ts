@@ -231,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.98.0',
+        'appVersion' => 'v0.99.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -370,6 +370,24 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.99.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'آیکون دایره‌ای، انتخابگر آرشیو سایت، فونت واقعی خروجی، پیش‌نمایش زنده تک‌سوال A4 و کارت ویژوال وصل‌کردنی',
+                'titleEn' => 'Circular icon, archive-first picker, real export fonts, live single-question A4 preview, visual matching cards',
+                'itemsFa' => [
+                    'دایره‌ای کردن آیکون اصلی فایل نصبی اندروید و افزودن انتخابگر آرشیو تصاویر سایت قبل از آپلود از گوشی',
+                    'بارگذاری واقعی فونت‌های فارسی در خروجی‌های HTML/A4 سرور و افزودن انتخابگر فونت در موبایل',
+                    'اصلاح درج دقیق فرمول، تصویر و جدول در محل نشانگر داخل متن سوال و افزودن پیش‌نمایش زنده تک‌سوال A4 با زوم دوانگشتی',
+                    'افزودن کارت ویژوال قابل ویرایش جدول وصل‌کردنی در وب، PHP و اندروید',
+                ],
+                'itemsEn' => [
+                    'Set circular APK launcher icon and archive-first image picker before device upload',
+                    'Loaded real Persian webfonts in server HTML/A4 exports and added mobile font selectors',
+                    'Fixed cursor-aware insertion and added live unsaved single-question A4 preview with pinch-to-zoom',
+                    'Added visual editable matching table cards across React web, PHP, and Android',
+                ],
+            ],
             [
                 'version' => '0.98.0',
                 'date' => '1405/10/05',
@@ -987,7 +1005,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.98.0',
+                'serverVersion' => 'v0.99.0',
             ],
         ]);
     }

@@ -3,6 +3,28 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.99.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "آیکون دایره‌ای، آرشیو سایت، فونت واقعی، پیش‌نمایش زنده تک‌سوال A4 و وصل‌کردنی ویژوال",
+            titleEn = "Circular icon, archive picker, real fonts, live single-question A4 preview & visual matching",
+            itemsFa = listOf(
+                "دایره‌ای کردن آیکون اصلی فایل نصبی (APK) و لانچر اندروید",
+                "باز شدن آرشیو تصاویر سایت قبل از آپلود از گوشی همراه با جستجو و صفحه‌بندی ۱۰تایی",
+                "اعمال واقعی فونت‌های فارسی و انگلیسی انتخابی در خروجی سرور و افزودن انتخابگر فونت در سربرگ موبایل",
+                "اصلاح درج دقیق فرمول، تصویر و جدول در محل نشانگر داخل متن سوال",
+                "افزودن پیش‌نمایش زنده برگه A4 برای تک‌سوال پایین ویرایشگر با زوم دوانگشتی بدون نیاز به ذخیره",
+                "نمایش کارت ویژوال و قابل ویرایش جدول وصل‌کردنی در بخش سوال و کد/انگلیسی"
+            ),
+            itemsEn = listOf(
+                "Set circular icon as primary Android installer/launcher icon",
+                "Opened server image archive picker before device upload with search and 10/page pagination",
+                "Applied selected Persian and English fonts in server exports and added mobile font selectors",
+                "Fixed cursor-aware formula, image, and table insertion in main prompt",
+                "Added live unsaved single-question A4 preview with two-finger pinch-to-zoom",
+                "Added visual editable matching table cards in prompt and code/English sections"
+            )
+        ),
+        ChangelogEntry(
             version = "0.98.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "رفع خطای HTTP 200 در خروجی و A4، درج تصویر در جدول، حذف همه تصاویر و ابزارک آیکونی",

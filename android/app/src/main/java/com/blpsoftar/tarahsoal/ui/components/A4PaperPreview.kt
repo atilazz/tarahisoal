@@ -1228,8 +1228,33 @@ private fun StudentAnswerSheet(exam: ExamDetail, style: String, d: String) {
 fun parseMatchingData(q: QuestionItem): MatchingBlockData? {
     val el = q.matching ?: return null
     if (!el.isJsonObject) return null
+    val obj = el.asJsonObject
+    if (obj.has("enabled") && !obj.get("enabled").isJsonNull && obj.get("enabled").asBoolean == false) {
+        return null
+    }
     return runCatching {
-        val parsed = Gson().fromJson(el, MatchingBlockData::class.java)
-        if (parsed?.pairs.isNullOrEmpty()) null else parsed
+        if (obj.has("rightItems") || obj.has("leftItems")) {
+            val rArr = if (obj.has("rightItems") && obj.get("rightItems").isJsonArray) obj.getAsJsonArray("rightItems") else null
+            val lArr = if (obj.has("leftItems") && obj.get("leftItems").isJsonArray) obj.getAsJsonArray("leftItems") else null
+            val rList = rArr?.map { if (it.isJsonNull) "" else it.asString } ?: emptyList()
+            val lList = lArr?.map { if (it.isJsonNull) "" else it.asString } ?: emptyList()
+            val maxN = maxOf(rList.size, lList.size)
+            if (maxN == 0) return@runCatching null
+            val pairs = (0 until maxN).map { i ->
+                MatchingPair(
+                    left = rList.getOrElse(i) { "" },
+                    right = lList.getOrElse(i) { "" }
+                )
+            }
+            MatchingBlockData(
+                leftTitle = obj.get("rightTitle")?.takeIf { !it.isJsonNull }?.asString ?: "ستون الف",
+                rightTitle = obj.get("leftTitle")?.takeIf { !it.isJsonNull }?.asString ?: "ستون ب",
+                pairs = pairs,
+                showAnswerBox = obj.get("showAnswerBox")?.takeIf { !it.isJsonNull }?.asBoolean ?: true
+            )
+        } else {
+            val parsed = Gson().fromJson(el, MatchingBlockData::class.java)
+            if (parsed?.pairs.isNullOrEmpty()) null else parsed
+        }
     }.getOrNull()
 }
