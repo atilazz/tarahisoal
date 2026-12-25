@@ -3,6 +3,29 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.97.0",
+            date = "1405/10/04",
+            titleFa = "پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول (Σ)، رفع واقعی ۴۰۴ خروجی و گالری کامل تصاویر",
+            titleEn = "Exact Server A4 Preview, Full Math/Chem Formula Studio, Export 404 Fix & Full Media Library",
+            itemsFa = listOf(
+                "رفع خطای کلید سشن در پل خروجی api.php و پشتیبانی مستقیم از Bearer Token در اسکریپت‌های خروجی سرور",
+                "افزودن پیش‌نمایش دقیق A4 مستقیماً از سرور با زوم دو انگشتی و نمایش تمام صفحات و سربرگ واقعی",
+                "رفع مشکل برش سوالات در پیش‌نمایش آفلاین A4 (نمایش کامل تمام ۱۳+ سوال)",
+                "نمایش کامل تمام تصاویر (آپلودها + تصاویر داخل آزمون‌ها) با فیلتر و رفع خطای بارگذاری بندانگشتی",
+                "بازسازی کامل پنجره فرمول (Σ) با ۶ دسته، جستجو، تبدیل هوشمند Word/ChatGPT/Unicode و پیش‌نمایش زنده",
+                "حذف گزینه‌های «ذخیره JSON» از صفحه سوالات و منوی آزمون موبایل"
+            ),
+            itemsEn = listOf(
+                "Fixed session key mismatch in api.php export bridge and added Bearer/?token= auth in auth.php",
+                "Added exact server-rendered A4 HTML preview with native pinch-to-zoom and all pages",
+                "Fixed native offline A4 preview clipping so every question renders completely",
+                "Aggregated user uploads and embedded exam images in Media Library with reliable thumbnails",
+                "Upgraded Math/Physics/Chemistry formula studio (Σ) with 6 categories, search, smart paste converter",
+                "Removed Save JSON actions from mobile questions and exam cards"
+            ),
+            tags = listOf("android", "web", "editor", "docx", "ui")
+        ),
+        ChangelogEntry(
             version = "0.96.0",
             date = "1405/10/04",
             titleFa = "استودیوهای جدول، فرمول و رسم شکل/مدار + اصلاح زوم A4، خروجی ۴۰۴، گالری و بانک سوال",

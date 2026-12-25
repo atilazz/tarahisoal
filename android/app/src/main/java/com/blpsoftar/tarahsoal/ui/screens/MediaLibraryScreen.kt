@@ -4,6 +4,8 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -89,7 +91,7 @@ fun MediaLibraryScreen(
     var errorMsg by remember { mutableStateOf<String?>(null) }
     var loading by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
-    var unusedOnly by remember { mutableStateOf(false) }
+    var sourceFilter by remember { mutableStateOf("all") } // all | upload | exam | unused
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
 
@@ -111,11 +113,16 @@ fun MediaLibraryScreen(
 
     LaunchedEffect(Unit) { load() }
 
-    val filtered = remember(mediaData.items, search, unusedOnly) {
+    val filtered = remember(mediaData.items, search, sourceFilter) {
         val q = search.trim().lowercase()
         mediaData.items.filter { item ->
-            (!unusedOnly || item.usageCount == 0) &&
-                (q.isEmpty() || item.fileName.lowercase().contains(q))
+            val srcOk = when (sourceFilter) {
+                "upload" -> item.source != "exam"
+                "exam" -> item.source == "exam"
+                "unused" -> item.source != "exam" && item.usageCount == 0
+                else -> true
+            }
+            srcOk && (q.isEmpty() || item.fileName.lowercase().contains(q) || item.examTitle.lowercase().contains(q))
         }
     }
 
@@ -200,7 +207,7 @@ fun MediaLibraryScreen(
             }
 
             item(span = { GridItemSpan(2) }) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedTextField(
                         value = search,
                         onValueChange = { search = it },
@@ -208,13 +215,25 @@ fun MediaLibraryScreen(
                         leadingIcon = { Icon(Icons.Rounded.Search, null) },
                         singleLine = true,
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth()
                     )
-                    FilterChip(
-                        selected = unusedOnly,
-                        onClick = { unusedOnly = !unusedOnly },
-                        label = { Text("استفاده‌نشده", style = MaterialTheme.typography.labelSmall) }
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            "all" to "همه (${toPersianDigits(mediaData.items.size.toString())})",
+                            "upload" to "آپلودها",
+                            "exam" to "تصاویر آزمون‌ها",
+                            "unused" to "استفاده‌نشده"
+                        ).forEach { (key, label) ->
+                            FilterChip(
+                                selected = sourceFilter == key,
+                                onClick = { sourceFilter = key },
+                                label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                            )
+                        }
+                    }
                 }
             }
 
@@ -237,14 +256,21 @@ fun MediaLibraryScreen(
                         Column {
                             Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
                                 NetworkImageBox(
-                                    src = ApiConfig.resolveMediaUrl(session.baseUrl, item.url),
+                                    src = ApiConfig.resolveMediaUrl(session.baseUrl, item.effectiveSrc),
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                                 )
                                 Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                                    val badgeTxt = when {
+                                        item.source == "exam" -> "آزمون"
+                                        item.usageCount > 0 -> "${toPersianDigits(item.usageCount.toString())} بار"
+                                        else -> "آزاد"
+                                    }
                                     EduTagBadge(
-                                        text = if (item.usageCount > 0) "${toPersianDigits(item.usageCount.toString())} بار" else "آزاد",
-                                        containerColor = if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f) else Color.Black.copy(alpha = 0.6f),
+                                        text = badgeTxt,
+                                        containerColor = if (item.source == "exam") EduColors.PrimaryBlue.copy(alpha = 0.88f)
+                                        else if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f)
+                                        else Color.Black.copy(alpha = 0.6f),
                                         contentColor = Color.White
                                     )
                                 }
@@ -256,10 +282,17 @@ fun MediaLibraryScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(item.fileName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    Text(toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB"), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    val sub = if (item.source == "exam" && item.examTitle.isNotBlank()) {
+                                        "${item.examTitle} • ${toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")}"
+                                    } else {
+                                        toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")
+                                    }
+                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
-                                IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(30.dp)) {
-                                    Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                if (item.source != "exam") {
+                                    IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(30.dp)) {
+                                        Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
                         }

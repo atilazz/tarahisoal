@@ -551,65 +551,241 @@ private fun TealActionBtn(label: String, onClick: () -> Unit) {
 // 2. VISUAL MATH FORMULA EDITOR (Categorized Palette + Live LaTeX Preview)
 // =====================================================================
 
+private fun smartConvertToLatex(rawInput: String): String {
+    var s = rawInput.trim()
+    if (s.isEmpty()) return ""
+    // Strip wrapping $$ or $
+    if (s.startsWith("$$") && s.endsWith("$$") && s.length > 4) {
+        s = s.substring(2, s.length - 2).trim()
+    } else if (s.startsWith("$") && s.endsWith("$") && s.length > 2) {
+        s = s.substring(1, s.length - 1).trim()
+    }
+    // Strip \\[ ... \\] or \\( ... \\)
+    s = s.replace("\\[", "").replace("\\]", "").replace("\\(", "").replace("\\)", "")
+    // Unicode superscripts & subscripts
+    val supMap = mapOf(
+        '⁰' to "0", '¹' to "1", '²' to "2", '³' to "3", '⁴' to "4",
+        '⁵' to "5", '⁶' to "6", '⁷' to "7", '⁸' to "8", '⁹' to "9",
+        '⁺' to "+", '⁻' to "-", 'ⁿ' to "n", 'ˣ' to "x"
+    )
+    val subMap = mapOf(
+        '₀' to "0", '₁' to "1", '₂' to "2", '₃' to "3", '₄' to "4",
+        '₅' to "5", '₆' to "6", '₇' to "7", '₈' to "8", '₉' to "9",
+        'ₙ' to "n", 'ᵢ' to "i", 'ₓ' to "x", '₊' to "+", '₋' to "-"
+    )
+    val sb = StringBuilder()
+    var i = 0
+    while (i < s.length) {
+        val c = s[i]
+        when {
+            supMap.containsKey(c) -> {
+                val run = StringBuilder()
+                while (i < s.length && supMap.containsKey(s[i])) {
+                    run.append(supMap[s[i]])
+                    i++
+                }
+                sb.append("^{").append(run).append("}")
+            }
+            subMap.containsKey(c) -> {
+                val run = StringBuilder()
+                while (i < s.length && subMap.containsKey(s[i])) {
+                    run.append(subMap[s[i]])
+                    i++
+                }
+                sb.append("_{").append(run).append("}")
+            }
+            else -> {
+                sb.append(c)
+                i++
+            }
+        }
+    }
+    s = sb.toString()
+    // Common unicode math symbols -> LaTeX
+    val replacements = listOf(
+        "½" to "\\frac{1}{2}",
+        "⅓" to "\\frac{1}{3}",
+        "⅔" to "\\frac{2}{3}",
+        "¼" to "\\frac{1}{4}",
+        "¾" to "\\frac{3}{4}",
+        "≤" to "\\leq ",
+        "≥" to "\\geq ",
+        "≠" to "\\neq ",
+        "≈" to "\\approx ",
+        "±" to "\\pm ",
+        "×" to "\\times ",
+        "÷" to "\\div ",
+        "∞" to "\\infty",
+        "π" to "\\pi",
+        "α" to "\\alpha",
+        "β" to "\\beta",
+        "γ" to "\\gamma",
+        "θ" to "\\theta",
+        "λ" to "\\lambda",
+        "Δ" to "\\Delta",
+        "∑" to "\\sum",
+        "∫" to "\\int",
+        "∈" to "\\in ",
+        "∉" to "\\notin ",
+        "⊂" to "\\subset ",
+        "∪" to "\\cup ",
+        "∩" to "\\cap ",
+        "∅" to "\\emptyset",
+        "∀" to "\\forall ",
+        "∃" to "\\exists ",
+        "⇌" to "\\rightleftharpoons ",
+        "↔" to "\\leftrightarrow ",
+        "→" to "\\rightarrow ",
+        "<=>" to "\\rightleftharpoons ",
+        "->" to "\\rightarrow ",
+        "°" to "^{\\circ}"
+    )
+    for ((k, v) in replacements) {
+        s = s.replace(k, v)
+    }
+    // Convert √(...) -> \sqrt{...} and √x -> \sqrt{x}
+    s = s.replace(Regex("√\\(([^)]+)\\)")) { "\\sqrt{${it.groupValues[1]}}" }
+    s = s.replace(Regex("√([a-zA-Z0-9]+)")) { "\\sqrt{${it.groupValues[1]}}" }
+    // Convert simple chemical subscripts like H2O -> H_{2}O when arrow/reaction present
+    if (s.contains("\\rightarrow") || s.contains("\\rightleftharpoons")) {
+        s = s.replace(Regex("([A-Z][a-z]?)(\\d+)")) { "${it.groupValues[1]}_{${it.groupValues[2]}}" }
+    }
+    // Collapse multiple spaces
+    s = s.replace(Regex("\\s{2,}"), " ").trim()
+    return s
+}
+
 @Composable
 fun MathFormulaEditorDialog(
-    initialLatex: String = "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+    initialLatex: String = "",
     onDismiss: () -> Unit,
     onInsert: (String) -> Unit
 ) {
     var latex by remember { mutableStateOf(initialLatex) }
-    var blockMode by remember { mutableStateOf(true) }
+    var smartPaste by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    var blockMode by remember { mutableStateOf(false) }
+    var alignMode by remember { mutableStateOf("left") } // left, center, right
     var catIdx by remember { mutableIntStateOf(0) }
 
     val categories = remember {
         listOf(
             "پرکاربرد" to listOf(
-                "کسر" to "\\frac{a}{b}",
-                "توان" to "x^{2}",
-                "زیرنویس" to "a_{n}",
-                "رادیکال" to "\\sqrt{x}",
-                "ریشه n" to "\\sqrt[n]{x}",
+                "کسر a/b" to "\\frac{a}{b}",
+                "ریشه √x" to "\\sqrt{x}",
+                "ریشه nام" to "\\sqrt[n]{x}",
+                "توان x²" to "x^{2}",
+                "اندیس xₙ" to "x_{n}",
+                "معادله درجه ۲" to "\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}",
+                "حد lim" to "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
+                "انتگرال معین" to "\\int_{a}^{b} f(x)\\,dx",
+                "مشتق d/dx" to "\\frac{d}{dx}\\left(f(x)\\right)",
+                "مجموع ∑" to "\\sum_{i=1}^{n} a_i",
+                "ماتریس ۲×۲" to "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+                "دستگاه معادله" to "\\begin{cases} x + y = 5 \\\\ 2x - y = 1 \\end{cases}",
                 "±" to "\\pm",
-                "×" to "\\times",
-                "÷" to "\\div",
-                "≠" to "\\neq",
-                "≤" to "\\leq",
                 "≥" to "\\geq",
-                "≈" to "\\approx"
-            ),
-            "الگوهای آماده" to listOf(
-                "درجه ۲" to "\\frac{-b \\pm \\sqrt{b^2-4ac}}{2a}",
-                "فیثاغورس" to "a^2 + b^2 = c^2",
-                "سهمی" to "y = ax^2 + bx + c",
-                "حد" to "\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1",
-                "انتگرال" to "\\int_{a}^{b} f(x)\\,dx",
-                "سیگما" to "\\sum_{i=1}^{n} i = \\frac{n(n+1)}{2}"
-            ),
-            "مثلثات" to listOf(
-                "sin" to "\\sin(x)",
-                "cos" to "\\cos(x)",
-                "tan" to "\\tan(x)",
-                "cot" to "\\cot(x)",
-                "log" to "\\log_{10}(x)",
-                "ln" to "\\ln(x)",
+                "≤" to "\\leq",
+                "≠" to "\\neq",
                 "π" to "\\pi",
-                "°" to "^{\\circ}"
+                "∞" to "\\infty"
             ),
-            "مجموعه و یونانی" to listOf(
+            "پایه" to listOf(
+                "کسر" to "\\frac{a}{b}",
+                "عدد مخلوط" to "2\\frac{1}{3}",
+                "توان" to "x^{n}",
+                "اندیس" to "a_{n}",
+                "رادیکال" to "\\sqrt{x}",
+                "ریشه سوم" to "\\sqrt[3]{x}",
+                "قدر مطلق" to "|x|",
+                "درصد" to "\\%",
+                "ضرب ×" to "\\times",
+                "تقسیم ÷" to "\\div",
+                "نقطه ضرب ·" to "\\cdot",
+                "تقریباً ≈" to "\\approx",
                 "∈" to "\\in",
                 "∉" to "\\notin",
-                "⊂" to "\\subset",
                 "∪" to "\\cup",
                 "∩" to "\\cap",
-                "∅" to "\\emptyset",
-                "∞" to "\\infty",
-                "α" to "\\alpha",
-                "β" to "\\beta",
-                "θ" to "\\theta",
-                "Δ" to "\\Delta",
-                "λ" to "\\lambda"
+                "⊂" to "\\subset",
+                "∅" to "\\emptyset"
+            ),
+            "حسابان" to listOf(
+                "حد" to "\\lim_{x \\to a} f(x)",
+                "حد در بی‌نهایت" to "\\lim_{x \\to +\\infty} \\frac{1}{x} = 0",
+                "مشتق اول" to "f'(x) = \\frac{dy}{dx}",
+                "مشتق دوم" to "f''(x) = \\frac{d^2y}{dx^2}",
+                "مشتق جزئی" to "\\frac{\\partial f}{\\partial x}",
+                "انتگرال نامعین" to "\\int f(x)\\,dx",
+                "انتگرال معین" to "\\int_{a}^{b} f(x)\\,dx",
+                "مجموع سیگما" to "\\sum_{k=1}^{n} k = \\frac{n(n+1)}{2}",
+                "حاصل‌ضرب" to "\\prod_{i=1}^{n} x_i",
+                "لگاریتم" to "\\log_{a}(x)",
+                "لگاریتم طبیعی" to "\\ln(x)",
+                "نمایی eˣ" to "e^{x}"
+            ),
+            "بردار و فیزیک" to listOf(
+                "بردار v⃗" to "\\vec{v}",
+                "بردار نیرو" to "\\vec{F} = m\\vec{a}",
+                "بردار AB" to "\\overrightarrow{AB}",
+                "اندازه بردار" to "\\|\\vec{v}\\|",
+                "بردار واحد î" to "\\hat{i}",
+                "ضرب داخلی" to "\\vec{a} \\cdot \\vec{b}",
+                "ضرب خارجی" to "\\vec{a} \\times \\vec{b}",
+                "قانون اهم" to "V = R \\cdot I",
+                "انرژی جنبشی" to "K = \\frac{1}{2}mv^2",
+                "شتاب جاذبه" to "g = 9.8\\,\\frac{m}{s^2}",
+                "تغییرات Δx" to "\\Delta x",
+                "درجه °" to "^{\\circ}",
+                "امگا Ω" to "\\Omega",
+                "آلفا/بتا/تتا" to "\\alpha, \\beta, \\theta"
+            ),
+            "جبر و هندسه" to listOf(
+                "فیثاغورس" to "a^2 + b^2 = c^2",
+                "سهمی" to "y = ax^2 + bx + c",
+                "معادله خط" to "y = mx + b",
+                "دلتا Δ" to "\\Delta = b^2 - 4ac",
+                "ترکیب" to "\\binom{n}{k}",
+                "فاکتوریل" to "n!",
+                "ماتریس ۲×۲" to "\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}",
+                "دترمینان" to "\\begin{vmatrix} a & b \\\\ c & d \\end{vmatrix}",
+                "دستگاه معادله" to "\\begin{cases} ax + by = c \\\\ dx + ey = f \\end{cases}",
+                "سینوس" to "\\sin(\\theta)",
+                "کسینوس" to "\\cos(\\theta)",
+                "تانژانت" to "\\tan(\\theta)",
+                "مثلث ABC" to "\\triangle ABC",
+                "زاویه ∠" to "\\angle ABC",
+                "عمود ⊥" to "\\perp",
+                "موازی ∥" to "\\parallel"
+            ),
+            "واکنش شیمیایی" to listOf(
+                "آب" to "2H_{2} + O_{2} \\rightarrow 2H_{2}O",
+                "خنثی‌سازی" to "HCl + NaOH \\rightarrow NaCl + H_{2}O",
+                "تعادلی ⇌" to "N_{2} + 3H_{2} \\rightleftharpoons 2NH_{3}",
+                "سوختن متان" to "CH_{4} + 2O_{2} \\rightarrow CO_{2} + 2H_{2}O",
+                "یونیزاسیون آب" to "H_{2}O \\rightarrow H^{+} + OH^{-}",
+                "pH" to "pH = -\\log[H^{+}]",
+                "کربنات کلسیم" to "CaCO_{3} \\xrightarrow{\\Delta} CaO + CO_{2}\\uparrow",
+                "فلش واکنش" to "\\rightarrow",
+                "فلش گرما" to "\\xrightarrow{\\Delta}",
+                "رسوب ↓" to "\\downarrow",
+                "گاز ↑" to "\\uparrow",
+                "یون SO₄²⁻" to "SO_{4}^{2-}"
             )
         )
+    }
+
+    val displayedSymbols = remember(catIdx, searchQuery) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isEmpty()) {
+            categories[catIdx].second
+        } else {
+            categories.flatMap { it.second }
+                .distinctBy { it.first + it.second }
+                .filter { (lbl, code) ->
+                    lbl.lowercase().contains(q) || code.lowercase().contains(q)
+                }
+        }
     }
 
     Dialog(
@@ -619,51 +795,175 @@ fun MathFormulaEditorDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 22.dp),
-            shape = RoundedCornerShape(22.dp),
+                .padding(horizontal = 10.dp, vertical = 18.dp),
+            shape = RoundedCornerShape(20.dp),
             color = Color.White,
-            shadowElevation = 12.dp
+            shadowElevation = 14.dp
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .verticalScroll(rememberScrollState())
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(11.dp)
             ) {
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column {
-                        Text("ویرایشگر حرفه‌ای فرمول ریاضی", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = StudioInk)
-                        Text("با انتخاب نمادها فرمول بسازید و پیش‌نمایش زنده را ببینید", fontSize = 11.sp, color = StudioMuted)
+                // Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.Top
+                ) {
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            "افزودن فرمول ریاضی، فیزیک، حسابان و واکنش شیمیایی",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp,
+                            color = StudioInk
+                        )
+                        Text(
+                            "قالب آماده انتخاب کنید، واکنش شیمیایی ساده بنویسید یا از Word / ChatGPT بچسبانید",
+                            fontSize = 10.5.sp,
+                            color = StudioMuted
+                        )
                     }
-                    IconButton(onClick = onDismiss) { Icon(Icons.Rounded.Close, null, tint = StudioInk) }
+                    OutlinedButton(
+                        onClick = onDismiss,
+                        shape = RoundedCornerShape(10.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                        modifier = Modifier.height(34.dp)
+                    ) {
+                        Text("بستن", fontSize = 11.5.sp, color = StudioInk)
+                    }
                 }
 
-                // Live Math Preview Box
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = StudioTealSoft,
-                    border = BorderStroke(1.2.dp, StudioTealBorder),
-                    modifier = Modifier.fillMaxWidth()
+                // Category tabs + Search
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 18.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (latex.isBlank()) {
-                            Text("پیش‌نمایش فرمول اینجاست", color = StudioMuted, fontSize = 12.sp)
-                        } else {
-                            LatexFormulaView(latex = latex, fontSize = 18.sp, displayMode = blockMode, color = StudioInk)
+                    categories.forEachIndexed { idx, (name, _) ->
+                        TealChip(name, catIdx == idx && searchQuery.isBlank()) {
+                            searchQuery = ""
+                            catIdx = idx
                         }
                     }
                 }
 
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text("جستجوی نماد یا واکنش...", fontSize = 11.5.sp) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                // Quick insert chips (exact web style grid)
+                if (displayedSymbols.isEmpty()) {
+                    Text("موردی یافت نشد.", fontSize = 11.5.sp, color = StudioMuted, modifier = Modifier.padding(vertical = 4.dp))
+                } else {
+                    displayedSymbols.chunked(3).forEach { chunk ->
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            chunk.forEach { (label, snippet) ->
+                                val replaceAll = snippet.length > 14 && (latex.isBlank() || snippet.contains("=") || snippet.contains("\\begin") || snippet.contains("\\rightarrow"))
+                                OutlinedButton(
+                                    onClick = {
+                                        latex = if (replaceAll) snippet else "$latex $snippet".trim()
+                                    },
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, StudioTealBorder),
+                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+                                    modifier = Modifier.weight(1f).height(36.dp)
+                                ) {
+                                    Text(
+                                        label,
+                                        fontSize = 10.5.sp,
+                                        color = StudioTeal,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            repeat(3 - chunk.size) { Spacer(Modifier.weight(1f)) }
+                        }
+                    }
+                }
+
+                // Smart Paste Converter Card (matches screenshot 2 teal card!)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = StudioTealSoft,
+                    border = BorderStroke(1.dp, StudioTealBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            "چسباندن هوشمند از Word / MathType / ChatGPT / Unicode",
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = StudioTeal
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                                OutlinedTextField(
+                                    value = smartPaste,
+                                    onValueChange = { smartPaste = it },
+                                    placeholder = { Text("x² + √(2y) ≤ ½  یا  H₂O -> H⁺ + OH⁻", fontSize = 10.5.sp) },
+                                    singleLine = true,
+                                    shape = RoundedCornerShape(10.dp),
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    val converted = smartConvertToLatex(smartPaste)
+                                    if (converted.isNotBlank()) latex = converted
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, StudioTealBorder),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("تبدیل خودکار", fontSize = 10.5.sp, color = StudioInk, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                    }
+                }
+
+                // Alignment + Block mode row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TealChip("چپ‌چین", alignMode == "left") { alignMode = "left" }
+                        TealChip("وسط‌چین", alignMode == "center") { alignMode = "center" }
+                        TealChip("راست‌چین", alignMode == "right") { alignMode = "right" }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Checkbox(
+                            checked = blockMode,
+                            onCheckedChange = { blockMode = it }
+                        )
+                        Text("خط جدا (\$\$)", fontSize = 10.5.sp, color = StudioInk)
+                    }
+                }
+
                 // LaTeX code input (strictly LTR)
+                Text("کد LaTeX فرمول", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = StudioInk)
                 CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                     OutlinedTextField(
                         value = latex,
                         onValueChange = { latex = it },
-                        label = { Text("کد فرمول (LaTeX)") },
+                        placeholder = { Text("\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}", fontSize = 11.5.sp) },
                         textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
                         minLines = 2,
                         shape = RoundedCornerShape(12.dp),
@@ -671,56 +971,58 @@ fun MathFormulaEditorDialog(
                     )
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text("حالت نمایش مستقل ($$...$$)", fontSize = 12.sp, color = StudioInk)
-                    Switch(checked = blockMode, onCheckedChange = { blockMode = it })
-                }
-
-                // Category tabs
-                Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    categories.forEachIndexed { idx, (name, _) ->
-                        TealChip(name, catIdx == idx) { catIdx = idx }
+                // Live Math Preview Box
+                Text("پیش‌نمایش زنده فرمول", fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold, color = StudioInk)
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = StudioTealSoft,
+                    border = BorderStroke(1.2.dp, StudioTealBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    val previewAlign = when (alignMode) {
+                        "right" -> Alignment.CenterEnd
+                        "center" -> Alignment.Center
+                        else -> Alignment.CenterStart
                     }
-                }
-
-                // Symbol Buttons Grid
-                val activeSymbols = categories[catIdx].second
-                activeSymbols.chunked(4).forEach { chunk ->
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        chunk.forEach { (label, snippet) ->
-                            OutlinedButton(
-                                onClick = { latex = if (catIdx == 1) snippet else "$latex $snippet".trim() },
-                                shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f).height(38.dp)
-                            ) {
-                                Text(label, fontSize = 11.sp, color = StudioInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            }
+                    Box(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 14.dp),
+                        contentAlignment = previewAlign
+                    ) {
+                        if (latex.isBlank()) {
+                            Text("پیش‌نمایش فرمول اینجا داده می‌شود", color = StudioMuted, fontSize = 11.5.sp)
+                        } else {
+                            LatexFormulaView(latex = latex, fontSize = 17.sp, displayMode = blockMode, color = StudioInk)
                         }
-                        repeat(4 - chunk.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
 
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { latex = "" }) { Text("پاک کردن", color = StudioRed) }
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onDismiss) { Text("انصراف", color = StudioMuted) }
+                // Action buttons
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Button(
                         enabled = latex.isNotBlank(),
                         onClick = {
-                            val wrapped = if (blockMode) "\$\$${latex.trim()}\$\$" else "\$${latex.trim()}\$"
+                            val clean = latex.trim()
+                            val wrapped = if (blockMode) "\$\$${clean}\$\$" else "\$${clean}\$"
                             onInsert(wrapped)
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = StudioTeal),
                         shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("افزودن فرمول به سوال", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                        Text("درج فرمول در سوال", fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    }
+                    OutlinedButton(onClick = onDismiss, shape = RoundedCornerShape(10.dp)) {
+                        Text("انصراف", color = StudioInk, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = { latex = ""; smartPaste = "" }) {
+                        Text("پاک کردن", color = StudioRed, fontSize = 11.5.sp)
                     }
                 }
             }
         }
     }
 }
+
 
 // =====================================================================
 // 3. SHAPES, CIRCUITS & MATH GRAPH STUDIO (matches image_6a023a17.png & image_f746ebca.png!)

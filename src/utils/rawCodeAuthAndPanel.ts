@@ -521,9 +521,37 @@ function auth_user_full_name($user) {
 
 function current_user($pdo) {
     static $cached = false;
+    if (!empty($GLOBALS['__API_AUTH_USER__']) && is_array($GLOBALS['__API_AUTH_USER__'])) {
+        return $GLOBALS['__API_AUTH_USER__'];
+    }
     if ($cached !== false) return $cached;
     $now = time();
     $uid = (int)($_SESSION['tarrah_user_id'] ?? 0);
+    // Allow direct Bearer token / ?token= authentication for mobile API exports & media
+    if ($uid <= 0) {
+        $bHdr = (string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? '');
+        if ($bHdr === '' && function_exists('getallheaders')) {
+            foreach (getallheaders() as $hk => $hv) {
+                if (strtolower((string)$hk) === 'authorization') { $bHdr = (string)$hv; break; }
+            }
+        }
+        $bTok = '';
+        if (preg_match('/^Bearer\\s+(.+)$/i', trim($bHdr), $bm)) $bTok = trim($bm[1]);
+        elseif (!empty($_GET['token'])) $bTok = trim((string)$_GET['token']);
+        if ($bTok !== '' && preg_match('/^[a-f0-9]{32,128}$/i', $bTok)) {
+            try {
+                $tHashApi = hash('sha256', $bTok);
+                $stApi = $pdo->prepare("SELECT u.* FROM user_api_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? LIMIT 1");
+                $stApi->execute([$tHashApi]);
+                $uApi = $stApi->fetch(PDO::FETCH_ASSOC);
+                if ($uApi) {
+                    $_SESSION['tarrah_user_id'] = (int)$uApi['id'];
+                    $cached = $uApi;
+                    return $cached;
+                }
+            } catch (Throwable $ignore) {}
+        }
+    }
     $remRaw = trim((string)($_COOKIE[TARRAH_REM_COOKIE] ?? ''));
     $remRow = null;
 
@@ -4840,7 +4868,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.96.0</div>
+      <div class="sb-ver" dir="ltr">v0.97.0</div>
     </div>
   </aside>
 

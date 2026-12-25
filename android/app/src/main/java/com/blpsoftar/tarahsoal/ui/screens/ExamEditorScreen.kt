@@ -333,9 +333,6 @@ fun ExamEditorScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { showImportDialog = true }) {
-                        Icon(Icons.Rounded.UploadFile, contentDescription = "ورود JSON")
-                    }
                     exam?.let { cur ->
                         IconButton(onClick = { saveExamMeta(cur) }, enabled = !savingHeader) {
                             if (savingHeader) CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -428,6 +425,7 @@ fun ExamEditorScreen(
                 tab == 2 -> A4PaperPreview(
                     exam = exam!!,
                     baseUrl = session.baseUrl,
+                    repository = repository,
                     modifier = Modifier.padding(10.dp)
                 )
                 tab == 3 -> ExamExportsTab(
@@ -1041,7 +1039,8 @@ private fun QuestionEditorFullScreen(
                         onValueChange = { prompt = it },
                         label = s.questionPrompt,
                         minLines = 5,
-                        baseUrl = baseUrl
+                        baseUrl = baseUrl,
+                        onOpenFormulaStudio = { showFormulaDialog = true }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(score, { score = it }, label = { Text(s.questionScore) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
@@ -1401,7 +1400,6 @@ private fun ExamExportsTab(
         Triple("doc", "خروجی Word قدیمی (.doc)", "application/msword"),
         Triple("excel", "خروجی اکسل (CSV / UTF-8)", "text/csv"),
         Triple("html", "خروجی HTML قابل چاپ", "text/html"),
-        Triple("json", "خروجی کامل JSON", "application/json"),
         Triple("answer_docx", "پاسخ‌نامه کلید Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
         Triple("answer_html", "پاسخ‌نامه کلید HTML", "text/html"),
         Triple("sheet_docx", "برگ پاسخ دانش‌آموز Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),

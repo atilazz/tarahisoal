@@ -275,49 +275,99 @@ class TarrahRepository(
         }
     }
 
+    suspend fun fetchExamPreviewHtml(examId: String, mode: Int): Result<String> = withContext(Dispatchers.IO) {
+        runCatching {
+            val state = sessionManager.current()
+            val tok = state.token
+            cachedToken = tok
+            ImageAuthHolder.token = tok
+            val encTok = java.net.URLEncoder.encode(tok, "UTF-8")
+            val root = ApiConfig.webRootUrl(state.baseUrl)
+            val (fmt, script) = when (mode) {
+                1 -> "answer_html" to "export_answer_html.php"
+                2 -> "sheet_html" to "export_sheet_html.php"
+                else -> "html" to "export_html.php"
+            }
+            val urls = listOf(
+                "${root}api.php?route=/v1/exams/$examId/export/$fmt&inline=1&token=$encTok",
+                "${root}$script?exam_id=$examId&inline=1&token=$encTok",
+                "${state.baseUrl}exams/$examId/export/$fmt?inline=1&token=$encTok"
+            )
+            val client = buildClient()
+            var lastCode = 0
+            for (u in urls) {
+                val req = okhttp3.Request.Builder()
+                    .url(u)
+                    .get()
+                    .header("Accept", "text/html,application/xhtml+xml,*/*")
+                    .apply { if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok") }
+                    .build()
+                runCatching {
+                    client.newCall(req).execute().use { resp ->
+                        lastCode = resp.code
+                        val cType = resp.header("Content-Type").orEmpty().lowercase()
+                        if (resp.isSuccessful && resp.body != null && !cType.contains("application/json")) {
+                            val html = resp.body!!.string()
+                            val isLoginPage = html.contains("name=\"password\"", ignoreCase = true) ||
+                                html.contains("login.php", ignoreCase = true) && html.length < 15000
+                            if (html.contains("<html", ignoreCase = true) && !isLoginPage && html.length > 200) {
+                                return@runCatching html
+                            }
+                        }
+                    }
+                }
+            }
+            throw IllegalStateException("خطا در دریافت پیش‌نمایش دقیق از سرور (HTTP $lastCode)")
+        }
+    }
+
     suspend fun downloadExamExport(examId: String, format: String): Result<ByteArray> = withContext(Dispatchers.IO) {
         runCatching {
             val state = sessionManager.current()
             val tok = state.token
             cachedToken = tok
             ImageAuthHolder.token = tok
-            val res = api().exportExam(examId, format)
-            if (res.isSuccessful && res.body() != null) {
-                return@runCatching res.body()!!.bytes()
-            }
-            // Fallback for older api.php hosts or PATH_INFO limitations: try ?route= and direct PHP script URLs
+            val encTok = java.net.URLEncoder.encode(tok, "UTF-8")
             val root = ApiConfig.webRootUrl(state.baseUrl)
-            val fallbackUrls = mutableListOf(
-                "${root}api.php?route=/v1/exams/$examId/export/$format"
+            val tokParam = if (tok.isNotBlank()) "&token=$encTok" else ""
+
+            // Try ?route= first (works even when LiteSpeed/Apache disables PATH_INFO), then direct PHP script with ?token=, then PATH_INFO
+            val candidateUrls = mutableListOf(
+                "${root}api.php?route=/v1/exams/$examId/export/$format$tokParam"
             )
             when (format) {
-                "docx" -> fallbackUrls.add("${root}export_word.php?exam_id=$examId")
-                "doc" -> fallbackUrls.add("${root}export_word.php?exam_id=$examId&format=doc")
-                "html" -> fallbackUrls.add("${root}export_html.php?exam_id=$examId")
-                "excel", "csv" -> fallbackUrls.add("${root}export_excel.php?exam_id=$examId")
-                "answer_docx" -> fallbackUrls.add("${root}export_answer_word.php?exam_id=$examId")
-                "answer_html" -> fallbackUrls.add("${root}export_answer_html.php?exam_id=$examId")
-                "sheet_docx" -> fallbackUrls.add("${root}export_sheet_word.php?exam_id=$examId")
-                "sheet_html" -> fallbackUrls.add("${root}export_sheet_html.php?exam_id=$examId")
+                "docx" -> candidateUrls.add("${root}export_word.php?exam_id=$examId$tokParam")
+                "doc" -> candidateUrls.add("${root}export_word.php?exam_id=$examId&format=doc$tokParam")
+                "html" -> candidateUrls.add("${root}export_html.php?exam_id=$examId$tokParam")
+                "excel", "csv" -> candidateUrls.add("${root}export_excel.php?exam_id=$examId$tokParam")
+                "answer_docx" -> candidateUrls.add("${root}export_answer_word.php?exam_id=$examId$tokParam")
+                "answer_html" -> candidateUrls.add("${root}export_answer_html.php?exam_id=$examId$tokParam")
+                "sheet_docx" -> candidateUrls.add("${root}export_sheet_word.php?exam_id=$examId$tokParam")
+                "sheet_html" -> candidateUrls.add("${root}export_sheet_html.php?exam_id=$examId$tokParam")
             }
+            candidateUrls.add("${state.baseUrl}exams/$examId/export/$format" + if (tok.isNotBlank()) "?token=$encTok" else "")
+
             val client = buildClient()
-            for (u in fallbackUrls) {
+            var lastCode = 0
+            for (u in candidateUrls) {
                 val req = okhttp3.Request.Builder()
                     .url(u)
                     .get()
+                    .header("Accept", "*/*")
                     .apply {
                         if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok")
                     }
                     .build()
                 runCatching {
                     client.newCall(req).execute().use { resp ->
+                        lastCode = resp.code
                         val cType = resp.header("Content-Type").orEmpty().lowercase()
                         if (resp.isSuccessful && resp.body != null && !cType.contains("application/json")) {
                             val bytes = resp.body!!.bytes()
-                            // Ensure we didn't get redirected to an HTML login page for binary Word exports
-                            val looksLikeLogin = (format.contains("docx") || format == "doc") &&
-                                bytes.size < 4000 &&
-                                String(bytes, Charsets.UTF_8).contains("<input", ignoreCase = true)
+                            val sample = if (bytes.size > 0) String(bytes, 0, bytes.size.coerceAtMost(2000), Charsets.UTF_8) else ""
+                            val looksLikeLogin = sample.contains("name=\"password\"", ignoreCase = true) ||
+                                ((format.contains("docx") || format == "doc" || format == "excel" || format == "csv") &&
+                                    sample.contains("<!doctype html", ignoreCase = true))
                             if (bytes.isNotEmpty() && !looksLikeLogin) {
                                 return@runCatching bytes
                             }
@@ -325,10 +375,13 @@ class TarrahRepository(
                     }
                 }
             }
-            if (res.code() == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل api.php نسخه جدید را روی هاست جایگزین کنید.")
+            if (lastCode == 404) {
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های api.php و auth.php نسخه v0.97.0 را روی هاست جایگزین کنید.")
             }
-            throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP ${res.code()})")
+            if (lastCode == 403 || lastCode == 401) {
+                throw IllegalStateException("عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید.")
+            }
+            throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP $lastCode)")
         }
     }
 

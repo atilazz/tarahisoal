@@ -10,6 +10,29 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.97.0',
+    date: '1405/10/04',
+    titleFa: 'پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول (Σ)، رفع واقعی ۴۰۴ خروجی و تجمیع کامل گالری تصاویر',
+    titleEn: 'Exact Server A4 Preview, Full Math/Chem Formula Studio (Σ), Real Export 404 Fix & Full Media Gallery',
+    itemsFa: [
+      'رفع خطای کلید سشن در پل خروجی api.php (tarrah_user_id) و افزودن احراز هویت مستقیم Bearer/?token= در auth.php',
+      'پشتیبانی از پیش‌نمایش دقیق برگه A4 مستقیماً از سرور (همه صفحات، سربرگ رسمی، فرمول، جدول و تصاویر) با زوم دو انگشتی',
+      'رفع باگ برش ارتفاع در پیش‌نمایش آفلاین A4 تا تمام ۱۳+ سؤال نمایش داده شوند',
+      'تجمیع تصاویر آپلود شده و تصاویر داخل آزمون‌ها در /media (مطابق پنل وب) با استفاده از media.php?id= و نمایش بی‌نقص بندانگشتی',
+      'بازسازی کامل پنجره فرمول (Σ) با ۶ دسته، جستجو، مبدل هوشمند Word/ChatGPT/Unicode/شیمی و پیش‌نمایش زنده',
+      'حذف دکمه‌های «ذخیره JSON» از بخش سوالات و منوی آزمون در نسخه موبایل',
+    ],
+    itemsEn: [
+      'Fixed session key bug in api.php export bridge (tarrah_user_id) and added Bearer/?token= auth in auth.php',
+      'Added exact server-rendered A4 preview WebView (all pages, exact header, KaTeX, tables, images) with pinch-to-zoom',
+      'Fixed native offline A4 clipping bug using unbounded wrapContentHeight',
+      'Aggregated both user_uploads and embedded exam images in /media matching web library with media.php?id= URLs',
+      'Rebuilt Math/Physics/Chemistry formula studio (Σ) with 6 categories, search, smart Unicode/Word/Chem converter',
+      'Removed Save JSON actions from mobile questions and exam overflow menu',
+    ],
+    tags: ['android', 'web', 'editor', 'docx', 'ui'],
+  },
+  {
     version: '0.96.0',
     date: '1405/10/04',
     titleFa: 'استودیوهای جدول، فرمول و شکل/مدار + رفع ۴۰۴ خروجی و نمایش تصاویر در API',

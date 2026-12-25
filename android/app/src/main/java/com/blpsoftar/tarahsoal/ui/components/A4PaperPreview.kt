@@ -64,7 +64,17 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import android.annotation.SuppressLint
+import android.view.ViewGroup
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.viewinterop.AndroidView
 import com.blpsoftar.tarahsoal.config.ApiConfig
+import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.ExamDetail
 import com.blpsoftar.tarahsoal.data.ExamHeader
 import com.blpsoftar.tarahsoal.data.MatchingBlockData
@@ -85,11 +95,17 @@ private val ModernHeaderBg = Color(0xFFF8FAFC)
 fun A4PaperPreview(
     exam: ExamDetail,
     baseUrl: String,
+    repository: TarrahRepository? = null,
     modifier: Modifier = Modifier
 ) {
     var previewMode by remember { mutableIntStateOf(0) } // 0=exam, 1=answer key, 2=student sheet
     var keyStyle by remember { mutableStateOf("grid") }
     var sheetStyle by remember { mutableStateOf("descriptive") }
+    var useServerView by remember(repository) { mutableStateOf(repository != null) }
+    var serverHtml by remember { mutableStateOf<String?>(null) }
+    var serverLoading by remember { mutableStateOf(false) }
+    var serverError by remember { mutableStateOf<String?>(null) }
+    var serverReloadTick by remember { mutableIntStateOf(0) }
     var userScale by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -97,6 +113,21 @@ fun A4PaperPreview(
 
     val effectiveDigitMode = if (exam.header.digitMode == "auto") "persian" else exam.header.digitMode
     val templateKey = exam.header.headerTemplate.ifBlank { "classic" }
+
+    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick) {
+        if (repository != null && useServerView) {
+            serverLoading = true
+            serverError = null
+            val res = repository.fetchExamPreviewHtml(exam.id, previewMode)
+            serverLoading = false
+            res.onSuccess { html ->
+                serverHtml = html
+            }.onFailure { err ->
+                serverHtml = null
+                serverError = err.message
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         // Preview Mode & Zoom Bar
@@ -118,26 +149,41 @@ fun A4PaperPreview(
                     label = { Text(label, style = MaterialTheme.typography.labelSmall) }
                 )
             }
-            Spacer(Modifier.width(4.dp))
-            IconButton(
-                onClick = {
-                    userScale = (userScale - 0.25f).coerceAtLeast(0.6f)
-                    if (userScale <= 1.02f) panX = 0f
-                },
-                modifier = Modifier.size(32.dp)
-            ) { Icon(Icons.Rounded.ZoomOut, null, modifier = Modifier.size(18.dp)) }
-            Text(toPersianDigits("${(userScale * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            IconButton(
-                onClick = { userScale = (userScale + 0.3f).coerceAtMost(4.0f) },
-                modifier = Modifier.size(32.dp)
-            ) { Icon(Icons.Rounded.ZoomIn, null, modifier = Modifier.size(18.dp)) }
-            IconButton(
-                onClick = { userScale = 1f; panX = 0f; panY = 0f },
-                modifier = Modifier.size(32.dp)
-            ) { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) }
+            if (repository != null) {
+                FilterChip(
+                    selected = useServerView,
+                    onClick = { useServerView = !useServerView },
+                    label = { Text(if (useServerView) "نسخه دقیق سرور" else "نسخه آفلاین", style = MaterialTheme.typography.labelSmall) }
+                )
+                if (useServerView) {
+                    IconButton(
+                        onClick = { serverReloadTick++ },
+                        modifier = Modifier.size(32.dp)
+                    ) { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) }
+                }
+            }
+            if (!useServerView || serverHtml == null) {
+                Spacer(Modifier.width(4.dp))
+                IconButton(
+                    onClick = {
+                        userScale = (userScale - 0.25f).coerceAtLeast(0.6f)
+                        if (userScale <= 1.02f) panX = 0f
+                    },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Rounded.ZoomOut, null, modifier = Modifier.size(18.dp)) }
+                Text(toPersianDigits("${(userScale * 100).toInt()}%"), style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                IconButton(
+                    onClick = { userScale = (userScale + 0.3f).coerceAtMost(4.0f) },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Rounded.ZoomIn, null, modifier = Modifier.size(18.dp)) }
+                IconButton(
+                    onClick = { userScale = 1f; panX = 0f; panY = 0f },
+                    modifier = Modifier.size(32.dp)
+                ) { Icon(Icons.Rounded.Refresh, null, modifier = Modifier.size(18.dp)) }
+            }
         }
 
-        if (previewMode == 1) {
+        if (previewMode == 1 && (!useServerView || serverHtml == null)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("grid" to "جدولی", "bubble" to "حبابی", "list" to "لیست تشریحی").forEach { (k, label) ->
                     FilterChip(
@@ -147,13 +193,60 @@ fun A4PaperPreview(
                     )
                 }
             }
-        } else if (previewMode == 2) {
+        } else if (previewMode == 2 && (!useServerView || serverHtml == null)) {
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 listOf("descriptive" to "پاسخ‌برگ تشریحی", "optical_mcq" to "پاسخ‌برگ تستی (OMR)").forEach { (k, label) ->
                     FilterChip(
                         selected = sheetStyle == k,
                         onClick = { sheetStyle = k },
                         label = { Text(label, style = MaterialTheme.typography.labelSmall) }
+                    )
+                }
+            }
+        }
+
+        // Exact Server-Rendered A4 Preview (100% identical header, slogan, seal, KaTeX, tables, images & ALL pages!)
+        if (useServerView && repository != null) {
+            if (serverLoading) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF64748B)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+                        Text("در حال دریافت برگه دقیق از سرور...", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+                return@Column
+            }
+            val html = serverHtml
+            if (html != null) {
+                ServerExamHtmlZoomView(
+                    html = html,
+                    baseUrl = ApiConfig.webRootUrl(baseUrl),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f)
+                        .clip(RoundedCornerShape(14.dp))
+                        .border(1.dp, Color(0xFF475569), RoundedCornerShape(14.dp))
+                )
+                return@Column
+            } else if (serverError != null) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = EduColors.Terracotta.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, EduColors.Terracotta.copy(alpha = 0.35f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "${serverError!!} — نمایش نسخه آفلاین",
+                        color = EduColors.Terracotta,
+                        fontSize = 10.5.sp,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
                     )
                 }
             }
@@ -213,6 +306,7 @@ fun A4PaperPreview(
                     modifier = Modifier
                         .padding(top = 10.dp)
                         .requiredWidth(baseA4Width)
+                        .wrapContentHeight(align = Alignment.Top, unbounded = true)
                         .onSizeChanged { paperHeightPx = it.height.toFloat() }
                         .graphicsLayer {
                             transformOrigin = TransformOrigin(0.5f, 0f)
@@ -270,6 +364,53 @@ fun A4PaperPreview(
             }
         }
     }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+@Composable
+private fun ServerExamHtmlZoomView(
+    html: String,
+    baseUrl: String,
+    modifier: Modifier = Modifier
+) {
+    val styledHtml = remember(html) {
+        val meta = """<meta name="viewport" content="width=840, initial-scale=0.45, minimum-scale=0.25, maximum-scale=4.0, user-scalable=yes">"""
+        val extraCss = """<style>html,body{background:#64748b !important;padding:12px !important;margin:0 !important;}</style>"""
+        when {
+            html.contains("</head>", ignoreCase = true) ->
+                html.replaceFirst(Regex("</head>", RegexOption.IGNORE_CASE), "$meta$extraCss</head>")
+            else -> "$meta$extraCss$html"
+        }
+    }
+    AndroidView(
+        modifier = modifier,
+        factory = { ctx ->
+            WebView(ctx).apply {
+                layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+                setBackgroundColor(android.graphics.Color.parseColor("#64748B"))
+                webViewClient = WebViewClient()
+                settings.apply {
+                    javaScriptEnabled = true // Needed solely for KaTeX formula rendering
+                    domStorageEnabled = false
+                    allowFileAccess = false
+                    allowContentAccess = false
+                    builtInZoomControls = true
+                    displayZoomControls = false
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                    setSupportZoom(true)
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    cacheMode = WebSettings.LOAD_DEFAULT
+                }
+            }
+        },
+        update = { wv ->
+            if (wv.tag != styledHtml.hashCode()) {
+                wv.tag = styledHtml.hashCode()
+                wv.loadDataWithBaseURL(baseUrl, styledHtml, "text/html", "UTF-8", null)
+            }
+        }
+    )
 }
 
 private fun formatScoreStr(score: Double): String {

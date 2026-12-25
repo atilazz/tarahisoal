@@ -64,34 +64,59 @@ suspend fun decodeImageFromDataUrlOrHttp(src: String, authToken: String = ImageA
             val bytes = Base64.decode(b64, Base64.DEFAULT)
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
         } else if (clean.startsWith("http://", ignoreCase = true) || clean.startsWith("https://", ignoreCase = true)) {
-            val urlWithTok = if (
-                authToken.isNotBlank() &&
-                (clean.contains("media.php") || clean.contains("/media/")) &&
-                !clean.contains("token=")
-            ) {
-                val sep = if (clean.contains("?")) "&" else "?"
-                "$clean${sep}token=${java.net.URLEncoder.encode(authToken, "UTF-8")}"
-            } else clean
-
-            val conn = (URL(urlWithTok).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 10000
-                readTimeout = 15000
-                instanceFollowRedirects = true
-                setRequestProperty("User-Agent", "Mozilla/5.0 TarahSoal-Android")
-                if (authToken.isNotBlank()) {
-                    setRequestProperty("Authorization", "Bearer $authToken")
-                }
-                doInput = true
+            val candidates = mutableListOf(clean)
+            // If thumbnail endpoint fails (e.g., GD disabled on PHP host), fall back to full file & API route
+            if (clean.contains("thumb=1")) {
+                candidates.add(clean.replace("&thumb=1", "").replace("?thumb=1&", "?").replace("?thumb=1", ""))
             }
-            conn.connect()
-            val code = conn.responseCode
-            val cType = conn.contentType.orEmpty().lowercase()
-            if (code in 200..299 && !cType.contains("text/html") && !cType.contains("application/json")) {
-                conn.inputStream.use { stream ->
-                    val bytes = stream.readBytes()
-                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            val idMatch = Regex("[?&]id=(\\d+)").find(clean) ?: Regex("/media/(\\d+)/file").find(clean)
+            if (idMatch != null) {
+                val mid = idMatch.groupValues[1]
+                val origin = clean.substringBefore("/media.php").substringBefore("/api.php").substringBefore("/api/").trimEnd('/')
+                if (origin.startsWith("http")) {
+                    candidates.add("$origin/api.php?route=/v1/media/$mid/file")
+                    candidates.add("$origin/media.php?id=$mid")
                 }
-            } else null
+            }
+            var decoded: Bitmap? = null
+            for (cand in candidates.distinct()) {
+                val urlWithTok = if (
+                    authToken.isNotBlank() &&
+                    (cand.contains("media.php") || cand.contains("/media/") || cand.contains("route=/v1/media/")) &&
+                    !cand.contains("token=")
+                ) {
+                    val sep = if (cand.contains("?")) "&" else "?"
+                    "$cand${sep}token=${java.net.URLEncoder.encode(authToken, "UTF-8")}"
+                } else cand
+
+                val attempt = runCatching {
+                    val conn = (URL(urlWithTok).openConnection() as HttpURLConnection).apply {
+                        connectTimeout = 10000
+                        readTimeout = 15000
+                        instanceFollowRedirects = true
+                        setRequestProperty("User-Agent", "Mozilla/5.0 TarahSoal-Android")
+                        if (authToken.isNotBlank()) {
+                            setRequestProperty("Authorization", "Bearer $authToken")
+                        }
+                        doInput = true
+                    }
+                    conn.connect()
+                    val code = conn.responseCode
+                    val cType = conn.contentType.orEmpty().lowercase()
+                    if (code in 200..299 && !cType.contains("text/html") && !cType.contains("application/json")) {
+                        conn.inputStream.use { stream ->
+                            val bytes = stream.readBytes()
+                            val opts = BitmapFactory.Options().apply { inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
+                        }
+                    } else null
+                }.getOrNull()
+                if (attempt != null) {
+                    decoded = attempt
+                    break
+                }
+            }
+            decoded
         } else null
     }.getOrNull()
 

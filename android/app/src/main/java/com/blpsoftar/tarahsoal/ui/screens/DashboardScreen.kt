@@ -602,11 +602,6 @@ private fun WordPressExamRowCard(
                         onClick = { menuExpanded = false; onOpen() }
                     )
                     DropdownMenuItem(
-                        leadingIcon = { Icon(Icons.Rounded.Download, null, modifier = Modifier.size(18.dp)) },
-                        text = { Text(s.exportJson) },
-                        onClick = { menuExpanded = false; onExportJson() }
-                    )
-                    DropdownMenuItem(
                         leadingIcon = { Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp)) },
                         text = { Text(s.delete, color = EduColors.Terracotta) },
                         onClick = { menuExpanded = false; onDelete() }

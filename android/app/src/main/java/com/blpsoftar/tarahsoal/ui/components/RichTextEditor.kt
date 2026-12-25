@@ -409,6 +409,7 @@ fun RichTextEditor(
     label: String,
     minLines: Int = 4,
     baseUrl: String = "",
+    onOpenFormulaStudio: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     var tfv by remember { mutableStateOf(TextFieldValue(value, TextRange(value.length))) }
@@ -471,10 +472,14 @@ fun RichTextEditor(
                 insertAtCursor(block)
             }
             EditorToolBtn(Icons.Rounded.Functions, "Math Formula", active = showMathBar) {
-                showMathBar = !showMathBar
+                if (onOpenFormulaStudio != null) {
+                    onOpenFormulaStudio()
+                } else {
+                    showMathBar = !showMathBar
+                }
             }
             EditorToolBtn(Icons.Rounded.Code, "Display Formula") {
-                wrapSelection("$$\n", "\n$$", "\\frac{a}{b} = c")
+                wrapSelection("\$\$\n", "\n\$\$", "\\frac{a}{b} = c")
             }
             EditorToolBtn(Icons.AutoMirrored.Rounded.Undo, "Undo", enabled = undoStack.isNotEmpty()) {
                 if (undoStack.isNotEmpty()) {

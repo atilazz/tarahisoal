@@ -229,7 +229,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.96.0',
+        'appVersion' => 'v0.97.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -368,6 +368,23 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.97.0',
+                'date' => '1405/10/04',
+                'titleFa' => 'رفع کلید سشن خروجی api.php، پیش‌نمایش دقیق A4 سرور و تجمیع تصاویر در /media',
+                'titleEn' => 'Fixed api.php Export Bridge, Server A4 Preview & Full Media Library Aggregation',
+                'itemsFa' => [
+                    'اصلاح کلید سشن به tarrah_user_id و افزودن احراز هویت Bearer/?token= در auth.php',
+                    'پشتیبانی از حالت پیش‌نمایش inline در خروجی‌های HTML برای نمایش دقیق در WebView اندروید',
+                    'تجمیع تصاویر آپلود شده و تصاویر داخل آزمون‌ها در /media با لینک media.php?id=',
+                ],
+                'itemsEn' => [
+                    'Fixed session key to tarrah_user_id and added Bearer/?token= auth in auth.php',
+                    'Added inline preview support for HTML exports used by Android A4 preview',
+                    'Aggregated user_uploads and embedded exam images in /media with media.php?id= URLs',
+                ],
+                'tags' => ['android', 'web', 'docx', 'ui'],
+            ],
             [
                 'version' => '0.96.0',
                 'date' => '1405/10/04',
@@ -797,9 +814,13 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\
             'sheet_html' => 'export_sheet_html.php',
         ];
         if (isset($scriptMap[$fmt]) && file_exists(__DIR__ . '/' . $scriptMap[$fmt])) {
+            if (session_status() !== PHP_SESSION_ACTIVE) { @session_start(); }
+            $_SESSION['tarrah_user_id'] = (int)$authUser['id'];
             $_SESSION['user_id'] = (int)$authUser['id'];
+            $GLOBALS['__API_AUTH_USER__'] = $authUser;
             $_GET['exam_id'] = $examId;
             if ($fmt === 'doc') $_GET['format'] = 'doc';
+            if (function_exists('header_remove')) { @header_remove('Content-Type'); }
             require __DIR__ . '/' . $scriptMap[$fmt];
             exit;
         }
@@ -943,7 +964,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.96.0',
+                'serverVersion' => 'v0.97.0',
             ],
         ]);
     }
@@ -1101,16 +1122,16 @@ if ($route === '/media' && $method === 'GET') {
     $isLegacy = false;
     try {
         $stM = $isAdmin
-            ? $pdo->query("SELECT * FROM user_uploads ORDER BY id DESC LIMIT 200")
-            : $pdo->prepare("SELECT * FROM user_uploads WHERE user_id = ? ORDER BY id DESC LIMIT 200");
+            ? $pdo->query("SELECT * FROM user_uploads ORDER BY id DESC LIMIT 300")
+            : $pdo->prepare("SELECT * FROM user_uploads WHERE user_id = ? ORDER BY id DESC LIMIT 300");
         if (!$isAdmin) { $stM->execute([$uid]); }
         $rows = $stM->fetchAll(PDO::FETCH_ASSOC);
     } catch (Throwable $e) {
         $isLegacy = true;
         try {
             $stM2 = $isAdmin
-                ? $pdo->query("SELECT * FROM user_files ORDER BY id DESC LIMIT 200")
-                : $pdo->prepare("SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 200");
+                ? $pdo->query("SELECT * FROM user_files ORDER BY id DESC LIMIT 300")
+                : $pdo->prepare("SELECT * FROM user_files WHERE user_id = ? ORDER BY id DESC LIMIT 300");
             if (!$isAdmin) { $stM2->execute([$uid]); }
             $rows = $stM2->fetchAll(PDO::FETCH_ASSOC);
         } catch (Throwable $e2) {
@@ -1119,23 +1140,65 @@ if ($route === '/media' && $method === 'GET') {
     }
     $items = [];
     $used = 0;
+    $seenFp = [];
     foreach ($rows as $r) {
         $sz = (int)($r['size_bytes'] ?? 0);
         $used += $sz;
         $rid = (int)$r['id'];
+        // Prefer media.php?id= (no PATH_INFO required on shared hosts, supports ?thumb=1 and ?token=)
         $url = (!$isLegacy)
-            ? ('api.php/v1/media/' . $rid . '/file')
-            : (string)($r['public_url'] ?? ('api.php/v1/media/' . $rid . '/file'));
+            ? ('media.php?id=' . $rid . '&thumb=1')
+            : (string)($r['public_url'] ?? ('api.php?route=/v1/media/' . $rid . '/file'));
         $items[] = [
-            'id' => (string)$rid,
+            'id' => 'up_' . $rid,
             'fileName' => (string)($r['original_name'] ?? $r['file_name'] ?? 'image.png'),
             'url' => $url,
+            'dataUrl' => '',
             'mimeType' => (string)($r['mime_type'] ?? 'image/png'),
             'sizeBytes' => $sz,
             'usageCount' => (int)($r['usage_count'] ?? 0),
             'createdAt' => (string)($r['created_at'] ?? ''),
+            'source' => 'upload',
+            'examTitle' => '',
         ];
+        $seenFp['media.php?id=' . $rid] = true;
     }
+
+    // Aggregate embedded images inside user's exams & questions (matching the web panel!)
+    if (function_exists('auth_collect_user_exam_images')) {
+        try {
+            $groups = auth_collect_user_exam_images($pdo, $isAdmin ? 0 : $uid);
+            $seq = 0;
+            foreach ($groups as $grp) {
+                $exTitle = (string)($grp['exam_title'] ?? 'آزمون');
+                foreach (($grp['images'] ?? []) as $eImg) {
+                    $du = trim((string)($eImg['data_url'] ?? ''));
+                    if ($du === '') continue;
+                    $fp = sha1(substr($du, 0, 180) . '|' . strlen($du));
+                    if (isset($seenFp[$fp])) continue;
+                    $seenFp[$fp] = true;
+                    $seq++;
+                    $sz = (int)($eImg['size_bytes'] ?? 0);
+                    $used += $sz;
+                    $lbl = trim((string)($eImg['caption'] ?? ''));
+                    if ($lbl === '') $lbl = (string)($eImg['label'] ?? 'تصویر آزمون');
+                    $items[] = [
+                        'id' => 'ex_' . (int)($eImg['exam_id'] ?? 0) . '_' . $seq,
+                        'fileName' => $lbl,
+                        'url' => (strpos($du, 'data:image/') === 0) ? '' : $du,
+                        'dataUrl' => (strpos($du, 'data:image/') === 0) ? $du : '',
+                        'mimeType' => 'image/png',
+                        'sizeBytes' => $sz,
+                        'usageCount' => 1,
+                        'createdAt' => '',
+                        'source' => 'exam',
+                        'examTitle' => $exTitle,
+                    ];
+                }
+            }
+        } catch (Throwable $e) {}
+    }
+
     api_json_out([
         'ok' => true,
         'items' => $items,
@@ -1167,7 +1230,7 @@ if ($route === '/media/upload' && $method === 'POST') {
         $pdo->prepare("INSERT INTO user_uploads (user_id, original_name, stored_name, mime_type, size_bytes, category, created_at) VALUES (?, ?, ?, ?, ?, 'image', ?)")
             ->execute([$uid, $name, $storedName, $mime, strlen($bytes), date('Y-m-d H:i:s')]);
         $fid = (string)$pdo->lastInsertId();
-        $pubUrl = 'api.php/v1/media/' . $fid . '/file';
+        $pubUrl = 'media.php?id=' . $fid . '&thumb=1';
     } catch (Throwable $e) {
         try {
             $pdo->prepare("INSERT INTO user_files (user_id, original_name, file_name, public_url, mime_type, size_bytes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)")
@@ -1175,10 +1238,11 @@ if ($route === '/media/upload' && $method === 'POST') {
             $fid = (string)$pdo->lastInsertId();
         } catch (Throwable $e2) {}
     }
-    api_json_out(['ok' => true, 'item' => ['id' => $fid, 'fileName' => $name, 'url' => $pubUrl, 'mimeType' => $mime, 'sizeBytes' => strlen($bytes), 'usageCount' => 0, 'createdAt' => date('c')]], 201);
+    api_json_out(['ok' => true, 'item' => ['id' => 'up_' . $fid, 'fileName' => $name, 'url' => $pubUrl, 'dataUrl' => '', 'mimeType' => $mime, 'sizeBytes' => strlen($bytes), 'usageCount' => 0, 'createdAt' => date('c'), 'source' => 'upload', 'examTitle' => '']], 201);
 }
 if (preg_match('#^/media/([^/]+)$#', $route, $m) && $method === 'DELETE') {
     $mid = (string)$m[1];
+    if (strpos($mid, 'up_') === 0) $mid = substr($mid, 3);
     try {
         $stD = $pdo->prepare("SELECT * FROM user_uploads WHERE id = ? LIMIT 1");
         $stD->execute([$mid]);
