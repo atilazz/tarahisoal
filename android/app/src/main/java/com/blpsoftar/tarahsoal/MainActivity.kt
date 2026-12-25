@@ -115,7 +115,7 @@ class MainActivity : ComponentActivity() {
         val repository = TarrahRepository(sessionManager, applicationContext)
 
         setContent {
-            val session by sessionManager.state.collectAsState(initial = null)
+            val session by sessionManager.stateFlow.collectAsState(initial = null)
             val current = session ?: return@setContent
             val strings = stringsFor(current.language)
             val direction = if (current.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -460,6 +460,7 @@ private fun PureNativeShell(
                             onLoggedOut = {}
                         )
                         AppSection.CHANGELOG -> ChangelogScreen(
+                            language = session.language,
                             repository = repository,
                             onBack = {
                                 if (backStack.isNotEmpty()) activeSection = backStack.removeAt(backStack.lastIndex)

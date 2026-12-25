@@ -207,10 +207,10 @@ class TarrahRepository(
             val exam = res.body()?.exam
             if (res.isSuccessful && exam != null) {
                 cache.saveExamDetail(exam)
-                CachedResult(exam, fromCache = false)
+                CachedResult<ExamDetail?>(exam, fromCache = false)
             } else throw IllegalStateException(res.body()?.error ?: parseError(res, "آزمون یافت نشد"))
         }.getOrElse { err ->
-            CachedResult(cache.loadExamDetail(id), fromCache = true, error = err.message)
+            CachedResult<ExamDetail?>(cache.loadExamDetail(id), fromCache = true, error = err.message)
         }
     }
 
