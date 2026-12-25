@@ -322,8 +322,9 @@ fun RichFormattedText(
                                         val t = applyDigitMode(pv as String, digitMode)
                                         if (t.isNotBlank()) Text(parseRichAnnotatedString(t, color), color = color, fontSize = fontSize, lineHeight = lineHeight)
                                     } else {
-                                        @Suppress("UNCHECKED_CAST")
-                                        val (wPx, imgSrc) = pv as Pair<Int, String>
+                                        val imgPair = pv as Pair<*, *>
+                                        val wPx = (imgPair.first as? Int) ?: 140
+                                        val imgSrc = imgPair.second as? String ?: ""
                                         NetworkImageBox(
                                             src = ApiConfig.resolveMediaUrl(baseUrl, imgSrc),
                                             contentScale = ContentScale.Fit,

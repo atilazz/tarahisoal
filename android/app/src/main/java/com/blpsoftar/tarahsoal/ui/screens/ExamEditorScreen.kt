@@ -559,19 +559,28 @@ private fun ExamHeaderTab(
                     OutlinedTextField(exam.title, { onExamChange(exam.copy(title = it)) }, label = { Text(s.examTitle) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(h.examTitleAndYear, { updateH { copy(examTitleAndYear = it) } }, label = { Text("عنوان رسمی روی سربرگ و سال تحصیلی") }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(h.courseName, { updateH { copy(courseName = it) } }, label = { Text(s.courseName) }, singleLine = true, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth())
-                    TarahDropdownField("پایه تحصیلی", h.examGrade.ifBlank { h.gradeLevel }, OFFICIAL_EXAM_GRADES) { g ->
-                        updateH { copy(gradeLevel = g, examGrade = g) }
-                    }
+                    TarahDropdownField(
+                        label = "پایه تحصیلی",
+                        value = h.examGrade.ifBlank { h.gradeLevel },
+                        options = OFFICIAL_EXAM_GRADES,
+                        onSelect = { g -> updateH { copy(gradeLevel = g, examGrade = g) } }
+                    )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Box(Modifier.weight(1f)) {
-                            TarahDropdownField("نوبت آزمون", h.examTerm, OFFICIAL_EXAM_TERMS) { t ->
-                                updateH { copy(examTerm = t) }
-                            }
+                            TarahDropdownField(
+                                label = "نوبت آزمون",
+                                value = h.examTerm,
+                                options = OFFICIAL_EXAM_TERMS,
+                                onSelect = { t -> updateH { copy(examTerm = t) } }
+                            )
                         }
                         Box(Modifier.weight(1f)) {
-                            TarahDropdownField("دوره / مقطع", h.examTrack, OFFICIAL_EXAM_TRACKS) { tr ->
-                                updateH { copy(examTrack = tr) }
-                            }
+                            TarahDropdownField(
+                                label = "دوره / مقطع",
+                                value = h.examTrack,
+                                options = OFFICIAL_EXAM_TRACKS,
+                                onSelect = { tr -> updateH { copy(examTrack = tr) } }
+                            )
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
