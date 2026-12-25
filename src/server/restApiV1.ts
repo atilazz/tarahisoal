@@ -26,7 +26,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.101.0';
+const API_VERSION = 'v0.102.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 

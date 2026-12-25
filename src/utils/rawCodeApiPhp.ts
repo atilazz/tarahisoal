@@ -231,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.101.0',
+        'appVersion' => 'v0.102.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -370,6 +370,26 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.102.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'ویرایشگر دیداری بلوکی (WYSIWYG) در اندروید برای فارسی، انگلیسی و پاسخ + اصلاح عرض ستون بارم',
+                'titleEn' => 'Native Visual Block WYSIWYG Editor in Android + Compact Score Column',
+                'itemsFa' => [
+                    'ساخت ویرایشگر دیداری بلوکی در اندروید برای نمایش ویژوال جدول، وصل‌کردنی، تصویر و فرمول به‌جای کد خام',
+                    'امکان نوشتن و درج متن و بلوک قبل، بین و بعد از هر آیتم در بخش‌های فارسی، انگلیسی و پاسخ‌نامه',
+                    'دکمه‌های آیکونی بدون شکستگی خط روی تمام بلوک‌ها + کلیک برای ویرایش ویژوال فرمول، جدول و وصل‌کردنی',
+                    'اصلاح عرض ستون‌های ردیف و بارم و حذف فاصله اضافه اطراف جدول در پیش‌نمایش زنده A4 اندروید',
+                    'اصلاح نوار وضعیت بالای گوشی (Status Bar) با حالت نیمه‌شفاف و آیکون‌های تطبیقی روشن/تاریک',
+                ],
+                'itemsEn' => [
+                    'Built native VisualBlockRichEditor in Android replacing raw tokens with visual cards',
+                    'Guaranteed editable text slots before, between, and after every block in Persian, English, and answer fields',
+                    'Added compact icon actions and tap-to-edit visual dialogs for tables, matching, and formulas',
+                    'Tightened Row/Score column sizing and spacing around tables in Android live A4 preview',
+                    'Fixed Android status bar translucency and adaptive dark/light icon contrast',
+                ],
+            ],
             [
                 'version' => '0.101.0',
                 'date' => '1405/10/05',
@@ -1051,7 +1071,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.101.0',
+                'serverVersion' => 'v0.102.0',
             ],
         ]);
     }

@@ -3,6 +3,26 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.102.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "ویرایشگر دیداری بلوکی (عین سایت) در فارسی، انگلیسی و پاسخ + اصلاح بارم",
+            titleEn = "Visual WYSIWYG block editor in Persian, English & answer + compact score column",
+            itemsFa = listOf(
+                "حذف نمایش کد خام جدول، وصل‌کردنی، تصویر و فرمول از داخل ادیتور و نمایش کارت دیداری قابل کلیک عین سایت",
+                "امکان تایپ و افزودن متن، جدول، فرمول و وصل‌کردنی قبل، بین و بعد از هر بخش در فارسی و انگلیسی",
+                "افزودن دکمه‌های آیکونی مرتب (بالا، پایین، ویرایش، حذف) روی همه بلوک‌ها بدون شکستن متن دکمه‌ها",
+                "افزودن دکمه وصل‌کردنی به بخش انگلیسی و اصلاح اندازه ستون ردیف و بارم در پیش‌نمایش زنده A4",
+                "اصلاح شفافیت و رنگ آیکون‌های نوار وضعیت بالای گوشی تا ساعت، آنتن و باتری در همه صفحات واضح دیده شوند"
+            ),
+            itemsEn = listOf(
+                "Replaced raw inline markup with visual clickable cards for tables, matching, images, and formulas",
+                "Guaranteed editable text lines before, between, and after every block in both Persian and English",
+                "Added compact non-wrapping up/down, edit, and delete icon actions on every visual block",
+                "Added matching button to English toolbar and tightened Row/Score column sizing in live A4 preview",
+                "Fixed status bar translucency and adaptive icon contrast so clock and indicators stay visible on all screens"
+            )
+        ),
+        ChangelogEntry(
             version = "0.101.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "درج جدول و وصل‌کردنی در محل نشانگر داخل متن، جابه‌جایی و دکمه خط بعد",

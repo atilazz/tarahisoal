@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -136,20 +137,32 @@ class MainActivity : ComponentActivity() {
             val strings = stringsFor(current.language)
             val direction = if (current.language == AppLanguage.FA) LayoutDirection.Rtl else LayoutDirection.Ltr
 
-            LaunchedEffect(current.darkMode, current.token) {
+            var useDarkStatusBarIcons by remember { mutableStateOf(false) }
+
+            LaunchedEffect(current.darkMode, current.token, current.isLoggedIn, useDarkStatusBarIcons) {
                 ImageAuthHolder.token = current.token
-                val barStyle = if (current.darkMode) {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                // On light-surface screens (Login, Exam Editor, Question Editor) in light mode, use dark icons
+                // so the clock, Wi-Fi, battery, and notifications are crisp and clearly visible.
+                // On the main shell with the deep-blue gradient top bar, keep light icons.
+                val darkIcons = !current.darkMode && (!current.isLoggedIn || useDarkStatusBarIcons)
+                val barStyle = if (darkIcons) {
+                    SystemBarStyle.light(
+                        AndroidColor.argb(26, 15, 23, 42),
+                        AndroidColor.argb(26, 15, 23, 42)
+                    )
                 } else {
-                    SystemBarStyle.dark(AndroidColor.TRANSPARENT)
+                    SystemBarStyle.dark(AndroidColor.argb(46, 0, 0, 0))
                 }
-                // Keep crisp light status-bar icons over our deep blue top header bar, and adapt nav bar to theme
                 val navStyle = if (current.darkMode) {
                     SystemBarStyle.dark(AndroidColor.TRANSPARENT)
                 } else {
                     SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
                 }
                 enableEdgeToEdge(statusBarStyle = barStyle, navigationBarStyle = navStyle)
+                WindowCompat.getInsetsController(window, window.decorView).apply {
+                    isAppearanceLightStatusBars = darkIcons
+                    isAppearanceLightNavigationBars = !current.darkMode
+                }
             }
 
             CompositionLocalProvider(
@@ -171,7 +184,8 @@ class MainActivity : ComponentActivity() {
                         PureNativeShell(
                             session = current,
                             sessionManager = sessionManager,
-                            repository = repository
+                            repository = repository,
+                            onStatusBarDarkIconsChange = { useDarkStatusBarIcons = it }
                         )
                     }
                 }
@@ -187,7 +201,8 @@ private data class DrawerEntry(val section: AppSection, val label: String, val i
 private fun PureNativeShell(
     session: com.blpsoftar.tarahsoal.data.SessionState,
     sessionManager: SessionManager,
-    repository: TarrahRepository
+    repository: TarrahRepository,
+    onStatusBarDarkIconsChange: (Boolean) -> Unit
 ) {
     val s = LocalAppStrings.current
     val context = LocalContext.current
@@ -198,6 +213,10 @@ private fun PureNativeShell(
     var activeExamId by remember { mutableStateOf<String?>(null) }
     val backStack = remember { mutableStateListOf<AppSection>() }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
+
+    LaunchedEffect(activeExamId) {
+        onStatusBarDarkIconsChange(activeExamId != null)
+    }
 
     fun navigateTo(target: AppSection) {
         activeExamId = null

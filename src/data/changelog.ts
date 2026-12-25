@@ -10,6 +10,29 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.102.0',
+    date: '1405/10/05',
+    titleFa: 'ویرایشگر دیداری بلوکی (WYSIWYG) در اندروید برای فارسی، انگلیسی و پاسخ + اصلاح عرض ستون بارم',
+    titleEn: 'Native Visual Block WYSIWYG Editor in Android (Persian, English & Answer) + Compact Score Column',
+    itemsFa: [
+      'ساخت ویرایشگر دیداری بلوکی (VisualBlockRichEditor) در اپلیکیشن اندروید تا جدول، وصل‌کردنی، تصویر و فرمول دیگر به‌صورت کد خام نمایش داده نشوند',
+      'امکان نوشتن و درج متن، جدول، فرمول، تصویر و وصل‌کردنی قبل، بین و بعد از هر بلوک در بخش‌های «متن سوال»، «کد/متن انگلیسی» و «پاسخ‌نامه تشریحی»',
+      'افزودن دکمه‌های آیکونی بدون شکستگی خط (بالا/پایین، ویرایش، حذف) روی تمام بلوک‌ها + کلیک مستقیم روی جدول، وصل‌کردنی و فرمول برای ویرایش ویژوال',
+      'افزودن دکمه وصل‌کردنی به نوار ابزار بخش انگلیسی و حذف کارت‌های تکراری + امکان بازگشت به کد خام با دکمه </> در صورت نیاز',
+      'اصلاح عرض ستون‌های «ردیف» (۵.۵٪) و «بارم» (۶٪) و حذف فاصله‌های خالی اضافه اطراف جدول در پیش‌نمایش زنده برگه A4 اندروید',
+      'اصلاح نوار وضعیت بالای گوشی (Status Bar) با حالت شفاف/نیمه‌شفاف و تغییر خودکار رنگ آیکون‌های ساعت، وای‌فای و باتری تا روی تمام صفحات روشن و تاریک کاملاً خوانا باشند',
+    ],
+    itemsEn: [
+      'Built native VisualBlockRichEditor in Android so tables, matching blocks, images, and formulas render visually instead of raw markup tokens',
+      'Guaranteed always-editable text slots before, between, and after every visual block in Persian prompt, English/code block, and answer key',
+      'Added compact non-wrapping icon controls (up/down, edit, delete) on every card plus tap-to-edit visual dialogs for tables, matching, and formulas',
+      'Added matching tool to the English/code toolbar, removed duplicate cards, and kept an optional </> raw code toggle',
+      'Tightened Row (5.5%) and Score (6%) columns and removed extra blank spacing around tables in Android live A4 preview',
+      'Fixed Android status bar contrast with translucent scrim and adaptive dark/light icons so clock, signal, and battery stay readable on every screen',
+    ],
+    tags: ['android', 'editor', 'ui'],
+  },
+  {
     version: '0.101.0',
     date: '1405/10/05',
     titleFa: 'درج جدول و وصل‌کردنی دقیقاً در محل نشانگر داخل متن، کشیدن و رها کردن (Drag & Drop) و دکمه خط بعد',

@@ -156,8 +156,11 @@ import com.blpsoftar.tarahsoal.ui.components.NetworkImageBox
 import com.blpsoftar.tarahsoal.ui.components.ParsedInlineTable
 import com.blpsoftar.tarahsoal.ui.components.RichFormattedText
 import com.blpsoftar.tarahsoal.ui.components.RichTextEditor
+import com.blpsoftar.tarahsoal.ui.components.EditorBlockKind
 import com.blpsoftar.tarahsoal.ui.components.ShapeAndGraphStudioDialog
+import com.blpsoftar.tarahsoal.ui.components.VisualBlockRichEditor
 import com.blpsoftar.tarahsoal.ui.components.VisualTableEditorDialog
+import com.blpsoftar.tarahsoal.ui.components.rememberVisualBlockEditorController
 import com.blpsoftar.tarahsoal.ui.components.findInlineTableTokens
 import com.blpsoftar.tarahsoal.ui.components.parseMatchingData
 import com.blpsoftar.tarahsoal.ui.components.serializeInlineTableToken
@@ -1158,9 +1161,6 @@ private fun QuestionEditorFullScreen(
     val initialAns = remember(initial) { initial.parsedAnswer() }
 
     var prompt by remember { mutableStateOf(initial.prompt) }
-    var promptCursorStart by remember { mutableIntStateOf(initial.prompt.length) }
-    var promptCursorEnd by remember { mutableIntStateOf(initial.prompt.length) }
-    var promptCursorTarget by remember { mutableStateOf<Int?>(null) }
     var score by remember { mutableStateOf(initial.score) }
     var codeBlock by remember { mutableStateOf(initial.codeBlock) }
     var optionStyle by remember { mutableStateOf(initial.optionStyle) }
@@ -1177,109 +1177,74 @@ private fun QuestionEditorFullScreen(
     var tables by remember { mutableStateOf(initial.tables) }
     var matchingData by remember { mutableStateOf(parseMatchingData(initial)) }
 
+    val promptCtrl = rememberVisualBlockEditorController(prompt)
+    val codeCtrl = rememberVisualBlockEditorController(codeBlock)
+    val answerCtrl = rememberVisualBlockEditorController(answerText)
+
     var showTableDialog by remember { mutableStateOf(false) }
     var editingStructuredTableIdx by remember { mutableStateOf<Int?>(null) }
-    var editingInlineTable by remember { mutableStateOf<Pair<String, InlineTableMatch>?>(null) }
+    var editingInlineTable by remember { mutableStateOf<Triple<String, String?, InlineTableMatch>?>(null) } // (target, blockId, match)
     var tableInsertTarget by remember { mutableStateOf("prompt") }
     var showFormulaDialog by remember { mutableStateOf(false) }
     var formulaInsertTarget by remember { mutableStateOf("prompt") }
+    var editingFormulaInitialLatex by remember { mutableStateOf("") }
+    var editingFormulaBlockId by remember { mutableStateOf<String?>(null) }
     var showShapeStudioTab by remember { mutableStateOf<Int?>(null) }
     var shapeInsertTarget by remember { mutableStateOf("prompt") }
     var showMatchingDialog by remember { mutableStateOf(false) }
+    var matchingInsertTarget by remember { mutableStateOf("prompt") }
 
-    val codeInlineTables = remember(codeBlock) { findInlineTableTokens(codeBlock) }
-    val promptInlineTables = remember(prompt) { findInlineTableTokens(prompt) }
-
-    fun insertIntoPromptAtCursor(snippet: String) {
-        if (snippet.isBlank()) return
-        val start = promptCursorStart.coerceIn(0, prompt.length)
-        val end = promptCursorEnd.coerceIn(start, prompt.length)
-        val padBefore = if (start > 0 && !prompt[start - 1].isWhitespace() && !snippet.startsWith("\n")) " " else ""
-        val padAfter = if (end < prompt.length && !prompt[end].isWhitespace() && !snippet.endsWith("\n")) " " else ""
-        val insertion = "$padBefore$snippet$padAfter"
-        prompt = prompt.replaceRange(start, end, insertion)
-        val nextCursor = start + insertion.length
-        promptCursorStart = nextCursor
-        promptCursorEnd = nextCursor
-        promptCursorTarget = nextCursor
+    fun controllerFor(target: String) = when (target) {
+        "prompt" -> promptCtrl
+        "codeBlock" -> codeCtrl
+        "answer" -> answerCtrl
+        else -> null
     }
 
-    fun insertBlockTokenAtPromptCursor(token: String) {
-        val clean = token.trim()
-        if (clean.isBlank()) return
-        val start = promptCursorStart.coerceIn(0, prompt.length)
-        val end = promptCursorEnd.coerceIn(start, prompt.length)
-        val before = prompt.substring(0, start)
-        val after = prompt.substring(end)
-        val prefix = when {
-            before.isEmpty() -> ""
-            before.endsWith("\n") -> ""
-            else -> "\n"
-        }
-        val suffix = when {
-            after.isEmpty() -> "\n"
-            after.startsWith("\n") -> "\n"
-            else -> "\n"
-        }
-        val insertion = "$prefix$clean$suffix"
-        prompt = "$before$insertion$after"
-        val nextCursor = before.length + insertion.length
-        promptCursorStart = nextCursor
-        promptCursorEnd = nextCursor
-        promptCursorTarget = nextCursor
+    fun setterFor(target: String): ((String) -> Unit)? = when (target) {
+        "prompt" -> { v -> prompt = v }
+        "codeBlock" -> { v -> codeBlock = v }
+        "answer" -> { v -> answerText = v }
+        else -> null
     }
 
-    fun moveTokenInPromptByLine(token: String, direction: Int) {
-        val target = token.trim()
-        if (target.isBlank()) return
-        val lines = prompt.split("\n").toMutableList()
-        val idx = lines.indexOfFirst { it.trim() == target || it.contains(target) }
-        if (idx < 0) return
-        val newIdx = (idx + direction).coerceIn(0, lines.lastIndex)
-        if (newIdx == idx) return
-        val line = lines.removeAt(idx)
-        lines.add(newIdx, line)
-        prompt = lines.joinToString("\n")
-    }
-
-    fun jumpCursorAfterTokenInPrompt(token: String) {
-        val target = token.trim()
-        if (target.isBlank()) return
-        val idx = prompt.indexOf(target)
-        if (idx < 0) return
-        val afterToken = idx + target.length
-        val nextCursor = if (afterToken < prompt.length && prompt[afterToken] == '\n') {
-            afterToken + 1
+    fun insertBlockIntoTarget(target: String, kind: EditorBlockKind, token: String) {
+        val ctrl = controllerFor(target)
+        val setFn = setterFor(target)
+        if (ctrl != null && setFn != null) {
+            ctrl.insertBlockAtCursor(kind, token, setFn)
         } else {
-            prompt = prompt.substring(0, afterToken) + "\n" + prompt.substring(afterToken)
-            afterToken + 1
+            when (target) {
+                "opt0" -> opt0 = if (opt0.isBlank()) token else "$opt0 $token"
+                "opt1" -> opt1 = if (opt1.isBlank()) token else "$opt1 $token"
+                "opt2" -> opt2 = if (opt2.isBlank()) token else "$opt2 $token"
+                "opt3" -> opt3 = if (opt3.isBlank()) token else "$opt3 $token"
+                else -> promptCtrl.insertBlockAtCursor(kind, token) { prompt = it }
+            }
         }
-        promptCursorStart = nextCursor
-        promptCursorEnd = nextCursor
-        promptCursorTarget = nextCursor
     }
 
     fun appendToField(target: String, snippet: String) {
         if (snippet.isBlank()) return
+        val ctrl = controllerFor(target)
+        val setFn = setterFor(target)
+        if (ctrl != null && setFn != null) {
+            ctrl.insertAtCursor(snippet, setFn)
+            return
+        }
         when (target) {
-            "prompt" -> insertIntoPromptAtCursor(snippet)
-            "codeBlock" -> codeBlock = if (codeBlock.isBlank()) snippet else "$codeBlock\n$snippet"
-            "answer" -> answerText = if (answerText.isBlank()) snippet else "$answerText $snippet"
             "opt0" -> opt0 = if (opt0.isBlank()) snippet else "$opt0 $snippet"
             "opt1" -> opt1 = if (opt1.isBlank()) snippet else "$opt1 $snippet"
             "opt2" -> opt2 = if (opt2.isBlank()) snippet else "$opt2 $snippet"
             "opt3" -> opt3 = if (opt3.isBlank()) snippet else "$opt3 $snippet"
-            else -> insertIntoPromptAtCursor(snippet)
+            else -> promptCtrl.insertAtCursor(snippet) { prompt = it }
         }
     }
 
     fun openImageFor(target: String) {
         onRequestImageCrop { dataUrl ->
-            if (target == "prompt") {
-                insertIntoPromptAtCursor("{{IMG:180:$dataUrl}}")
-            } else {
-                appendToField(target, "{{IMG:140:$dataUrl}}")
-            }
+            val w = if (target == "prompt") 180 else 150
+            insertBlockIntoTarget(target, EditorBlockKind.IMAGE, "{{IMG:$w:$dataUrl}}")
         }
     }
 
@@ -1290,9 +1255,16 @@ private fun QuestionEditorFullScreen(
         showTableDialog = true
     }
 
-    fun openFormulaFor(target: String) {
+    fun openFormulaFor(target: String, initialLatex: String = "", blockId: String? = null) {
         formulaInsertTarget = target
+        editingFormulaInitialLatex = initialLatex
+        editingFormulaBlockId = blockId
         showFormulaDialog = true
+    }
+
+    fun openMatchingFor(target: String) {
+        matchingInsertTarget = target
+        showMatchingDialog = true
     }
 
     fun openShapeFor(target: String, tab: Int) {
@@ -1401,69 +1373,33 @@ private fun QuestionEditorFullScreen(
                             onFormula = { openFormulaFor("prompt") },
                             onGraph = { openShapeFor("prompt", 0) },
                             onShape = { openShapeFor("prompt", 2) },
-                            onMatching = { showMatchingDialog = true }
+                            onMatching = { openMatchingFor("prompt") }
                         )
                     }
-                    RichTextEditor(
+                    VisualBlockRichEditor(
                         value = prompt,
                         onValueChange = { prompt = it },
-                        label = s.questionPrompt,
-                        minLines = 5,
+                        controller = promptCtrl,
+                        placeholder = s.questionPrompt,
+                        isLtr = false,
+                        minHeightDp = 128,
                         baseUrl = baseUrl,
-                        cursorTarget = promptCursorTarget,
-                        onCursorConsumed = { promptCursorTarget = null },
-                        onSelectionChange = { st, en ->
-                            promptCursorStart = st
-                            promptCursorEnd = en
+                        matchingData = matchingData,
+                        onOpenFormulaStudio = { initTex, blkId -> openFormulaFor("prompt", initTex, blkId) },
+                        onEditTableBlock = { blkId, match ->
+                            editingStructuredTableIdx = null
+                            editingInlineTable = Triple("prompt", blkId, match)
+                            showTableDialog = true
                         },
-                        onOpenFormulaStudio = { openFormulaFor("prompt") }
+                        onEditMatchingBlock = { openMatchingFor("prompt") },
+                        onDeleteMatchingBlock = {
+                            matchingData = null
+                            codeBlock = codeBlock.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
+                        }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(score, { score = it }, label = { Text(s.questionScore) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(blankLines, { blankLines = it.filter { c -> c.isDigit() } }, label = { Text(s.blankLinesLabel) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
-                    }
-
-                    // Inline [[TABLE ...]] previews inside prompt (with move ↑/↓ & cursor-after buttons!)
-                    promptInlineTables.forEachIndexed { idx, match ->
-                        Surface(
-                            shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.background,
-                            border = BorderStroke(1.dp, EduColors.MintAccent.copy(alpha = 0.5f)),
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("جدول درون متن ${toPersianDigits("${idx + 1}")}", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
-                                        IconButton(onClick = { moveTokenInPromptByLine(match.fullToken, -1) }, modifier = Modifier.size(30.dp)) {
-                                            Icon(Icons.Rounded.ArrowUpward, "انتقال به بالا", modifier = Modifier.size(16.dp), tint = EduColors.PrimaryBlue)
-                                        }
-                                        IconButton(onClick = { moveTokenInPromptByLine(match.fullToken, 1) }, modifier = Modifier.size(30.dp)) {
-                                            Icon(Icons.Rounded.ArrowDownward, "انتقال به پایین", modifier = Modifier.size(16.dp), tint = EduColors.PrimaryBlue)
-                                        }
-                                        TextButton(
-                                            onClick = { jumpCursorAfterTokenInPrompt(match.fullToken) },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                        ) { Text("خط بعد", fontSize = 11.sp) }
-                                        TextButton(
-                                            onClick = {
-                                                editingStructuredTableIdx = null
-                                                editingInlineTable = "prompt" to match
-                                                showTableDialog = true
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                        ) { Text("ویرایش", fontSize = 11.sp) }
-                                        TextButton(
-                                            onClick = {
-                                                prompt = prompt.replaceFirst(match.fullToken, "").trim()
-                                            },
-                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
-                                        ) { Text("حذف", fontSize = 11.sp, color = EduColors.Terracotta) }
-                                    }
-                                }
-                                NativeInlineTableView(table = match.parsed, baseUrl = baseUrl, fontSize = 10.sp)
-                            }
-                        }
                     }
 
                     if (images.isNotEmpty()) {
@@ -1487,24 +1423,44 @@ private fun QuestionEditorFullScreen(
                         OutlinedTextField(afterImagesText, { afterImagesText = it }, label = { Text("متن بعد از تصاویر (اختیاری)") }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                     }
 
+                    // Legacy structured tables (from older exams) with quick "درج در متن" migration button
                     tables.forEachIndexed { idx, t ->
                         val mat = t.matrix()
+                        val parsedLegacy = ParsedInlineTable(t.widthPercent, t.align, t.headerRow, t.direction == "ltr", t.outerBorder, t.innerBorder, mat)
                         Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.background, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
                             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text("جدول ${toPersianDigits("${idx + 1}")} (${toPersianDigits("${t.rowCount}")}×${toPersianDigits("${t.colCount}")})", style = MaterialTheme.typography.labelLarge)
-                                    Row {
-                                        TextButton(onClick = {
+                                    Text(
+                                        "جدول ${toPersianDigits("${idx + 1}")} (${toPersianDigits("${t.rowCount}")}×${toPersianDigits("${t.colCount}")})",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        TextButton(
+                                            onClick = {
+                                                val tok = serializeInlineTableToken(parsedLegacy, "center")
+                                                insertBlockIntoTarget("prompt", EditorBlockKind.TABLE, tok)
+                                                tables = tables.filterIndexed { i, _ -> i != idx }
+                                            },
+                                            contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp)
+                                        ) { Text("درج در متن", fontSize = 11.sp, maxLines = 1) }
+                                        IconButton(onClick = {
                                             editingInlineTable = null
                                             editingStructuredTableIdx = idx
                                             showTableDialog = true
-                                        }) { Text("ویرایش جدول") }
-                                        TextButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }) { Text("حذف", color = EduColors.Terracotta) }
+                                        }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.Edit, "ویرایش جدول", modifier = Modifier.size(16.dp), tint = EduColors.PrimaryBlue)
+                                        }
+                                        IconButton(onClick = { tables = tables.filterIndexed { i, _ -> i != idx } }, modifier = Modifier.size(30.dp)) {
+                                            Icon(Icons.Rounded.Delete, "حذف", modifier = Modifier.size(16.dp), tint = EduColors.Terracotta)
+                                        }
                                     }
                                 }
                                 if (mat.isNotEmpty()) {
                                     NativeInlineTableView(
-                                        table = ParsedInlineTable(t.widthPercent, t.align, t.headerRow, t.direction == "ltr", t.outerBorder, t.innerBorder, mat),
+                                        table = parsedLegacy,
                                         baseUrl = baseUrl,
                                         fontSize = 10.sp
                                     )
@@ -1513,22 +1469,18 @@ private fun QuestionEditorFullScreen(
                         }
                     }
 
-                    matchingData?.let { md ->
-                        val hasMatchInPrompt = prompt.contains("[[MATCHING]]")
-                        VisualMatchingPreviewCard(
-                            data = md,
-                            isInlineInPrompt = hasMatchInPrompt,
-                            onMoveUp = if (hasMatchInPrompt) { { moveTokenInPromptByLine("[[MATCHING]]", -1) } } else null,
-                            onMoveDown = if (hasMatchInPrompt) { { moveTokenInPromptByLine("[[MATCHING]]", 1) } } else null,
-                            onJumpAfter = if (hasMatchInPrompt) { { jumpCursorAfterTokenInPrompt("[[MATCHING]]") } } else null,
-                            onMoveIntoPrompt = if (!hasMatchInPrompt) { { insertBlockTokenAtPromptCursor("[[MATCHING]]") } } else null,
-                            onEdit = { showMatchingDialog = true },
-                            onDelete = {
-                                matchingData = null
-                                prompt = prompt.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
-                                codeBlock = codeBlock.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
-                            }
-                        )
+                    // Show external legacy matching card ONLY if [[MATCHING]] is NOT already inline anywhere
+                    val hasInlineMatchingAnywhere = prompt.contains("[[MATCHING]]") || codeBlock.contains("[[MATCHING]]") || afterImagesText.contains("[[MATCHING]]")
+                    if (!hasInlineMatchingAnywhere) {
+                        matchingData?.let { md ->
+                            VisualMatchingPreviewCard(
+                                data = md,
+                                isInlineInPrompt = false,
+                                onMoveIntoPrompt = { insertBlockIntoTarget("prompt", EditorBlockKind.MATCHING, "[[MATCHING]]") },
+                                onEdit = { openMatchingFor("prompt") },
+                                onDelete = { matchingData = null }
+                            )
+                        }
                     }
                 }
             }
@@ -1632,90 +1584,38 @@ private fun QuestionEditorFullScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("کد / متن انگلیسی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("کد / متن انگلیسی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(6.dp))
                         CompactInsertIconToolbar(
                             onImage = { openImageFor("codeBlock") },
                             onTable = { openTableFor("codeBlock") },
                             onFormula = { openFormulaFor("codeBlock") },
                             onGraph = { openShapeFor("codeBlock", 0) },
-                            onShape = { openShapeFor("codeBlock", 2) }
+                            onShape = { openShapeFor("codeBlock", 2) },
+                            onMatching = { openMatchingFor("codeBlock") }
                         )
                     }
-                    if (codeInlineTables.isNotEmpty()) {
-                        codeInlineTables.forEachIndexed { idx, match ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.background,
-                                border = BorderStroke(1.2.dp, EduColors.PrimaryBlue.copy(alpha = 0.45f)),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            "جدول قابل ویرایش ${toPersianDigits("${idx + 1}")}",
-                                            style = MaterialTheme.typography.labelLarge,
-                                            fontWeight = FontWeight.Bold,
-                                            color = EduColors.DeepIndigo
-                                        )
-                                        Row {
-                                            TextButton(onClick = {
-                                                editingStructuredTableIdx = null
-                                                editingInlineTable = "codeBlock" to match
-                                                showTableDialog = true
-                                            }) { Text("ویرایش جدول") }
-                                            TextButton(onClick = {
-                                                codeBlock = codeBlock.replaceFirst(match.fullToken, "").trim()
-                                            }) { Text("حذف", color = EduColors.Terracotta) }
-                                        }
-                                    }
-                                    NativeInlineTableView(
-                                        table = match.parsed,
-                                        baseUrl = baseUrl,
-                                        fontSize = 11.sp
-                                    )
-                                }
-                            }
+                    VisualBlockRichEditor(
+                        value = codeBlock,
+                        onValueChange = { codeBlock = it },
+                        controller = codeCtrl,
+                        placeholder = s.codeBlockLabel,
+                        isLtr = true,
+                        minHeightDp = 110,
+                        baseUrl = baseUrl,
+                        matchingData = matchingData,
+                        onOpenFormulaStudio = { initTex, blkId -> openFormulaFor("codeBlock", initTex, blkId) },
+                        onEditTableBlock = { blkId, match ->
+                            editingStructuredTableIdx = null
+                            editingInlineTable = Triple("codeBlock", blkId, match)
+                            showTableDialog = true
+                        },
+                        onEditMatchingBlock = { openMatchingFor("codeBlock") },
+                        onDeleteMatchingBlock = {
+                            matchingData = null
+                            prompt = prompt.replace("\n[[MATCHING]]\n", "\n").replace("[[MATCHING]]", "").trim()
                         }
-                        val remainingCode = codeInlineTables.fold(codeBlock) { acc, m -> acc.replace(m.fullToken, "") }.trim()
-                        if (remainingCode.isNotBlank()) {
-                            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                                OutlinedTextField(
-                                    value = remainingCode,
-                                    onValueChange = { nv ->
-                                        val preserved = codeInlineTables.joinToString("\n") { it.fullToken }
-                                        codeBlock = if (nv.isBlank()) preserved else "$nv\n$preserved"
-                                    },
-                                    label = { Text("متن / کد اضافی (چپ‌چین)") },
-                                    minLines = 2,
-                                    shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth()
-                                )
-                            }
-                        }
-                    } else {
-                        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                            OutlinedTextField(
-                                value = codeBlock,
-                                onValueChange = { codeBlock = it },
-                                label = { Text(s.codeBlockLabel) },
-                                minLines = 3,
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                    }
-
-                    matchingData?.let { md ->
-                        VisualMatchingPreviewCard(
-                            data = md,
-                            onEdit = { showMatchingDialog = true },
-                            onDelete = { matchingData = null }
-                        )
-                    }
+                    )
 
                     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
@@ -1724,7 +1624,8 @@ private fun QuestionEditorFullScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("پاسخ‌نامه تشریحی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        Text("پاسخ‌نامه تشریحی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(6.dp))
                         CompactInsertIconToolbar(
                             onImage = { openImageFor("answer") },
                             onTable = { openTableFor("answer") },
@@ -1733,7 +1634,24 @@ private fun QuestionEditorFullScreen(
                             onShape = { openShapeFor("answer", 2) }
                         )
                     }
-                    OutlinedTextField(answerText, { answerText = it }, label = { Text(s.answerLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
+                    VisualBlockRichEditor(
+                        value = answerText,
+                        onValueChange = { answerText = it },
+                        controller = answerCtrl,
+                        placeholder = s.answerLabel,
+                        isLtr = false,
+                        minHeightDp = 92,
+                        baseUrl = baseUrl,
+                        matchingData = null,
+                        onOpenFormulaStudio = { initTex, blkId -> openFormulaFor("answer", initTex, blkId) },
+                        onEditTableBlock = { blkId, match ->
+                            editingStructuredTableIdx = null
+                            editingInlineTable = Triple("answer", blkId, match)
+                            showTableDialog = true
+                        },
+                        onEditMatchingBlock = {},
+                        onDeleteMatchingBlock = {}
+                    )
                 }
             }
 
@@ -1766,13 +1684,13 @@ private fun QuestionEditorFullScreen(
         val inlineTarget = editingInlineTable
         val structIdx = editingStructuredTableIdx
         val initParsed: ParsedInlineTable? = when {
-            inlineTarget != null -> inlineTarget.second.parsed
+            inlineTarget != null -> inlineTarget.third.parsed
             structIdx != null -> tables.getOrNull(structIdx)?.let { t ->
                 ParsedInlineTable(t.widthPercent, t.align, t.headerRow, t.direction == "ltr", t.outerBorder, t.innerBorder, t.matrix())
             }
             else -> null
         }
-        val initCellAlign = inlineTarget?.second?.cellAlign ?: "center"
+        val initCellAlign = inlineTarget?.third?.cellAlign ?: "center"
         VisualTableEditorDialog(
             initialTable = initParsed,
             initialCellAlign = initCellAlign,
@@ -1787,23 +1705,28 @@ private fun QuestionEditorFullScreen(
             onConfirm = { parsed, cellAlign, structured ->
                 when {
                     inlineTarget != null -> {
+                        val (target, blkId, matchObj) = inlineTarget
                         val updatedToken = serializeInlineTableToken(parsed, cellAlign)
-                        if (inlineTarget.first == "codeBlock") {
-                            codeBlock = codeBlock.replaceFirst(inlineTarget.second.fullToken, updatedToken)
+                        val ctrl = controllerFor(target)
+                        val setFn = setterFor(target)
+                        if (ctrl != null && setFn != null && blkId != null) {
+                            ctrl.replaceBlockRaw(blkId, updatedToken, setFn)
+                        } else if (ctrl != null && setFn != null) {
+                            ctrl.replaceFirstMatchingRaw(matchObj.fullToken, updatedToken, setFn)
                         } else {
-                            prompt = prompt.replaceFirst(inlineTarget.second.fullToken, updatedToken)
+                            when (target) {
+                                "codeBlock" -> codeBlock = codeBlock.replaceFirst(matchObj.fullToken, updatedToken)
+                                "answer" -> answerText = answerText.replaceFirst(matchObj.fullToken, updatedToken)
+                                else -> prompt = prompt.replaceFirst(matchObj.fullToken, updatedToken)
+                            }
                         }
                     }
                     structIdx != null -> {
                         tables = tables.mapIndexed { i, old -> if (i == structIdx) structured.copy(id = old.id) else old }
                     }
-                    tableInsertTarget == "prompt" -> {
-                        val tok = serializeInlineTableToken(parsed, cellAlign)
-                        insertBlockTokenAtPromptCursor(tok)
-                    }
                     else -> {
                         val tok = serializeInlineTableToken(parsed, cellAlign)
-                        appendToField(tableInsertTarget, tok)
+                        insertBlockIntoTarget(tableInsertTarget, EditorBlockKind.TABLE, tok)
                     }
                 }
                 showTableDialog = false
@@ -1815,10 +1738,24 @@ private fun QuestionEditorFullScreen(
 
     if (showFormulaDialog) {
         MathFormulaEditorDialog(
-            onDismiss = { showFormulaDialog = false },
-            onInsert = { snippet ->
-                appendToField(formulaInsertTarget, snippet)
+            initialLatex = editingFormulaInitialLatex,
+            onDismiss = {
                 showFormulaDialog = false
+                editingFormulaInitialLatex = ""
+                editingFormulaBlockId = null
+            },
+            onInsert = { snippet ->
+                val blkId = editingFormulaBlockId
+                val ctrl = controllerFor(formulaInsertTarget)
+                val setFn = setterFor(formulaInsertTarget)
+                if (blkId != null && ctrl != null && setFn != null) {
+                    ctrl.replaceBlockRaw(blkId, snippet.trim(), setFn)
+                } else {
+                    appendToField(formulaInsertTarget, snippet)
+                }
+                showFormulaDialog = false
+                editingFormulaInitialLatex = ""
+                editingFormulaBlockId = null
             }
         )
     }
@@ -1828,15 +1765,7 @@ private fun QuestionEditorFullScreen(
             initialTab = startTab,
             onDismiss = { showShapeStudioTab = null },
             onInsertImage = { dataUrl, caption ->
-                if (shapeInsertTarget == "prompt") {
-                    images = images + QuestionImage(
-                        id = "fig_${System.currentTimeMillis()}",
-                        dataUrl = dataUrl,
-                        caption = caption
-                    )
-                } else {
-                    appendToField(shapeInsertTarget, "{{IMG:140:$dataUrl}}")
-                }
+                insertBlockIntoTarget(shapeInsertTarget, EditorBlockKind.IMAGE, "{{IMG:180:$dataUrl}}")
                 showShapeStudioTab = null
             }
         )
@@ -1848,8 +1777,11 @@ private fun QuestionEditorFullScreen(
             onDismiss = { showMatchingDialog = false },
             onSave = { data ->
                 matchingData = data
-                if (!prompt.contains("[[MATCHING]]") && !codeBlock.contains("[[MATCHING]]") && !afterImagesText.contains("[[MATCHING]]")) {
-                    insertBlockTokenAtPromptCursor("[[MATCHING]]")
+                val alreadyInline = prompt.contains("[[MATCHING]]") ||
+                    codeBlock.contains("[[MATCHING]]") ||
+                    afterImagesText.contains("[[MATCHING]]")
+                if (!alreadyInline) {
+                    insertBlockIntoTarget(matchingInsertTarget, EditorBlockKind.MATCHING, "[[MATCHING]]")
                 }
                 showMatchingDialog = false
             }

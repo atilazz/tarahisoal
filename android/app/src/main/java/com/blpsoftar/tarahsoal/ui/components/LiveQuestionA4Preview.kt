@@ -249,9 +249,14 @@ private fun renderRichInlineHtml(
     var last = 0
     for (m in tokenRx.findAll(raw)) {
         if (m.range.first > last) {
-            sb.append(renderPlainRichSegment(raw.substring(last, m.range.first), digitMode))
+            var pre = raw.substring(last, m.range.first)
+            if (m.value.startsWith("[[TABLE") || m.value == "[[MATCHING]]" || m.value.startsWith("\$\$")) {
+                pre = pre.trimEnd('\n')
+            }
+            if (pre.isNotEmpty()) sb.append(renderPlainRichSegment(pre, digitMode))
         }
         val tok = m.value
+        val isBlockTok = tok.startsWith("[[TABLE") || tok == "[[MATCHING]]" || (tok.startsWith("\$\$") && tok.endsWith("\$\$"))
         when {
             tok == "[[MATCHING]]" -> {
                 if (matching != null && matching.pairs.isNotEmpty()) {
@@ -281,9 +286,13 @@ private fun renderRichInlineHtml(
             }
         }
         last = m.range.last + 1
+        if (isBlockTok) {
+            while (last < raw.length && raw[last] == '\n') last++
+        }
     }
     if (last < raw.length) {
-        sb.append(renderPlainRichSegment(raw.substring(last), digitMode))
+        val tail = raw.substring(last)
+        if (tail.isNotEmpty()) sb.append(renderPlainRichSegment(tail, digitMode))
     }
     return sb.toString()
 }
@@ -376,7 +385,9 @@ private fun buildSingleQuestionA4Html(
 
     // Code / English block
     if (q.codeBlock.isNotBlank()) {
-        bodySb.append("<div class=\"q-code\" dir=\"ltr\">${renderRichInlineHtml(q.codeBlock, baseUrl, "en", matching)}</div>")
+        val codeHasBlocks = q.codeBlock.contains("[[TABLE") || q.codeBlock.contains("[[MATCHING]]")
+        val codeStyle = if (codeHasBlocks) "white-space:normal;" else "white-space:pre-wrap;"
+        bodySb.append("<div class=\"q-code\" dir=\"ltr\" style=\"$codeStyle\">${renderRichInlineHtml(q.codeBlock, baseUrl, "en", matching)}</div>")
     }
 
     // Structured images
@@ -494,11 +505,11 @@ private fun buildSingleQuestionA4Html(
     .q-table th { background: #f8fafc; border-bottom: 1px solid #000; border-left: 1px solid #000; padding: 4px 6px; font-size: 11pt; }
     .q-table td { border-left: 1px solid #000; vertical-align: top; }
     .q-table th:last-child, .q-table td:last-child { border-left: none; }
-    .c-num { width: 7%; text-align: center; vertical-align: middle !important; font-weight: bold; font-size: 11.5pt; padding: 8px 4px; }
-    .c-body { width: 85%; padding: 8px 10px; font-size: 11.5pt; line-height: 1.45; overflow-wrap: anywhere; word-break: break-word; }
-    .c-score { width: 8%; text-align: center; vertical-align: middle !important; font-weight: bold; font-size: 11.5pt; padding: 8px 4px; }
+    .c-num { width: 5.5%; min-width: 34px; text-align: center; vertical-align: middle !important; font-weight: bold; font-size: 10.5pt; padding: 5px 3px; white-space: nowrap; }
+    .c-body { width: 88.5%; padding: 6px 9px; font-size: 11.5pt; line-height: 1.4; overflow-wrap: anywhere; word-break: break-word; }
+    .c-score { width: 6%; min-width: 38px; text-align: center; vertical-align: middle !important; font-weight: bold; font-size: 10.5pt; padding: 5px 3px; white-space: nowrap; }
     .q-prompt-fa { text-align: right; }
-    .q-code { font-family: var(--exam-en-font); font-size: 10pt; line-height: 1.35; text-align: left; white-space: pre-wrap; margin: 4px 0; }
+    .q-code { font-family: var(--exam-en-font); font-size: 10pt; line-height: 1.35; text-align: left; margin: 4px 0; }
     .opts-en { font-family: var(--exam-en-font); font-size: 10pt; text-align: left; }
     .opts-fa { font-family: var(--exam-fa-font); font-size: 11.5pt; text-align: right; }
     .opts-tbl td { border: none !important; }
