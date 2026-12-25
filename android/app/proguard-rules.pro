@@ -1,0 +1,9 @@
+-keep class com.blpsoftar.tarahsoal.data.** { *; }
+-keep class com.blpsoftar.tarahsoal.config.** { *; }
+-keepattributes Signature
+-keepattributes *Annotation*
+-keepattributes EnclosingMethod
+-keepattributes InnerClasses
+-dontwarn retrofit2.**
+-dontwarn okhttp3.**
+-dontwarn com.google.gson.**

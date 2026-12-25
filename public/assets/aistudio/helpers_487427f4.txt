@@ -1,0 +1,458 @@
+<?php
+function to_persian_digits($str) {
+    $en = ['0','1','2','3','4','5','6','7','8','9'];
+    $fa = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+    return str_replace($en, $fa, (string)$str);
+}
+
+function is_primarily_english($text) {
+    $clean = trim((string)$text);
+    if ($clean === '') return false;
+    $faCount = preg_match_all('/[\x{0600}-\x{06FF}]/u', $clean);
+    $enCount = preg_match_all('/[A-Za-z]/', $clean);
+    return ($enCount > 0 && $faCount === 0);
+}
+
+function render_mixed_text($text, $forWord = false) {
+    $text = (string)$text;
+    $pattern = '/(<\/?[A-Za-z][^>\n]*>|[\$][A-Za-z_][A-Za-z0-9_]*|[A-Za-z][A-Za-z0-9_\'".,:;+\-*\/%\=<>!&|()\[\]{}\$ ]*[A-Za-z0-9_\'"();\]}]|[A-Za-z]+)/u';
+    $parts = preg_split($pattern, $text, -1, PREG_SPLIT_DELIM_CAPTURE);
+    $html = '';
+    foreach ($parts as $i => $part) {
+        if ($part === '') continue;
+        if ($i % 2 === 1) {
+            $trimmed = rtrim($part);
+            $trail = substr($part, strlen($trimmed));
+            if ($trimmed !== '') {
+                $safe = htmlspecialchars($trimmed, ENT_QUOTES, 'UTF-8');
+                if ($forWord) {
+                    $html .= '<span dir="ltr" style="font-family:\'Courier New\',Courier,monospace;font-size:10pt;font-weight:bold;unicode-bidi:embed;">' . $safe . '</span>';
+                } else {
+                    $html .= '<bdi dir="ltr" class="en-inline">' . $safe . '</bdi>';
+                }
+            }
+            if ($trail !== '') {
+                $html .= htmlspecialchars($trail, ENT_QUOTES, 'UTF-8');
+            }
+        } else {
+            $html .= htmlspecialchars(to_persian_digits($part), ENT_QUOTES, 'UTF-8');
+        }
+    }
+    return $html;
+}
+
+function render_safe_date($rawDate, $forWord = false) {
+    $d = trim(to_persian_digits((string)$rawDate));
+    if ($d === '') return '';
+    $safe = htmlspecialchars($d, ENT_QUOTES, 'UTF-8');
+    if ($forWord) {
+        return '<span dir="ltr" style="unicode-bidi:embed;font-family:\'B Mitra\',\'B Nazanin\',Tahoma,sans-serif;mso-bidi-font-family:\'B Mitra\';">' . $safe . '</span>';
+    }
+    return '<bdi dir="ltr">' . $safe . '</bdi>';
+}
+
+function resolve_option_layout($layout, $opts) {
+    if ($layout !== 'auto' && in_array($layout, ['row', 'grid', 'stack'], true)) {
+        return $layout;
+    }
+    $max = 0;
+    foreach ($opts as $o) {
+        $len = mb_strlen(trim((string)$o), 'UTF-8');
+        if ($len > $max) $max = $len;
+    }
+    if ($max <= 18) return 'row';
+    if ($max <= 34) return 'grid';
+    return 'stack';
+}
+
+function compute_total_score($questions) {
+    $sum = 0.0;
+    foreach ($questions as $q) {
+        $s = str_replace(['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'], ['0','1','2','3','4','5','6','7','8','9'], trim($q['score']));
+        $s = str_replace(['/', '٫'], '.', $s);
+        if (is_numeric($s)) {
+            $sum += (float)$s;
+        }
+    }
+    $sum = round($sum, 2);
+    return to_persian_digits(str_replace('.', '/', (string)$sum));
+}
+
+function parse_bulk_questions($raw) {
+    $raw = str_replace("\r\n", "\n", (string)$raw);
+    $raw = str_replace("\r", "\n", $raw);
+    $raw = trim($raw);
+    if ($raw === '') return [];
+
+    $blocks = preg_split('/\n\s*\n+/', $raw);
+    $results = [];
+
+    foreach ($blocks as $block) {
+        $block = trim($block);
+        if ($block === '') continue;
+
+        $lines = explode("\n", $block);
+        $score = '۲';
+        $promptLines = [];
+        $codeLines = [];
+        $options = ['', '', '', ''];
+        $optionStyle = 'none';
+        $inFence = false;
+
+        foreach ($lines as $i => $line) {
+            $trimmedLine = trim($line);
+
+            if (strpos($trimmedLine, '```') === 0) {
+                $inFence = !$inFence;
+                continue;
+            }
+            if ($inFence) {
+                $codeLines[] = $line;
+                continue;
+            }
+
+            // استخراج نمره در خط اول مثل (۳ نمره) یا [نمره: ۳]
+            if ($i === 0 && mb_strpos($line, 'نمره', 0, 'UTF-8') !== false) {
+                if (preg_match('/(?:\(|\[|\|)\s*(?:نمره\s*[:：]?\s*)?([0-9۰-۹.\/]+)\s*(?:نمره)?\s*(?:\)|\])?/u', $line, $m)) {
+                    $score = $m[1];
+                    $line = trim(str_replace($m[0], '', $line));
+                }
+            }
+
+            // حذف شماره ابتدای خط اول (مثل 1- یا ۱.)
+            if ($i === 0) {
+                $line = trim(preg_replace('/^\s*[0-9۰-۹]+\s*[-.)]\s*/u', '', $line));
+            }
+
+            // تشخیص ۴ گزینه فارسی در یک خط
+            if (preg_match('/الف\s*[).]\s*(.+?)\s+ب\s*[).]\s*(.+?)\s+ج\s*[).]\s*(.+?)\s+د\s*[).]\s*(.+)$/u', $line, $faInline)) {
+                $optionStyle = 'abcd_fa';
+                $options = [trim($faInline[1]), trim($faInline[2]), trim($faInline[3]), trim($faInline[4])];
+                continue;
+            }
+
+            // تشخیص ۴ گزینه انگلیسی در یک خط
+            if (preg_match('/(?:^|\s)[aA]\s*[).]\s*(.+?)\s+[bB]\s*[).]\s*(.+?)\s+[cC]\s*[).]\s*(.+?)\s+[dD]\s*[).]\s*(.+)$/u', $line, $enInline)) {
+                $optionStyle = 'abcd_en';
+                $options = [trim($enInline[1]), trim($enInline[2]), trim($enInline[3]), trim($enInline[4])];
+                continue;
+            }
+
+            // تشخیص گزینه فارسی تک‌خطی
+            if (preg_match('/^(الف|ب|ج|د)\s*[).]\s*(.+)$/u', trim($line), $faOpt)) {
+                $optionStyle = 'abcd_fa';
+                $map = ['الف' => 0, 'ب' => 1, 'ج' => 2, 'د' => 3];
+                if (isset($map[$faOpt[1]])) {
+                    $options[$map[$faOpt[1]]] = trim($faOpt[2]);
+                }
+                continue;
+            }
+
+            // تشخیص گزینه انگلیسی تک‌خطی
+            if (preg_match('/^([a-dA-D])\s*[).]\s*(.+)$/u', trim($line), $enOpt)) {
+                $optionStyle = 'abcd_en';
+                $map = ['a' => 0, 'b' => 1, 'c' => 2, 'd' => 3];
+                $k = strtolower($enOpt[1]);
+                if (isset($map[$k])) {
+                    $options[$map[$k]] = trim($enOpt[2]);
+                }
+                continue;
+            }
+
+            $trimmed = trim($line);
+            $hasPersian = preg_match('/[\x{0600}-\x{06FF}]/u', $trimmed) === 1;
+            $looksLikeCode = !$hasPersian && (
+                preg_match('/^<\?php|^<form|^<input|^<p|^\$|\{|\}|;$/', $trimmed) === 1 ||
+                strpos($trimmed, 'echo ') !== false ||
+                strpos($trimmed, 'function ') !== false ||
+                strpos($trimmed, 'while ') !== false ||
+                strpos($trimmed, 'for ') !== false
+            );
+
+            if ($looksLikeCode) {
+                $codeLines[] = $line;
+            } elseif ($trimmed !== '') {
+                $promptLines[] = $trimmed;
+            }
+        }
+
+        if (count($promptLines) === 0 && count($codeLines) === 0) {
+            continue;
+        }
+
+        $results[] = [
+            'prompt' => implode("\n", $promptLines),
+            'code_block' => implode("\n", $codeLines),
+            'option_style' => $optionStyle,
+            'option_layout' => 'auto',
+            'opt1' => $options[0],
+            'opt2' => $options[1],
+            'opt3' => $options[2],
+            'opt4' => $options[3],
+            'score' => $score,
+            'blank_lines' => ($optionStyle === 'none') ? 2 : 0,
+        ];
+    }
+
+    return $results;
+}
+
+function render_exam_sheet_html($exam, $questions, $forWord = false, $interactive = false) {
+    $total = compute_total_score($questions);
+    $showHeader = !isset($exam['show_header']) || (int)$exam['show_header'] === 1;
+    $colTitle = trim((string)($exam['questions_column_title'] ?? ''));
+    if ($colTitle === '') $colTitle = 'سوالات';
+    $pageImages = [];
+    if (!empty($exam['page_images_json'])) {
+        $decodedImgs = json_decode((string)$exam['page_images_json'], true);
+        if (is_array($decodedImgs)) $pageImages = $decodedImgs;
+    }
+
+    $tblBorderAttr = $forWord ? ' border="1" cellspacing="0" cellpadding="4"' : '';
+    $noBorderAttr  = $forWord ? ' border="0" cellspacing="0" cellpadding="2"' : '';
+    $cellBdr = $forWord ? 'border:1px solid #000000;mso-border-alt:solid windowtext .5pt;' : '';
+    $noBdr   = $forWord ? 'border:none;mso-border-alt:none;' : '';
+    $midDivBdr = $forWord
+        ? 'border:none;mso-border-alt:none;border-left:1px solid #000000;mso-border-left-alt:solid windowtext .5pt;'
+        : 'border-left:1px solid #000000;';
+    $faFont  = "font-family:'B Mitra','B Nazanin',Tahoma,sans-serif;mso-bidi-font-family:'B Mitra';";
+    $enFont  = "font-family:'Courier New',Courier,monospace;";
+
+    ob_start();
+    ?>
+    <div class="sheet" id="<?= $interactive ? 'examSheetCanvas' : '' ?>" dir="rtl" style="<?= $forWord ? "width:100%;{$faFont}" : 'position:relative;' ?>">
+      <?php if (!$forWord && !$interactive && count($pageImages) > 0): ?>
+        <?php foreach ($pageImages as $pImg): ?>
+          <?php
+            $px = isset($pImg['x']) ? (float)$pImg['x'] : 8;
+            $py = isset($pImg['y']) ? (float)$pImg['y'] : 24;
+            $pw = isset($pImg['width']) ? (float)$pImg['width'] : 160;
+            $psrc = (string)($pImg['dataUrl'] ?? '');
+            if ($psrc === '') continue;
+          ?>
+          <img class="page-img" src="<?= htmlspecialchars($psrc, ENT_QUOTES, 'UTF-8') ?>" alt="<?= htmlspecialchars((string)($pImg['name'] ?? 'تصویر'), ENT_QUOTES, 'UTF-8') ?>" style="left:<?= $px ?>%;top:<?= $py ?>px;width:<?= $pw ?>px;" />
+        <?php endforeach; ?>
+      <?php elseif ($forWord && count($pageImages) > 0): ?>
+        <div style="margin-bottom:6px;text-align:center;">
+          <?php foreach ($pageImages as $pImg): ?>
+            <?php
+              $pw = isset($pImg['width']) ? (int)$pImg['width'] : 160;
+              $psrc = (string)($pImg['dataUrl'] ?? '');
+              if ($psrc === '') continue;
+            ?>
+            <img src="<?= htmlspecialchars($psrc, ENT_QUOTES, 'UTF-8') ?>" width="<?= $pw ?>" style="width:<?= $pw ?>px;height:auto;margin:4px;" />
+          <?php endforeach; ?>
+        </div>
+      <?php elseif ($interactive): ?>
+        <div id="pageImagesOverlayLayer"></div>
+      <?php endif; ?>
+
+      <?php if ($showHeader): ?>
+      <table class="hdr-table" dir="rtl"<?= $tblBorderAttr ?> style="<?= $forWord ? "width:100%;border-collapse:collapse;border:1px solid #000000;mso-border-alt:solid windowtext .5pt;{$faFont}" : '' ?>">
+        <colgroup>
+          <col style="width:12%"><col style="width:16%"><col style="width:18%">
+          <col style="width:18%"><col style="width:18%"><col style="width:18%">
+        </colgroup>
+        <tbody>
+          <tr>
+            <td class="right nowrap" style="<?= $cellBdr ?>text-align:right;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">نام :</td>
+            <td style="<?= $cellBdr ?>padding:4px 6px;">&nbsp;</td>
+            <td colspan="2" class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['province_office']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">شماره صندلی</td>
+            <td rowspan="4" class="stamp" style="<?= $cellBdr ?>text-align:center;vertical-align:middle;color:#888888;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= nl2br(htmlspecialchars($exam['stamp_text'], ENT_QUOTES, 'UTF-8')) ?></td>
+          </tr>
+          <tr>
+            <td class="right nowrap" style="<?= $cellBdr ?>text-align:right;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">نام خانوادگی:</td>
+            <td style="<?= $cellBdr ?>padding:4px 6px;">&nbsp;</td>
+            <td colspan="2" class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['district_office']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td rowspan="2" style="<?= $cellBdr ?>padding:4px 6px;">&nbsp;</td>
+          </tr>
+          <tr>
+            <td class="right nowrap" style="<?= $cellBdr ?>text-align:right;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">پایه و رشته :</td>
+            <td style="<?= $cellBdr ?>padding:4px 6px;">&nbsp;</td>
+            <td colspan="2" class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['school_and_shift']), ENT_QUOTES, 'UTF-8') ?></td>
+          </tr>
+          <tr>
+            <td class="right nowrap" style="<?= $cellBdr ?>text-align:right;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">نام درس:</td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= render_mixed_text($exam['course_name'], $forWord) ?></td>
+            <td colspan="2" class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['exam_title_and_year']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center nowrap" style="<?= $cellBdr ?>text-align:center;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">تاریخ : <?= render_safe_date($exam['exam_date'], $forWord) ?></td>
+          </tr>
+          <tr>
+            <td class="right nowrap" style="<?= $cellBdr ?>text-align:right;white-space:nowrap;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">نام دبیر:</td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['teacher_name']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">ساعت شروع : <?= htmlspecialchars(to_persian_digits($exam['start_time']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">مدت امتحان: <?= htmlspecialchars(to_persian_digits($exam['duration']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">تعداد صفحه : <?= htmlspecialchars(to_persian_digits($exam['total_pages']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:4px 6px;font-weight:bold;font-size:11pt;<?= $faFont ?>">صفحه: <?= htmlspecialchars(to_persian_digits($exam['page_number']), ENT_QUOTES, 'UTF-8') ?></td>
+          </tr>
+          <?php if ((int)$exam['show_grader_row'] === 1): ?>
+          <tr>
+            <td colspan="6" class="grader-cell" style="<?= $cellBdr ?>padding:0;">
+              <table class="grader-inner" dir="rtl"<?= $noBorderAttr ?> style="width:100%;border-collapse:collapse;<?= $noBdr ?>">
+                <tr>
+                  <td style="width:25%;<?= $noBdr ?>padding:5px 8px;text-align:right;vertical-align:top;font-size:10.5pt;font-weight:bold;<?= $faFont ?>"><div>نام مصحح :</div><div>تاریخ و امضاء:</div></td>
+                  <td class="grader-divider" style="width:25%;<?= $midDivBdr ?>padding:5px 8px;text-align:right;vertical-align:top;font-size:10.5pt;font-weight:bold;<?= $faFont ?>"><div>نمره با عدد:</div><div>نمره با حروف:</div></td>
+                  <td style="width:25%;<?= $noBdr ?>padding:5px 10px;text-align:right;vertical-align:top;font-size:10.5pt;font-weight:bold;<?= $faFont ?>"><div>نام مصحح :</div><div>تاریخ و امضاء:</div></td>
+                  <td style="width:25%;<?= $noBdr ?>padding:5px 8px;text-align:right;vertical-align:top;font-size:10.5pt;font-weight:bold;<?= $faFont ?>"><div>نمره با عدد:</div><div>نمره با حروف:</div></td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <?php endif; ?>
+        </tbody>
+      </table>
+      <?php endif; ?>
+
+      <?php if ($forWord && $showHeader): ?>
+        <div style="font-size:1pt;line-height:1pt;height:1pt;">&nbsp;</div>
+      <?php endif; ?>
+
+      <table class="q-table<?= $showHeader ? '' : ' q-table-nohdr' ?>" dir="rtl"<?= $tblBorderAttr ?> style="<?= $forWord ? "width:100%;border-collapse:collapse;border:1px solid #000000;mso-border-alt:solid windowtext .5pt;{$faFont}" : '' ?>">
+        <colgroup>
+          <col style="width:7%"><col style="width:85%"><col style="width:8%">
+        </colgroup>
+        <thead>
+          <tr style="background:#f8fafc;">
+            <th style="<?= $cellBdr ?>width:7%;background:#f8fafc;padding:6px;text-align:center;font-weight:bold;font-size:11.5pt;<?= $faFont ?>">ردیف</th>
+            <th style="<?= $cellBdr ?>width:85%;background:#f8fafc;padding:6px;text-align:center;font-weight:bold;font-size:11.5pt;<?= $faFont ?>"><?= render_mixed_text($colTitle, $forWord) ?></th>
+            <th style="<?= $cellBdr ?>width:8%;background:#f8fafc;padding:6px;text-align:center;font-weight:bold;font-size:11.5pt;<?= $faFont ?>">نمره</th>
+          </tr>
+        </thead>
+        <tbody>
+          <?php foreach ($questions as $idx => $q): ?>
+            <?php
+              $promptIsEn = is_primarily_english($q['prompt']);
+              $opts = [$q['opt1'], $q['opt2'], $q['opt3'], $q['opt4']];
+              $layout = resolve_option_layout($q['option_layout'], $opts);
+              $isEnOpts = ($q['option_style'] === 'abcd_en');
+              $labels = $isEnOpts ? ['a)', 'b)', 'c)', 'd)'] : ['الف)', 'ب)', 'ج)', 'د)'];
+            ?>
+            <tr class="q-row" style="page-break-inside:avoid;">
+              <td class="c-num" style="<?= $cellBdr ?>width:7%;text-align:center;vertical-align:middle;font-weight:bold;font-size:11.5pt;padding:6px 4px;<?= $faFont ?>"><?= to_persian_digits($idx + 1) ?></td>
+              <td class="c-body" style="<?= $cellBdr ?>width:85%;padding:8px 10px;vertical-align:top;font-size:11.5pt;line-height:1.6;<?= $faFont ?>">
+                <?php if (trim($q['prompt']) !== ''): ?>
+                  <?php if ($promptIsEn): ?>
+                    <div dir="ltr" class="q-prompt-en" style="text-align:left;<?= $enFont ?>font-size:10pt;font-weight:bold;"><?= nl2br(htmlspecialchars($q['prompt'], ENT_QUOTES, 'UTF-8')) ?></div>
+                  <?php else: ?>
+                    <div dir="rtl" class="q-prompt-fa" style="text-align:right;font-weight:bold;<?= $faFont ?>">
+                      <?php foreach (explode("\n", $q['prompt']) as $line): ?>
+                        <div><?= render_mixed_text($line, $forWord) ?></div>
+                      <?php endforeach; ?>
+                    </div>
+                  <?php endif; ?>
+                <?php endif; ?>
+
+                <?php if (trim($q['code_block']) !== ''): ?>
+                  <?php if ($forWord): ?>
+                    <div dir="ltr" style="text-align:left;<?= $enFont ?>font-size:10pt;line-height:1.4;margin:4px 0;white-space:pre-wrap;"><?= nl2br(str_replace(' ', '&nbsp;', htmlspecialchars($q['code_block'], ENT_QUOTES, 'UTF-8'))) ?></div>
+                  <?php else: ?>
+                    <pre dir="ltr" class="q-code"><?= htmlspecialchars($q['code_block'], ENT_QUOTES, 'UTF-8') ?></pre>
+                  <?php endif; ?>
+                <?php endif; ?>
+
+                <?php if ($q['option_style'] !== 'none'): ?>
+                  <table dir="<?= $isEnOpts ? 'ltr' : 'rtl' ?>" class="opts-tbl <?= $isEnOpts ? 'opts-en' : 'opts-fa' ?>"<?= $noBorderAttr ?> style="width:100%;margin-top:6px;border-collapse:collapse;<?= $noBdr ?><?= $isEnOpts ? $enFont : $faFont ?>">
+                    <?php if ($layout === 'row'): ?>
+                      <tr>
+                        <?php for ($i = 0; $i < 4; $i++): ?>
+                          <td style="width:25%;<?= $noBdr ?>padding:3px 4px;vertical-align:top;text-align:<?= $isEnOpts ? 'left' : 'right' ?>;<?= $isEnOpts ? $enFont . 'font-size:10pt;' : $faFont . 'font-size:11.5pt;' ?>">
+                            <b><?= $labels[$i] ?></b>
+                            <?= is_primarily_english($opts[$i]) ? '<span dir="ltr" style="' . $enFont . 'font-size:10pt;unicode-bidi:embed;">' . htmlspecialchars($opts[$i], ENT_QUOTES, 'UTF-8') . '</span>' : render_mixed_text($opts[$i], $forWord) ?>
+                          </td>
+                        <?php endfor; ?>
+                      </tr>
+                    <?php elseif ($layout === 'grid'): ?>
+                      <tr>
+                        <?php for ($i = 0; $i < 2; $i++): ?>
+                          <td style="width:50%;<?= $noBdr ?>padding:3px 4px;vertical-align:top;text-align:<?= $isEnOpts ? 'left' : 'right' ?>;<?= $isEnOpts ? $enFont . 'font-size:10pt;' : $faFont . 'font-size:11.5pt;' ?>">
+                            <b><?= $labels[$i] ?></b>
+                            <?= is_primarily_english($opts[$i]) ? '<span dir="ltr" style="' . $enFont . 'font-size:10pt;unicode-bidi:embed;">' . htmlspecialchars($opts[$i], ENT_QUOTES, 'UTF-8') . '</span>' : render_mixed_text($opts[$i], $forWord) ?>
+                          </td>
+                        <?php endfor; ?>
+                      </tr>
+                      <tr>
+                        <?php for ($i = 2; $i < 4; $i++): ?>
+                          <td style="width:50%;<?= $noBdr ?>padding:3px 4px;vertical-align:top;text-align:<?= $isEnOpts ? 'left' : 'right' ?>;<?= $isEnOpts ? $enFont . 'font-size:10pt;' : $faFont . 'font-size:11.5pt;' ?>">
+                            <b><?= $labels[$i] ?></b>
+                            <?= is_primarily_english($opts[$i]) ? '<span dir="ltr" style="' . $enFont . 'font-size:10pt;unicode-bidi:embed;">' . htmlspecialchars($opts[$i], ENT_QUOTES, 'UTF-8') . '</span>' : render_mixed_text($opts[$i], $forWord) ?>
+                          </td>
+                        <?php endfor; ?>
+                      </tr>
+                    <?php else: ?>
+                      <?php for ($i = 0; $i < 4; $i++): ?>
+                        <tr>
+                          <td style="<?= $noBdr ?>padding:3px 4px;vertical-align:top;text-align:<?= $isEnOpts ? 'left' : 'right' ?>;<?= $isEnOpts ? $enFont . 'font-size:10pt;' : $faFont . 'font-size:11.5pt;' ?>">
+                            <b><?= $labels[$i] ?></b>
+                            <?= is_primarily_english($opts[$i]) ? '<span dir="ltr" style="' . $enFont . 'font-size:10pt;unicode-bidi:embed;">' . htmlspecialchars($opts[$i], ENT_QUOTES, 'UTF-8') . '</span>' : render_mixed_text($opts[$i], $forWord) ?>
+                          </td>
+                        </tr>
+                      <?php endfor; ?>
+                    <?php endif; ?>
+                  </table>
+                <?php endif; ?>
+
+                <?php if ((int)$q['blank_lines'] > 0): ?>
+                  <div style="height: <?= (int)$q['blank_lines'] * 18 ?>px;"><?= str_repeat('<br>', (int)$q['blank_lines']) ?></div>
+                <?php endif; ?>
+              </td>
+              <td class="c-score" style="<?= $cellBdr ?>width:8%;text-align:center;vertical-align:middle;font-weight:bold;font-size:11.5pt;padding:6px 4px;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($q['score']), ENT_QUOTES, 'UTF-8') ?></td>
+            </tr>
+          <?php endforeach; ?>
+
+          <tr class="ftr">
+            <td style="<?= $cellBdr ?>">&nbsp;</td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:6px;font-weight:bold;font-size:11.5pt;<?= $faFont ?>"><?= htmlspecialchars(to_persian_digits($exam['footer_message']), ENT_QUOTES, 'UTF-8') ?></td>
+            <td class="center" style="<?= $cellBdr ?>text-align:center;padding:6px;font-weight:bold;font-size:11.5pt;<?= $faFont ?>"><?= $total ?></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <?php
+    return ob_get_clean();
+}
+
+function get_exam_sheet_css() {
+    return "
+    @page { size: A4 portrait; margin: 10mm; }
+    * { box-sizing: border-box; }
+    .sheet {
+      position: relative;
+      width: 210mm;
+      max-width: 100%;
+      margin: 0 auto;
+      background: #fff;
+      color: #000;
+      font-family: 'B Mitra', 'B Nazanin', Tahoma, sans-serif;
+    }
+    .page-img { position: absolute; z-index: 20; height: auto; display: block; }
+    .sheet table { width: 100%; border-collapse: collapse; }
+    .hdr-table, .hdr-table td { border: 1px solid #000; }
+    .hdr-table td { padding: 4px 8px; font-size: 13px; font-weight: bold; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .nowrap { white-space: nowrap; }
+    .stamp { color: #888; vertical-align: middle; text-align: center; }
+    .grader-cell { padding: 0 !important; }
+    .grader-inner td { border: none !important; width: 25%; font-size: 12px; font-weight: bold; padding: 5px 8px; vertical-align: top; }
+    .grader-inner td.grader-divider { border-left: 1px solid #000 !important; }
+    .q-table { border-left: 1px solid #000; border-right: 1px solid #000; border-bottom: 1px solid #000; }
+    .q-table.q-table-nohdr { border-top: 1px solid #000; }
+    .q-table th, .q-table td { border-left: 1px solid #000; border-bottom: 1px solid #000; }
+    .q-table th:last-child, .q-table td:last-child { border-left: none; }
+    .q-table th { background: #f8fafc; padding: 6px; font-size: 13.5px; }
+    .q-row { page-break-inside: avoid; break-inside: avoid; }
+    .c-num { width: 7%; text-align: center; vertical-align: middle; font-weight: bold; font-size: 13.5px; }
+    .c-body { width: 85%; padding: 8px 12px; vertical-align: top; font-size: 13.5px; line-height: 1.65; }
+    .c-score { width: 8%; text-align: center; vertical-align: middle; font-weight: bold; font-size: 13.5px; }
+    .q-prompt-fa { text-align: right; font-weight: bold; }
+    .q-prompt-en { text-align: left; font-family: 'Courier New', Courier, monospace; font-size: 12.5px; font-weight: bold; }
+    .en-inline { font-family: 'Courier New', Courier, monospace; font-size: 12.5px; font-weight: bold; }
+    .q-code { font-family: 'Courier New', Courier, monospace; font-size: 12.5px; line-height: 1.45; text-align: left; white-space: pre-wrap; margin: 6px 0; }
+    .opts-tbl { width: 100%; margin-top: 6px; border: none !important; }
+    .opts-tbl td { border: none !important; padding: 3px 4px; vertical-align: top; }
+    .opts-en { font-family: 'Courier New', Courier, monospace; font-size: 12.5px; text-align: left; }
+    .opts-fa { font-family: 'B Mitra', 'B Nazanin', Tahoma, sans-serif; font-size: 13.5px; text-align: right; }
+    .ftr td { border-bottom: none !important; padding: 6px; font-weight: bold; font-size: 13.5px; }
+    ";
+}

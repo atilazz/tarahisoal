@@ -1,0 +1,58 @@
+<?php
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/helpers.php';
+
+$examId = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
+$stmt = $pdo->prepare("SELECT * FROM exams WHERE id = ?");
+$stmt->execute([$examId]);
+$exam = $stmt->fetch();
+if (!$exam) die("آزمون یافت نشد.");
+
+$qStmt = $pdo->prepare("SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC");
+$qStmt->execute([$examId]);
+$questions = $qStmt->fetchAll();
+
+header("Content-Type: application/msword; charset=utf-8");
+header("Content-Disposition: attachment; filename=azmoon-{$examId}.doc");
+echo "\xEF\xBB\xBF";
+?>
+<html xmlns:v="urn:schemas-microsoft-com:vml"
+      xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns:m="http://schemas.microsoft.com/office/2004/12/omml"
+      xmlns="http://www.w3.org/TR/REC-html40" lang="fa" dir="rtl">
+<head>
+  <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page Section1 {
+      size: 210mm 297mm;
+      margin: 10mm 10mm 10mm 10mm;
+      mso-page-orientation: portrait;
+    }
+    div.Section1 { page: Section1; }
+    body {
+      margin: 0;
+      padding: 0;
+      direction: rtl;
+      font-family: 'B Mitra', 'B Nazanin', Tahoma, sans-serif;
+      mso-bidi-font-family: 'B Mitra';
+    }
+    p, div { margin: 0; padding: 0; }
+    table { border-collapse: collapse; }
+  </style>
+</head>
+<body>
+  <div class="Section1" dir="rtl">
+    <?= render_exam_sheet_html($exam, $questions, true) ?>
+  </div>
+</body>
+</html>

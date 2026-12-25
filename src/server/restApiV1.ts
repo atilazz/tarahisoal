@@ -1,0 +1,1173 @@
+import crypto from 'node:crypto';
+import type Database from 'better-sqlite3';
+import express, { type Express, type Request, type Response, type NextFunction } from 'express';
+import {
+  DEFAULT_USER_QUOTA_BYTES,
+  computeUserStorage,
+  hashPassword,
+  normalizeEmail,
+  normalizeIranMobile,
+  normalizeUsername,
+  verifyPassword,
+  type DbUserRow,
+} from './authModule.ts';
+import { PRESET_SARBARG } from '../data/examBuilderPresets.ts';
+import { DEFAULT_LANDING_SETTINGS, normalizeLandingSettings } from '../types/landingSettings.ts';
+import { APP_CHANGELOG } from '../data/changelog.ts';
+
+function sanitizeAzmoonHtml(raw: string): string {
+  return String(raw || '')
+    .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
+    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '');
+}
+
+interface ApiV1Request extends Request {
+  apiUser?: DbUserRow;
+  apiTokenHash?: string;
+}
+
+const API_VERSION = 'v0.89.0';
+const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
+const OTP_TTL_MS = 5 * 60 * 1000;
+
+function sha256Hex(raw: string): string {
+  return crypto.createHash('sha256').update(raw).digest('hex');
+}
+
+function isDemoOtpEnabled(): boolean {
+  return String(process.env.DEMO_OTP_ENABLED ?? 'true').toLowerCase() !== 'false';
+}
+
+function serializeApiUser(u: DbUserRow) {
+  return {
+    id: u.id,
+    username: u.username,
+    firstName: u.first_name,
+    lastName: u.last_name,
+    fullName: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.username || u.mobile || 'دبیر',
+    mobile: u.mobile,
+    email: u.email,
+    nationalCode: u.national_code,
+    jobTitle: u.job_title,
+    schoolName: u.school_name,
+    role: u.role,
+    plan: u.plan,
+    storageQuotaBytes: u.storage_quota_bytes,
+    createdAt: u.created_at,
+  };
+}
+
+function issueBearerToken(db: Database.Database, userId: string): { token: string; expiresAt: string } {
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = sha256Hex(token);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + TOKEN_TTL_MS).toISOString();
+  const id = `apiv1-${crypto.randomBytes(10).toString('hex')}`;
+  db.prepare(
+    `INSERT INTO user_sessions (id, user_id, token_hash, expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?)`
+  ).run(id, userId, tokenHash, expiresAt, now.toISOString());
+  return { token, expiresAt };
+}
+
+function extractBearerToken(req: Request): string {
+  const auth = String(req.headers.authorization || '').trim();
+  if (/^Bearer\s+/i.test(auth)) {
+    return auth.replace(/^Bearer\s+/i, '').trim();
+  }
+  return '';
+}
+
+function normalizeQuestionInput(raw: Record<string, unknown>, idx: number) {
+  const qType = String(raw.question_type || raw.type || '').toLowerCase().trim();
+  const prompt = String(raw.prompt ?? raw.question_text ?? '').trim().slice(0, 4000);
+  const codeBlock = String(raw.codeBlock ?? raw.code_block ?? raw.code_text ?? '').trim().slice(0, 8000);
+  const rawOpts = Array.isArray(raw.options) ? raw.options.map((o) => String(o ?? '').trim()) : [];
+
+  let optionStyle = String(raw.optionStyle ?? raw.option_style ?? '');
+  if (!optionStyle) {
+    if (qType === 'true_false') optionStyle = 'tf_fa';
+    else if (qType === 'multiple_choice' || rawOpts.some((o) => o.length > 0)) optionStyle = 'abcd_fa';
+    else optionStyle = 'none';
+  }
+  const options: [string, string, string, string] =
+    optionStyle === 'tf_fa'
+      ? ['صحیح', 'غلط', '', '']
+      : optionStyle === 'tf_en'
+        ? ['True', 'False', '', '']
+        : [rawOpts[0] ?? '', rawOpts[1] ?? '', rawOpts[2] ?? '', rawOpts[3] ?? ''];
+
+  const rawLayout = String(raw.optionLayout ?? raw.option_layout ?? raw.options_layout ?? 'auto');
+  const optionLayout = ['auto', 'row', 'grid', 'stack'].includes(rawLayout) ? rawLayout : 'auto';
+  const score = String(raw.score ?? '1').trim().slice(0, 16) || '1';
+  const blankLines = Math.min(30, Math.max(0, Math.round(Number(raw.blankLines ?? raw.blank_lines ?? raw.answer_lines ?? 0) || 0)));
+
+  let answerObj: Record<string, unknown> = {};
+  if (raw.answer && typeof raw.answer === 'object') {
+    answerObj = raw.answer as Record<string, unknown>;
+  } else if (raw.correct_answer !== undefined || raw.explanation !== undefined) {
+    const ca = String(raw.correct_answer ?? '').trim();
+    const expl = String(raw.explanation ?? '').trim();
+    if (optionStyle !== 'none') {
+      const matchIdx = options.findIndex((o) => o.trim() === ca && ca.length > 0);
+      answerObj = {
+        kind: 'mcq',
+        correctOption: matchIdx >= 0 ? matchIdx : null,
+        answerText: expl,
+      };
+    } else {
+      answerObj = {
+        kind: 'descriptive',
+        answerText: [ca, expl].filter(Boolean).join('\n'),
+      };
+    }
+  }
+
+  const rawBodyHtml = String(raw.bodyHtml ?? raw.body_html ?? '').trim();
+  const bodyHtml = rawBodyHtml ? sanitizeAzmoonHtml(rawBodyHtml) : '';
+
+  if (typeof raw.answer_html === 'string' && raw.answer_html.trim()) {
+    answerObj = { ...answerObj, answerHtml: sanitizeAzmoonHtml(raw.answer_html) };
+  } else if (typeof answerObj.answerHtml === 'string' && answerObj.answerHtml.trim()) {
+    answerObj = { ...answerObj, answerHtml: sanitizeAzmoonHtml(answerObj.answerHtml) };
+  }
+
+  const rowLabel = String(raw.rowLabel ?? raw.row_label ?? '').trim().slice(0, 16);
+  return {
+    id: String(raw.id || `q-${Date.now()}-${idx}-${crypto.randomBytes(3).toString('hex')}`),
+    rowLabel,
+    prompt,
+    bodyHtml,
+    codeBlock,
+    optionStyle,
+    optionLayout,
+    options,
+    score,
+    blankLines,
+    images: Array.isArray(raw.images) ? raw.images : [],
+    imageLayout: String(raw.imageLayout ?? 'row'),
+    afterImagesText: String(raw.afterImagesText ?? ''),
+    afterImagesPosition: raw.afterImagesPosition === 'beside' ? 'beside' : 'below',
+    tables: Array.isArray(raw.tables) ? raw.tables : [],
+    matching: raw.matching && typeof raw.matching === 'object' ? raw.matching : {},
+    answer: answerObj,
+  };
+}
+
+export function registerRestApiV1(app: Express, db: Database.Database): void {
+  const router = express.Router();
+
+  // Safe headers for mobile & REST clients (never wildcard origin + credentials)
+  router.use((req: Request, res: Response, next: NextFunction) => {
+    const origin = req.headers.origin;
+    if (origin && /^https?:\/\//i.test(origin)) {
+      res.setHeader('Access-Control-Allow-Origin', origin);
+      res.setHeader('Vary', 'Origin');
+    }
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept');
+    if (req.method === 'OPTIONS') {
+      res.status(204).end();
+      return;
+    }
+    next();
+  });
+
+  const requireBearer = (req: ApiV1Request, res: Response, next: NextFunction) => {
+    const rawToken = extractBearerToken(req);
+    if (!rawToken) {
+      res.status(401).json({ ok: false, error: 'توکن احراز هویت (Bearer Token) ارسال نشده است.' });
+      return;
+    }
+    const tokenHash = sha256Hex(rawToken);
+    const session = db
+      .prepare(
+        `SELECT s.user_id, s.expires_at, u.*
+         FROM user_sessions s
+         JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ?
+         LIMIT 1`
+      )
+      .get(tokenHash) as (DbUserRow & { expires_at: string }) | undefined;
+
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+      res.status(401).json({ ok: false, error: 'نشست شما منقضی شده است. لطفاً مجدداً وارد شوید.' });
+      return;
+    }
+    req.apiUser = session;
+    req.apiTokenHash = tokenHash;
+    next();
+  };
+
+  // 1. Health check (also used by Android Settings "Test Server Connection")
+  router.get('/health', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      service: 'tarrah-soal-rest-api',
+      apiVersion: 'v1',
+      appVersion: API_VERSION,
+      serverTime: new Date().toISOString(),
+    });
+  });
+
+  // 2. Auth: Request OTP
+  router.post('/auth/request-otp', (req: Request, res: Response) => {
+    const targetRaw = String((req.body as { target?: unknown })?.target || '').trim();
+    const mobile = normalizeIranMobile(targetRaw);
+    const email = mobile ? '' : normalizeEmail(targetRaw);
+    if (!mobile && !email) {
+      res.status(400).json({ ok: false, error: 'شماره موبایل یا ایمیل معتبر وارد کنید.' });
+      return;
+    }
+    const target = mobile || email;
+    const code = isDemoOtpEnabled() ? '9999' : String(Math.floor(100000 + Math.random() * 900000));
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + OTP_TTL_MS).toISOString();
+    const id = `otp-${crypto.randomBytes(8).toString('hex')}`;
+    db.prepare(
+      `INSERT INTO verification_codes (id, purpose, target, code_hash, user_id, expires_at, used_at, created_at)
+       VALUES (?, 'login_api', ?, ?, '', ?, '', ?)`
+    ).run(id, target, sha256Hex(code), expiresAt, now.toISOString());
+
+    res.json({
+      ok: true,
+      target,
+      expiresInSeconds: 300,
+      demoMode: isDemoOtpEnabled(),
+      message: isDemoOtpEnabled()
+        ? 'کد تایید آزمایشی ارسال شد (کد: 9999).'
+        : 'کد تایید برای شما ارسال شد.',
+    });
+  });
+
+  // 3. Auth: Verify OTP -> issue Bearer Token
+  router.post('/auth/verify-otp', (req: Request, res: Response) => {
+    const body = (req.body || {}) as { target?: unknown; code?: unknown; firstName?: unknown; lastName?: unknown };
+    const targetRaw = String(body.target || '').trim();
+    const code = String(body.code || '').trim();
+    const mobile = normalizeIranMobile(targetRaw);
+    const email = mobile ? '' : normalizeEmail(targetRaw);
+    const target = mobile || email;
+    if (!target || !code) {
+      res.status(400).json({ ok: false, error: 'شماره موبایل/ایمیل و کد تایید الزامی است.' });
+      return;
+    }
+
+    let valid = false;
+    if (isDemoOtpEnabled() && code === '9999') {
+      valid = true;
+    } else {
+      const row = db
+        .prepare(
+          `SELECT id, expires_at FROM verification_codes
+           WHERE target = ? AND code_hash = ? AND used_at = ''
+           ORDER BY created_at DESC LIMIT 1`
+        )
+        .get(target, sha256Hex(code)) as { id: string; expires_at: string } | undefined;
+      if (row && new Date(row.expires_at).getTime() >= Date.now()) {
+        valid = true;
+        db.prepare('UPDATE verification_codes SET used_at = ? WHERE id = ?').run(new Date().toISOString(), row.id);
+      }
+    }
+
+    if (!valid) {
+      res.status(401).json({ ok: false, error: 'کد تایید نادرست یا منقضی شده است.' });
+      return;
+    }
+
+    let user = (mobile
+      ? db.prepare('SELECT * FROM users WHERE mobile = ? LIMIT 1').get(mobile)
+      : db.prepare('SELECT * FROM users WHERE lower(email) = ? LIMIT 1').get(email)) as DbUserRow | undefined;
+
+    if (!user) {
+      const now = new Date().toISOString();
+      const newId = `user-${crypto.randomBytes(8).toString('hex')}`;
+      const uname = mobile ? `u${mobile.slice(-8)}` : email.split('@')[0].slice(0, 24);
+      db.prepare(
+        `INSERT INTO users (id, username, password_hash, first_name, last_name, mobile, email, role, plan, storage_quota_bytes, created_at, updated_at)
+         VALUES (?, ?, '', ?, ?, ?, ?, 'teacher', 'free', ?, ?, ?)`
+      ).run(
+        newId,
+        uname,
+        String(body.firstName || 'دبیر').trim().slice(0, 60),
+        String(body.lastName || '').trim().slice(0, 60),
+        mobile,
+        email,
+        DEFAULT_USER_QUOTA_BYTES,
+        now,
+        now
+      );
+      user = db.prepare('SELECT * FROM users WHERE id = ?').get(newId) as DbUserRow;
+    }
+
+    const { token, expiresAt } = issueBearerToken(db, user.id);
+    res.json({ ok: true, token, expiresAt, user: serializeApiUser(user) });
+  });
+
+  // 4. Auth: Password Login
+  router.post('/auth/login', (req: Request, res: Response) => {
+    const body = (req.body || {}) as { identifier?: unknown; username?: unknown; password?: unknown };
+    const ident = String(body.identifier ?? body.username ?? '').trim();
+    const password = String(body.password ?? '');
+    if (!ident || !password) {
+      res.status(400).json({ ok: false, error: 'نام کاربری و رمز عبور الزامی است.' });
+      return;
+    }
+    const mobile = normalizeIranMobile(ident);
+    const email = normalizeEmail(ident);
+    const uname = normalizeUsername(ident);
+
+    const user = db
+      .prepare(
+        `SELECT * FROM users
+         WHERE lower(username) = ? OR (mobile != '' AND mobile = ?) OR (email != '' AND lower(email) = ?)
+         LIMIT 1`
+      )
+      .get(uname, mobile || '__none__', email || '__none__') as DbUserRow | undefined;
+
+    if (!user || !user.password_hash || !verifyPassword(password, user.password_hash)) {
+      res.status(401).json({ ok: false, error: 'نام کاربری یا رمز عبور اشتباه است.' });
+      return;
+    }
+
+    const { token, expiresAt } = issueBearerToken(db, user.id);
+    res.json({ ok: true, token, expiresAt, user: serializeApiUser(user) });
+  });
+
+  // 5. Auth: Register
+  router.post('/auth/register', (req: Request, res: Response) => {
+    const body = (req.body || {}) as {
+      username?: unknown;
+      password?: unknown;
+      firstName?: unknown;
+      lastName?: unknown;
+      mobile?: unknown;
+      email?: unknown;
+    };
+    const username = normalizeUsername(String(body.username || ''));
+    const password = String(body.password || '');
+    const mobile = normalizeIranMobile(String(body.mobile || ''));
+    const email = normalizeEmail(String(body.email || ''));
+    if (username.length < 3 || password.length < 6) {
+      res.status(400).json({ ok: false, error: 'نام کاربری حداقل ۳ کاراکتر و رمز عبور حداقل ۶ کاراکتر باشد.' });
+      return;
+    }
+    const dup = db
+      .prepare('SELECT id FROM users WHERE lower(username) = ? LIMIT 1')
+      .get(username) as { id: string } | undefined;
+    if (dup) {
+      res.status(409).json({ ok: false, error: 'این نام کاربری قبلاً ثبت شده است.' });
+      return;
+    }
+
+    const now = new Date().toISOString();
+    const id = `user-${crypto.randomBytes(8).toString('hex')}`;
+    db.prepare(
+      `INSERT INTO users (id, username, password_hash, first_name, last_name, mobile, email, role, plan, storage_quota_bytes, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'teacher', 'free', ?, ?, ?)`
+    ).run(
+      id,
+      username,
+      hashPassword(password),
+      String(body.firstName || 'دبیر').trim().slice(0, 60),
+      String(body.lastName || '').trim().slice(0, 60),
+      mobile,
+      email,
+      DEFAULT_USER_QUOTA_BYTES,
+      now,
+      now
+    );
+    const user = db.prepare('SELECT * FROM users WHERE id = ?').get(id) as DbUserRow;
+    const { token, expiresAt } = issueBearerToken(db, user.id);
+    res.status(201).json({ ok: true, token, expiresAt, user: serializeApiUser(user) });
+  });
+
+  // 6. Auth: Me & Logout
+  router.get('/auth/me', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const storage = computeUserStorage(db, user.id, user.role, user.storage_quota_bytes);
+    res.json({ ok: true, user: serializeApiUser(user), storage });
+  });
+
+  router.put('/auth/me', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const body = (req.body || {}) as {
+      firstName?: unknown;
+      lastName?: unknown;
+      email?: unknown;
+      mobile?: unknown;
+      jobTitle?: unknown;
+      schoolName?: unknown;
+      password?: unknown;
+    };
+    const nextFirst = typeof body.firstName === 'string' ? body.firstName.trim().slice(0, 60) : user.first_name;
+    const nextLast = typeof body.lastName === 'string' ? body.lastName.trim().slice(0, 60) : user.last_name;
+    const nextEmail = typeof body.email === 'string' ? normalizeEmail(body.email) : user.email;
+    const nextMobile = typeof body.mobile === 'string' ? (normalizeIranMobile(body.mobile) || user.mobile) : user.mobile;
+    const nextJob = typeof body.jobTitle === 'string' ? body.jobTitle.trim().slice(0, 80) : user.job_title;
+    const nextSchool = typeof body.schoolName === 'string' ? body.schoolName.trim().slice(0, 120) : user.school_name;
+    const nextPass =
+      typeof body.password === 'string' && body.password.length >= 6
+        ? hashPassword(body.password)
+        : user.password_hash;
+    db.prepare(
+      `UPDATE users SET first_name = ?, last_name = ?, email = ?, mobile = ?, job_title = ?, school_name = ?, password_hash = ?, updated_at = ?
+       WHERE id = ?`
+    ).run(nextFirst, nextLast, nextEmail, nextMobile, nextJob, nextSchool, nextPass, new Date().toISOString(), user.id);
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(user.id) as DbUserRow;
+    res.json({ ok: true, user: serializeApiUser(updated) });
+  });
+
+  router.post('/auth/logout', requireBearer, (req: ApiV1Request, res: Response) => {
+    if (req.apiTokenHash) {
+      db.prepare('DELETE FROM user_sessions WHERE token_hash = ?').run(req.apiTokenHash);
+    }
+    res.json({ ok: true });
+  });
+
+  // 7. Exams CRUD
+  router.get('/exams', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const rows =
+      user.role === 'super_admin'
+        ? db
+            .prepare(
+              `SELECT e.id, e.title, e.header_json, e.owner_user_id, e.is_public, e.created_at, e.updated_at,
+                      (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count
+               FROM exams e ORDER BY e.updated_at DESC LIMIT 200`
+            )
+            .all()
+        : db
+            .prepare(
+              `SELECT e.id, e.title, e.header_json, e.owner_user_id, e.is_public, e.created_at, e.updated_at,
+                      (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count
+               FROM exams e WHERE e.owner_user_id = ? ORDER BY e.updated_at DESC LIMIT 200`
+            )
+            .all(user.id);
+
+    const exams = (rows as Array<Record<string, unknown>>).map((r) => {
+      let header: Record<string, unknown> = {};
+      try {
+        header = JSON.parse(String(r.header_json || '{}'));
+      } catch {
+        header = {};
+      }
+      return {
+        id: String(r.id),
+        title: String(r.title),
+        courseName: String(header.courseName || ''),
+        gradeLevel: String(header.gradeLevel || ''),
+        examDate: String(header.examDate || ''),
+        headerTemplate: String(header.headerTemplate || 'classic'),
+        examGrade: String((header as Record<string, unknown>).examGrade || ''),
+        examTerm: String((header as Record<string, unknown>).examTerm || ''),
+        examTrack: String((header as Record<string, unknown>).examTrack || ''),
+        examDensity: String(header.examDensity || 'normal'),
+        digitMode: String(header.digitMode || 'auto'),
+        isPublic: Number(r.is_public) === 1,
+        questionCount: Number(r.question_count || 0),
+        updatedAt: String(r.updated_at || ''),
+      };
+    });
+    res.json({ ok: true, exams });
+  });
+
+  router.post('/exams', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const body = (req.body || {}) as { title?: unknown; header?: unknown; questions?: unknown[] };
+    const title = String(body.title || 'آزمون جدید').trim().slice(0, 160) || 'آزمون جدید';
+    const header =
+      body.header && typeof body.header === 'object'
+        ? { ...PRESET_SARBARG.header, ...(body.header as Record<string, unknown>) }
+        : { ...PRESET_SARBARG.header };
+    const now = new Date().toISOString();
+    const examId = `exam-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const hdrRec = header as Record<string, unknown>;
+    const examGrade = String(hdrRec.examGrade || '').trim().slice(0, 60);
+    const examTerm = String(hdrRec.examTerm || '').trim().slice(0, 60);
+    const examTrack = String(hdrRec.examTrack || '').trim().slice(0, 60);
+
+    db.prepare(
+      `INSERT INTO exams (id, title, header_json, exam_grade, exam_term, exam_track, owner_user_id, is_public, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+    ).run(examId, title, JSON.stringify(header), examGrade, examTerm, examTrack, user.id, now, now);
+
+    const rawQs = Array.isArray(body.questions) ? body.questions : [];
+    const insQ = db.prepare(
+      `INSERT INTO questions (id, exam_id, sort_order, prompt, code_block, option_style, option_layout, options_json, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json, body_html)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+    rawQs.slice(0, 150).forEach((item, idx) => {
+      if (!item || typeof item !== 'object') return;
+      const nq = normalizeQuestionInput(item as Record<string, unknown>, idx);
+      insQ.run(
+        nq.id,
+        examId,
+        idx,
+        nq.prompt,
+        nq.codeBlock,
+        nq.optionStyle,
+        nq.optionLayout,
+        JSON.stringify(nq.options),
+        nq.score,
+        nq.blankLines,
+        JSON.stringify(nq.images),
+        nq.imageLayout,
+        nq.afterImagesText,
+        nq.afterImagesPosition,
+        JSON.stringify(nq.tables),
+        JSON.stringify(nq.matching),
+        JSON.stringify(nq.answer),
+        nq.bodyHtml
+      );
+    });
+
+    res.status(201).json({ ok: true, id: examId, title, header, updatedAt: now });
+  });
+
+  router.get('/exams/:id', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT * FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as Record<string, unknown> | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    const isOwner = String(exam.owner_user_id) === user.id || user.role === 'super_admin';
+    if (!isOwner && Number(exam.is_public) !== 1) {
+      res.status(403).json({ ok: false, error: 'شما مجوز مشاهده این آزمون را ندارید.' });
+      return;
+    }
+
+    const qRows = db
+      .prepare('SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC')
+      .all(req.params.id) as Array<Record<string, unknown>>;
+
+    const questions = qRows.map((r) => {
+      const cleanBodyHtml = r.body_html ? sanitizeAzmoonHtml(String(r.body_html)) : '';
+      return {
+        id: String(r.id),
+        sortOrder: Number(r.sort_order || 0),
+        prompt: String(r.prompt || ''),
+        ...(cleanBodyHtml ? { bodyHtml: cleanBodyHtml, body_html: cleanBodyHtml } : {}),
+        codeBlock: String(r.code_block || ''),
+        optionStyle: String(r.option_style || 'none'),
+        optionLayout: String(r.option_layout || 'auto'),
+        options: (() => {
+          try {
+            return JSON.parse(String(r.options_json || '["","","",""]'));
+          } catch {
+            return ['', '', '', ''];
+          }
+        })(),
+        score: String(r.score || '1'),
+        blankLines: Number(r.blank_lines || 0),
+        matching: (() => {
+          try {
+            return JSON.parse(String(r.matching_json || '{}'));
+          } catch {
+            return {};
+          }
+        })(),
+        answer: (() => {
+          try {
+            return JSON.parse(String(r.answer_json || '{}'));
+          } catch {
+            return {};
+          }
+        })(),
+      };
+    });
+
+    res.json({
+      ok: true,
+      exam: {
+        id: String(exam.id),
+        title: String(exam.title),
+        header: (() => {
+          try {
+            return JSON.parse(String(exam.header_json || '{}'));
+          } catch {
+            return {};
+          }
+        })(),
+        isPublic: Number(exam.is_public) === 1,
+        questions,
+        updatedAt: String(exam.updated_at || ''),
+      },
+    });
+  });
+
+  router.put('/exams/:id', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, title, header_json, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; title: string; header_json: string; owner_user_id: string } | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    if (exam.owner_user_id !== user.id && user.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'شما مجوز ویرایش این آزمون را ندارید.' });
+      return;
+    }
+
+    const body = (req.body || {}) as { title?: unknown; header?: unknown; isPublic?: unknown };
+    const nextTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 160) : exam.title;
+    let curHeader: Record<string, unknown> = {};
+    try {
+      curHeader = JSON.parse(exam.header_json || '{}');
+    } catch {
+      curHeader = {};
+    }
+    const nextHeader =
+      body.header && typeof body.header === 'object'
+        ? { ...curHeader, ...(body.header as Record<string, unknown>) }
+        : curHeader;
+    const now = new Date().toISOString();
+
+    const nextGrade = String(nextHeader.examGrade || '').trim().slice(0, 60);
+    const nextTerm = String(nextHeader.examTerm || '').trim().slice(0, 60);
+    const nextTrack = String(nextHeader.examTrack || '').trim().slice(0, 60);
+
+    if (typeof body.isPublic === 'boolean') {
+      db.prepare(
+        'UPDATE exams SET title = ?, header_json = ?, exam_grade = ?, exam_term = ?, exam_track = ?, is_public = ?, updated_at = ? WHERE id = ?'
+      ).run(nextTitle, JSON.stringify(nextHeader), nextGrade, nextTerm, nextTrack, body.isPublic ? 1 : 0, now, exam.id);
+    } else {
+      db.prepare(
+        'UPDATE exams SET title = ?, header_json = ?, exam_grade = ?, exam_term = ?, exam_track = ?, updated_at = ? WHERE id = ?'
+      ).run(nextTitle, JSON.stringify(nextHeader), nextGrade, nextTerm, nextTrack, now, exam.id);
+    }
+
+    res.json({ ok: true, id: exam.id, title: nextTitle, header: nextHeader, updatedAt: now });
+  });
+
+  router.delete('/exams/:id', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    if (exam.owner_user_id !== user.id && user.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'شما مجوز حذف این آزمون را ندارید.' });
+      return;
+    }
+    db.prepare('DELETE FROM exams WHERE id = ?').run(exam.id);
+    res.json({ ok: true, deleted: true });
+  });
+
+  // 8. Questions CRUD + AI JSON Import
+  router.post('/exams/:id/questions', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    if (exam.owner_user_id !== user.id && user.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'شما مجوز افزودن سؤال به این آزمون را ندارید.' });
+      return;
+    }
+
+    const maxRow = db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM questions WHERE exam_id = ?')
+      .get(exam.id) as { maxOrder: number };
+    const nextOrder = (maxRow?.maxOrder ?? -1) + 1;
+    const nq = normalizeQuestionInput((req.body || {}) as Record<string, unknown>, nextOrder);
+    if (!nq.prompt && !nq.codeBlock && !nq.bodyHtml) {
+      res.status(400).json({ ok: false, error: 'متن سؤال نمی‌تواند خالی باشد.' });
+      return;
+    }
+
+    db.prepare(
+      `INSERT INTO questions (id, exam_id, sort_order, prompt, code_block, option_style, option_layout, options_json, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json, body_html, row_label)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      nq.id,
+      exam.id,
+      nextOrder,
+      nq.prompt,
+      nq.codeBlock,
+      nq.optionStyle,
+      nq.optionLayout,
+      JSON.stringify(nq.options),
+      nq.score,
+      nq.blankLines,
+      JSON.stringify(nq.images),
+      nq.imageLayout,
+      nq.afterImagesText,
+      nq.afterImagesPosition,
+      JSON.stringify(nq.tables),
+      JSON.stringify(nq.matching),
+      JSON.stringify(nq.answer),
+      nq.bodyHtml,
+      nq.rowLabel
+    );
+    db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
+    res.status(201).json({ ok: true, question: nq });
+  });
+
+  router.put('/exams/:id/questions/:qid', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam || (exam.owner_user_id !== user.id && user.role !== 'super_admin')) {
+      res.status(403).json({ ok: false, error: 'دسترسی غیرمجاز یا آزمون یافت نشد.' });
+      return;
+    }
+    const existing = db
+      .prepare('SELECT id FROM questions WHERE id = ? AND exam_id = ? LIMIT 1')
+      .get(req.params.qid, exam.id) as { id: string } | undefined;
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'سؤال یافت نشد.' });
+      return;
+    }
+    const nq = normalizeQuestionInput({ ...(req.body as Record<string, unknown>), id: existing.id }, 0);
+    db.prepare(
+      `UPDATE questions
+       SET prompt = ?, code_block = ?, option_style = ?, option_layout = ?, options_json = ?, score = ?, blank_lines = ?, matching_json = ?, answer_json = ?, body_html = ?, row_label = ?
+       WHERE id = ? AND exam_id = ?`
+    ).run(
+      nq.prompt,
+      nq.codeBlock,
+      nq.optionStyle,
+      nq.optionLayout,
+      JSON.stringify(nq.options),
+      nq.score,
+      nq.blankLines,
+      JSON.stringify(nq.matching),
+      JSON.stringify(nq.answer),
+      nq.bodyHtml,
+      nq.rowLabel,
+      existing.id,
+      exam.id
+    );
+    db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
+    res.json({ ok: true, question: nq });
+  });
+
+  router.delete('/exams/:id/questions/:qid', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam || (exam.owner_user_id !== user.id && user.role !== 'super_admin')) {
+      res.status(403).json({ ok: false, error: 'دسترسی غیرمجاز یا آزمون یافت نشد.' });
+      return;
+    }
+    db.prepare('DELETE FROM questions WHERE id = ? AND exam_id = ?').run(req.params.qid, exam.id);
+    db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
+    res.json({ ok: true, deleted: true });
+  });
+
+  router.post('/exams/:id/import-json', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const exam = db
+      .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
+      .get(req.params.id) as { id: string; owner_user_id: string } | undefined;
+    if (!exam || (exam.owner_user_id !== user.id && user.role !== 'super_admin')) {
+      res.status(403).json({ ok: false, error: 'دسترسی غیرمجاز یا آزمون یافت نشد.' });
+      return;
+    }
+    const rawBody = req.body as { questions?: unknown[] } | unknown[];
+    const items = Array.isArray(rawBody)
+      ? rawBody
+      : Array.isArray(rawBody?.questions)
+        ? rawBody.questions
+        : [];
+    if (items.length === 0) {
+      res.status(400).json({ ok: false, error: 'آرایه سؤالات JSON خالی یا نامعتبر است.' });
+      return;
+    }
+
+    const maxRow = db
+      .prepare('SELECT COALESCE(MAX(sort_order), -1) AS maxOrder FROM questions WHERE exam_id = ?')
+      .get(exam.id) as { maxOrder: number };
+    const startOrder = (maxRow?.maxOrder ?? -1) + 1;
+    const insQ = db.prepare(
+      `INSERT INTO questions (id, exam_id, sort_order, prompt, code_block, option_style, option_layout, options_json, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json, body_html, row_label)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    );
+
+    let importedCount = 0;
+    const tx = db.transaction(() => {
+      items.slice(0, 120).forEach((item, idx) => {
+        if (!item || typeof item !== 'object') return;
+        const nq = normalizeQuestionInput(item as Record<string, unknown>, startOrder + idx);
+        if (!nq.prompt && !nq.codeBlock && !nq.bodyHtml) return;
+        insQ.run(
+          nq.id,
+          exam.id,
+          startOrder + idx,
+          nq.prompt,
+          nq.codeBlock,
+          nq.optionStyle,
+          nq.optionLayout,
+          JSON.stringify(nq.options),
+          nq.score,
+          nq.blankLines,
+          JSON.stringify(nq.images),
+          nq.imageLayout,
+          nq.afterImagesText,
+          nq.afterImagesPosition,
+          JSON.stringify(nq.tables),
+          JSON.stringify(nq.matching),
+          JSON.stringify(nq.answer),
+          nq.bodyHtml,
+          nq.rowLabel
+        );
+        importedCount++;
+      });
+      db.prepare('UPDATE exams SET updated_at = ? WHERE id = ?').run(new Date().toISOString(), exam.id);
+    });
+    tx();
+    res.status(201).json({ ok: true, importedCount });
+  });
+
+  // 9. Public Question Bank & Clone
+  router.get('/public-bank', requireBearer, (req: ApiV1Request, res: Response) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const gradeFilter = String(req.query.examGrade || req.query.exam_grade || '').trim();
+    const termFilter = String(req.query.examTerm || req.query.exam_term || '').trim();
+    const trackFilter = String(req.query.examTrack || req.query.exam_track || '').trim();
+    const rows = db
+      .prepare(
+        `SELECT e.id, e.title, e.header_json, e.exam_grade, e.exam_term, e.exam_track, e.updated_at,
+                (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count
+         FROM exams e WHERE e.is_public = 1 ORDER BY e.updated_at DESC LIMIT 200`
+      )
+      .all() as Array<Record<string, unknown>>;
+
+    const items = rows
+      .map((r) => {
+        let header: Record<string, unknown> = {};
+        try {
+          header = JSON.parse(String(r.header_json || '{}'));
+        } catch {
+          header = {};
+        }
+        const examGrade = String(r.exam_grade || header.examGrade || '').trim();
+        const examTerm = String(r.exam_term || header.examTerm || '').trim();
+        const examTrack = String(r.exam_track || header.examTrack || '').trim();
+        return {
+          id: String(r.id),
+          title: String(r.title),
+          courseName: String(header.courseName || ''),
+          gradeLevel: String(header.gradeLevel || ''),
+          examGrade,
+          examTerm,
+          examTrack,
+          questionCount: Number(r.question_count || 0),
+          updatedAt: String(r.updated_at || ''),
+        };
+      })
+      .filter((it) => {
+        if (gradeFilter && it.examGrade !== gradeFilter) return false;
+        if (termFilter && it.examTerm !== termFilter) return false;
+        if (trackFilter && it.examTrack !== trackFilter) return false;
+        if (!q) return true;
+        return `${it.title} ${it.courseName} ${it.gradeLevel} ${it.examGrade} ${it.examTerm} ${it.examTrack}`
+          .toLowerCase()
+          .includes(q);
+      });
+
+    res.json({ ok: true, items });
+  });
+
+  router.post('/public-bank/:id/clone', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const src = db
+      .prepare('SELECT * FROM exams WHERE id = ? AND is_public = 1 LIMIT 1')
+      .get(req.params.id) as Record<string, unknown> | undefined;
+    if (!src) {
+      res.status(404).json({ ok: false, error: 'آزمون عمومی یافت نشد.' });
+      return;
+    }
+    const newId = `exam-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+    const now = new Date().toISOString();
+    const qRows = db
+      .prepare('SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC')
+      .all(req.params.id) as Array<Record<string, unknown>>;
+
+    const tx = db.transaction(() => {
+      db.prepare(
+        `INSERT INTO exams (id, title, header_json, exam_grade, exam_term, exam_track, owner_user_id, is_public, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+      ).run(
+        newId,
+        `${String(src.title)} (کپی)`,
+        String(src.header_json || '{}'),
+        String(src.exam_grade || ''),
+        String(src.exam_term || ''),
+        String(src.exam_track || ''),
+        user.id,
+        now,
+        now
+      );
+
+      const insQ = db.prepare(
+        `INSERT INTO questions (id, exam_id, sort_order, prompt, code_block, option_style, option_layout, options_json, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json, body_html)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      );
+      qRows.forEach((qr, idx) => {
+        insQ.run(
+          `q-${Date.now()}-${idx}-${crypto.randomBytes(3).toString('hex')}`,
+          newId,
+          idx,
+          String(qr.prompt || ''),
+          String(qr.code_block || ''),
+          String(qr.option_style || 'none'),
+          String(qr.option_layout || 'auto'),
+          String(qr.options_json || '["","","",""]'),
+          String(qr.score || '1'),
+          Number(qr.blank_lines || 0),
+          String(qr.images_json || '[]'),
+          String(qr.image_layout || 'row'),
+          String(qr.after_images_text || ''),
+          String(qr.after_images_position || 'below'),
+          String(qr.tables_json || '[]'),
+          String(qr.matching_json || '{}'),
+          String(qr.answer_json || '{}'),
+          String(qr.body_html || '')
+        );
+      });
+    });
+    tx();
+    res.status(201).json({ ok: true, id: newId, questionCount: qRows.length });
+  });
+
+  // 10. Plans Catalog & Landing Settings (shared between Web & Android billing)
+  router.get('/plans', (_req: Request, res: Response) => {
+    res.json({
+      ok: true,
+      plans: [
+        {
+          id: 'free',
+          name: 'معلم عادی (رایگان)',
+          priceRials: 0,
+          priceDisplay: 'رایگان',
+          period: 'همیشگی',
+          quotaMb: 10,
+          featured: false,
+          features: [
+            'طراحی نامحدود سؤالات ۵ گانه',
+            '۱۱ قالب سربرگ رسمی و مدرن A4',
+            'ورود JSON با پرامپت هوش مصنوعی',
+            'خروجی Word و PDF استاندارد',
+          ],
+        },
+        {
+          id: 'pro',
+          name: 'پلن حرفه‌ای دبیران',
+          priceRials: 1900000,
+          priceDisplay: '۱۹۰,۰۰۰ تومان',
+          period: 'ماهانه',
+          quotaMb: 50,
+          featured: true,
+          features: [
+            '۵۰ مگابایت فضای ذخیره تصاویر و نمودارها',
+            'دسترسی کامل به بانک عمومی و تمپلیت‌ها',
+            'همگام‌سازی کامل وب و اپلیکیشن اندروید',
+            'اشتراک‌گذاری نامحدود با همکاران',
+          ],
+        },
+        {
+          id: 'vip',
+          name: 'پلن ویژه مدارس و هنرستان‌ها',
+          priceRials: 9500000,
+          priceDisplay: '۹۵۰,۰۰۰ تومان',
+          period: 'سال تحصیلی',
+          quotaMb: 100,
+          featured: false,
+          features: [
+            '۱۰۰ مگابایت فضای اختصاصی مدرسه',
+            'سربرگ اختصاصی با لوگوی رسمی',
+            'پشتیبانی اولویت‌دار و آرشیو گروه آموزشی',
+            'قابل خرید از وب، کافه‌بازار و مایکت',
+          ],
+        },
+      ],
+    });
+  });
+
+  router.get('/landing', (_req: Request, res: Response) => {
+    try {
+      const row = db
+        .prepare('SELECT value_json FROM site_settings WHERE setting_key = ?')
+        .get('landing_v1') as { value_json: string } | undefined;
+      const settings = row ? normalizeLandingSettings(JSON.parse(row.value_json)) : DEFAULT_LANDING_SETTINGS;
+      res.json({ ok: true, settings });
+    } catch {
+      res.json({ ok: true, settings: DEFAULT_LANDING_SETTINGS });
+    }
+  });
+
+  router.get('/changelog', (_req: Request, res: Response) => {
+    res.json({ ok: true, entries: APP_CHANGELOG });
+  });
+
+  const requireAdmin = (req: ApiV1Request, res: Response, next: NextFunction) => {
+    if (req.apiUser?.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'دسترسی ویژه مدیر کل است.' });
+      return;
+    }
+    next();
+  };
+
+  router.get('/admin/overview', requireBearer, requireAdmin, (_req: ApiV1Request, res: Response) => {
+    const totalUsers = (db.prepare('SELECT COUNT(*) AS c FROM users').get() as { c: number }).c;
+    const totalAdmins = (db.prepare("SELECT COUNT(*) AS c FROM users WHERE role = 'super_admin'").get() as { c: number }).c;
+    const totalExams = (db.prepare('SELECT COUNT(*) AS c FROM exams').get() as { c: number }).c;
+    const publicExams = (db.prepare('SELECT COUNT(*) AS c FROM exams WHERE is_public = 1').get() as { c: number }).c;
+    const totalQuestions = (db.prepare('SELECT COUNT(*) AS c FROM questions').get() as { c: number }).c;
+    let totalStorageBytes = 0;
+    try {
+      const sRow = db.prepare('SELECT COALESCE(SUM(size_bytes), 0) AS s FROM user_files').get() as { s: number };
+      totalStorageBytes = Number(sRow?.s || 0);
+    } catch {
+      totalStorageBytes = 0;
+    }
+    res.json({
+      ok: true,
+      overview: {
+        totalUsers,
+        totalAdmins,
+        totalExams,
+        publicExams,
+        totalQuestions,
+        totalStorageBytes,
+        serverVersion: API_VERSION,
+      },
+    });
+  });
+
+  router.get('/admin/users', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = db
+      .prepare(
+        `SELECT u.*, (SELECT COUNT(*) FROM exams e WHERE e.owner_user_id = u.id) AS exam_count
+         FROM users u ORDER BY u.created_at DESC LIMIT 300`
+      )
+      .all() as Array<DbUserRow & { exam_count: number }>;
+    const users = rows
+      .filter((u) => {
+        if (!q) return true;
+        return `${u.username} ${u.first_name} ${u.last_name} ${u.mobile} ${u.email}`.toLowerCase().includes(q);
+      })
+      .map((u) => ({
+        ...serializeApiUser(u),
+        examCount: Number(u.exam_count || 0),
+      }));
+    res.json({ ok: true, users });
+  });
+
+  router.put('/admin/users/:id', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    const target = db.prepare('SELECT * FROM users WHERE id = ? LIMIT 1').get(req.params.id) as DbUserRow | undefined;
+    if (!target) {
+      res.status(404).json({ ok: false, error: 'کاربر یافت نشد.' });
+      return;
+    }
+    const body = (req.body || {}) as { role?: unknown; plan?: unknown; storageQuotaBytes?: unknown };
+    const nextRole =
+      body.role === 'super_admin' || body.role === 'teacher' ? body.role : target.role;
+    const nextPlan =
+      body.plan === 'free' || body.plan === 'pro' || body.plan === 'vip' ? body.plan : target.plan;
+    const nextQuota =
+      typeof body.storageQuotaBytes === 'number' && Number.isFinite(body.storageQuotaBytes) && body.storageQuotaBytes > 0
+        ? Math.round(body.storageQuotaBytes)
+        : target.storage_quota_bytes;
+    db.prepare('UPDATE users SET role = ?, plan = ?, storage_quota_bytes = ?, updated_at = ? WHERE id = ?').run(
+      nextRole,
+      nextPlan,
+      nextQuota,
+      new Date().toISOString(),
+      target.id
+    );
+    const updated = db.prepare('SELECT * FROM users WHERE id = ?').get(target.id) as DbUserRow;
+    res.json({ ok: true, user: serializeApiUser(updated) });
+  });
+
+  router.delete('/admin/users/:id', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    if (req.params.id === req.apiUser?.id) {
+      res.status(400).json({ ok: false, error: 'امکان حذف حساب فعلی مدیر کل وجود ندارد.' });
+      return;
+    }
+    db.prepare('DELETE FROM users WHERE id = ?').run(req.params.id);
+    res.json({ ok: true, deleted: true });
+  });
+
+  router.get('/admin/exams', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    const q = String(req.query.q || '').trim().toLowerCase();
+    const rows = db
+      .prepare(
+        `SELECT e.id, e.title, e.header_json, e.owner_user_id, e.is_public, e.updated_at,
+                u.first_name, u.last_name, u.username,
+                (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS question_count
+         FROM exams e LEFT JOIN users u ON u.id = e.owner_user_id
+         ORDER BY e.updated_at DESC LIMIT 300`
+      )
+      .all() as Array<Record<string, unknown>>;
+    const exams = rows
+      .map((r) => {
+        let header: Record<string, unknown> = {};
+        try {
+          header = JSON.parse(String(r.header_json || '{}'));
+        } catch {
+          header = {};
+        }
+        const ownerName = `${String(r.first_name || '')} ${String(r.last_name || '')}`.trim() || String(r.username || 'دبیر');
+        return {
+          id: String(r.id),
+          title: String(r.title),
+          courseName: String(header.courseName || ''),
+          gradeLevel: String(header.gradeLevel || ''),
+          examTerm: String(header.examTerm || ''),
+          ownerId: String(r.owner_user_id || ''),
+          ownerName,
+          isPublic: Number(r.is_public) === 1,
+          questionCount: Number(r.question_count || 0),
+          updatedAt: String(r.updated_at || ''),
+        };
+      })
+      .filter((ex) => {
+        if (!q) return true;
+        return `${ex.title} ${ex.ownerName} ${ex.courseName}`.toLowerCase().includes(q);
+      });
+    res.json({ ok: true, exams });
+  });
+
+  router.put('/admin/exams/:id', requireBearer, requireAdmin, (req: ApiV1Request, res: Response) => {
+    const exam = db.prepare('SELECT * FROM exams WHERE id = ? LIMIT 1').get(req.params.id) as Record<string, unknown> | undefined;
+    if (!exam) {
+      res.status(404).json({ ok: false, error: 'آزمون یافت نشد.' });
+      return;
+    }
+    const body = (req.body || {}) as { isPublic?: unknown; title?: unknown };
+    const nextPublic = typeof body.isPublic === 'boolean' ? (body.isPublic ? 1 : 0) : Number(exam.is_public || 0);
+    const nextTitle = typeof body.title === 'string' && body.title.trim() ? body.title.trim().slice(0, 160) : String(exam.title);
+    db.prepare('UPDATE exams SET title = ?, is_public = ?, updated_at = ? WHERE id = ?').run(
+      nextTitle,
+      nextPublic,
+      new Date().toISOString(),
+      exam.id
+    );
+    res.json({
+      ok: true,
+      exam: {
+        id: String(exam.id),
+        title: nextTitle,
+        isPublic: nextPublic === 1,
+      },
+    });
+  });
+
+  app.use('/api/v1', router);
+}

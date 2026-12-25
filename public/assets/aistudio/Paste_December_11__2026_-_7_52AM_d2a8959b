@@ -1,0 +1,1763 @@
+{
+    "format": "school-exam-v1",
+    "exportedAt": "2026-12-11T12:37:42+01:00",
+    "title": "آزمون ۶۰ سوالی پودمان ۲ - طراحی صفحات وب ایستا (HTML و CSS)",
+    "header": {
+        "headerTemplate": "classic",
+        "examInstruction": "پاسخ‌ها را خوانا و با خودکار آبی یا مشکی بنویسید.",
+        "provinceOffice": "اداره کل آموزش و پرورش شهرستانهای استان تهران",
+        "districtOffice": "مدیریت آموزش و پرورش شهرستان ملارد",
+        "schoolAndShift": "هنرستان کاردانش هدف ۲ – نوبت عصر",
+        "examTitleAndYear": "امتحانات نوبت اول سال تحصیلی ۱۴۰۵-۱۴۰۶",
+        "courseName": "طراحی صفحات وب ایستا (پودمان ۲)",
+        "teacherName": "آقای رستمی",
+        "examDate": "۱۴۰۵/۰۹/",
+        "startTime": "",
+        "duration": "۷۵ دقیقه",
+        "totalPages": "۶",
+        "pageNumber": "۱",
+        "seatLabel": "شماره صندلی",
+        "stampText": "مهر دبیرستان",
+        "footerMessage": "موفق و پیروز باشید",
+        "showGraderRow": true,
+        "repeatHeaderOnPages": true,
+        "gradeLevel": "",
+        "className": "",
+        "fieldOfStudy": "شبکه و نرم‌افزار رایانه",
+        "examShift": "صبح / عصر",
+        "questionDesigner": "",
+        "answerSheetText": "دارد / ندارد",
+        "gradingDate": "",
+        "showHeader": true,
+        "questionsColumnTitle": "سوالات",
+        "repeatTitleOnEveryPage": false,
+        "repeatHeaderAndTitleOnOddPages": false,
+        "persianFont": "B Mitra",
+        "englishFont": "Courier New",
+        "logoDataUrl": "",
+        "logoBrandTitle": "",
+        "logoBrandSubtitle": "",
+        "examBadgeText": "",
+        "headerNoticeText": "",
+        "answerKeyConfig": {
+            "includeHeader": true,
+            "headerStyle": "full",
+            "title": "کلید سوالات آزمون",
+            "mcqStyle": "grid",
+            "mcqColumns": 4,
+            "showMcqOptionText": false,
+            "showScores": true,
+            "showQuestionSnippet": false,
+            "compactMode": true,
+            "groupByType": true
+        },
+        "studentAnswerSheetConfig": {
+            "mode": "descriptive",
+            "sheetTitle": "پاسخ‌برگ امتحانی",
+            "headerMode": "logo_exam",
+            "showScores": true,
+            "showFooterPageNum": true,
+            "opticalPreset": "konkoor_multi",
+            "opticalColor": "blue",
+            "opticalBubbleStyle": "numbers_fa",
+            "opticalQuestionCount": 60,
+            "opticalStartNumber": 1,
+            "opticalRowsPerColumn": 10,
+            "opticalColumnsPerBox": 5,
+            "opticalShowGuide": true,
+            "opticalShowTimingMarks": true,
+            "opticalSubjectTitle": "",
+            "opticalSubjects": [
+                {
+                    "id": "pk-1",
+                    "name": "طراحی صفحات وب ایستا",
+                    "startNum": 1,
+                    "endNum": 60,
+                    "columns": 5
+                }
+            ]
+        }
+    },
+    "questions": [
+        {
+            "id": "q-1",
+            "prompt": "در دسته‌بندی تکامل وب، کدام ویژگی مربوط به نسل وب ۲.۰ است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "حالت فقط خواندنی (Read-Only) و فاقد تعامل",
+                "قابلیت تعامل کاربران و تولید محتوای مشارکتی",
+                "هوشمند، شخصی‌سازی شده و مبتنی بر داده‌های معنایی",
+                "صرفاً نمایش متون ساده بدون تصاویر"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۳ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-2",
+            "prompt": "وب (World Wide Web) در چه سالی و توسط چه کسی در سازمان CERN ایجاد شد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "۱۹۸۹ – تیم برنرزلی",
+                "۱۹۹۱ – تیم برنرزلی",
+                "۱۹۸۵ – بیل گیتس",
+                "۱۹۹۵ – لینوس توروالدز"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-3",
+            "prompt": "در مراحل باز شدن یک صفحه وب، وظیفه سیستم DNS چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "تفسیر کدهای HTML و CSS در مرورگر کاربر",
+                "ذخیره‌سازی فایل‌های پایگاه داده سایت",
+                "تبدیل نام دامنه وب‌سایت به آدرس عددی IP",
+                "رمزنگاری اطلاعات ارسالی در فرم‌های ورود"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-4",
+            "prompt": "عناصر تعاملی صفحه مانند دکمه‌ها، فرم‌ها و منوها که کاربران به‌وسیله آنها با وب‌سایت تعامل دارند، چه نامیده می‌شوند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "تجربه کاربری (UX)",
+                "بک‌اند (Back-end)",
+                "سئو (SEO)",
+                "رابط کاربری (UI)"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۶ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-5",
+            "prompt": "کدام بخش از وب‌سایت شامل منطق اصلی برنامه، پردازش داده‌ها و ارتباط با پایگاه داده است و کاربر تعامل مستقیمی با آن ندارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "Back-end",
+                "Front-end",
+                "UI",
+                "Wireframe"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۶ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-6",
+            "prompt": "در ساختار یک آدرس اینترنتی مانند «http://www.google.com»، بخش‌های «www» و «com» به ترتیب چه نام دارند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "protocol و domain",
+                "subdomain و Top Level Domain (TLD)",
+                "domain و protocol",
+                "TLD و subdomain"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "شکل ۲، صفحه ۸۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-7",
+            "prompt": "چرا سیستم‌های خانگی و کلاس درس مجهز به Localhost (هاست محلی) امکان پاسخ‌دهی به کاربران راه دور در اینترنت را ندارند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "زیرا قادر به اجرای کدهای HTML نیستند",
+                "زیرا نرم‌افزار وب‌سرور روی آنها نصب نمی‌شود",
+                "زیرا فاقد آدرس IP اینترنتی هستند",
+                "زیرا مرورگر وب روی آنها پشتیبانی نمی‌شود"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-8",
+            "prompt": "کدام طرح میزبانی وب (هاست) که در آن منابع سخت‌افزاری بین چندین وب‌سایت تقسیم می‌شود، برای سایت‌های کوچک با ترافیک محدود مناسب‌تر است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "سرور اختصاصی",
+                "هاست محلی",
+                "سرور ابری اختصاصی",
+                "هاست اشتراکی"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-9",
+            "prompt": "طراحی وب‌سایت به گونه‌ای که برای همه کاربران، از جمله افراد دارای ناتوانی‌های جسمی یا بینایی قابل دسترسی باشد، چه نام دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "دسترس‌پذیری (Accessibility)",
+                "طراحی واکنش‌گرا (Responsive)",
+                "سئو (SEO)",
+                "کنترل نسخه"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-10",
+            "prompt": "اولین و مهم‌ترین گام در فرایند طراحی هر وب‌سایت کدام است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "انتشار سایت روی سرور",
+                "تعریف هدف و نیازمندی‌ها",
+                "طراحی ظاهر صفحات با CSS",
+                "پیاده‌سازی پایگاه داده"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۸۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-11",
+            "prompt": "در تحلیل نیازمندی‌های سایت، مواردی مانند زبان برنامه‌نویسی، پایگاه داده، امنیت (رمزنگاری رمز عبور) و قابلیت گسترش جزو کدام دسته هستند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "نیازمندی‌های کاربر (User Requirements)",
+                "نقشه سایت (Site Map)",
+                "نیازمندی‌های فنی (Technical Requirements)",
+                "مسیر حرکت کاربر"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۲، صفحه ۹۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-12",
+            "prompt": "بر اساس جدول ابزارهای متداول در طراحی سایت، نرم‌افزارهای Git و GitHub برای کدام نقش یا کاربرد استفاده می‌شوند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "طراحی UI و UX",
+                "متخصص سئو",
+                "ویرایشگر کد",
+                "کنترل نسخه"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۴، صفحه ۹۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-13",
+            "prompt": "کدام عبارت درباره زبان HTML صحیح است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "یک زبان نشانه‌گذاری برای ایجاد و ساختاردهی عناصر صفحات وب است و زبان برنامه‌نویسی نیست",
+                "یک زبان برنامه‌نویسی سمت سرور برای مدیریت پایگاه داده است",
+                "صرفاً برای سبک‌دهی و تعیین رنگ‌ها و فونت‌های صفحه به کار می‌رود",
+                "تمام تگ‌های آن بدون استثنا به صورت جفتی نوشته می‌شوند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحات ۹۳ و ۹۴ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-14",
+            "prompt": "کدام تگ در ابتدای صفحه وب نوشته می‌شود تا به مرورگرها و موتورهای جست‌وجو اعلام کند سند از نوع HTML5 است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "<html5>",
+                "<!DOCTYPE html>",
+                "<meta version=\"5\">",
+                "<head html5>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۹۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-15",
+            "prompt": "برای تنظیم زبان صفحه به فارسی و جهت نمایش محتوا از راست به چپ در تگ ریشه سند HTML، کدام خط کد صحیح است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "<body lang=\"fa\" dir=\"ltr\">",
+                "<head lang=\"fa\" direction=\"rtl\">",
+                "<html lang=\"fa\" dir=\"rtl\">",
+                "<html charset=\"fa\" dir=\"rtl\">"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحات ۹۵ و ۱۰۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-16",
+            "prompt": "کدام متاتگ برای بهینه‌سازی نمایش صفحه وب بر روی دستگاه‌های موبایل و تبلت استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "charset",
+                "description",
+                "author",
+                "viewport"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۹۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-17",
+            "prompt": "نصب افزونه Live Server و استفاده از دکمه Go Live در ویرایشگر VSCode چه مزیتی در مشاهده خروجی صفحه وب دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "پس از ذخیره تغییرات، خروجی جدید بدون نیاز به تازه‌سازی دستی صفحه نمایش داده می‌شود",
+                "فایل HTML را به صورت خودکار روی هاست اشتراکی اینترنتی منتشر می‌کند",
+                "کدهای HTML را به زبان برنامه‌نویسی Python تبدیل می‌کند",
+                "نیازی به ذخیره فایل با کلید Ctrl+S نخواهد بود"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۹۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-18",
+            "prompt": "درباره تگ تیترگذاری <h1> کدام نکته برای موتورهای جست‌وجو توصیه می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "باید در بخش <head> صفحه نوشته شود",
+                "باید حاوی کلمات کلیدی موضوع صفحه باشد و فقط یک بار در صفحه به کار رود",
+                "تنها برای تیترهای با موضوعات جزئی استفاده می‌شود",
+                "هیچ تأثیری بر رتبه صفحه در نتایج جست‌وجو ندارد"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۹۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-19",
+            "prompt": "تفاوت اصلی تگ <strong> با تگ <b> در چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "تگ <strong> متن را کج و تگ <b> متن را ضخیم می‌کند",
+                "تگ <strong> فقط در HTML4 پشتیبانی می‌شود",
+                "تگ <strong> بیانگر اهمیت بالای محتوا برای موتورهای جست‌وجو بوده و توسط صفحه‌خوان با صدای بلندتری خوانده می‌شود",
+                "مرورگرها متن درون تگ <strong> را ضخیم‌تر از تگ <b> نمایش می‌دهند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۹۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-20",
+            "prompt": "تگ <em> مخفف چه عبارتی است و چه تأثیری بر ابزارهای صفحه‌خوان (Screen reader) دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "Element – تغییری در لحن صدا ایجاد نمی‌کند",
+                "Embed – متن را حذف می‌کند",
+                "Italic – صرفاً جنبه زیبایی‌شناسی دارد",
+                "Emphasis – با تغییر لحن صدا اهمیت محتوا را به کاربران نابینا اعلام می‌کند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-21",
+            "prompt": "سه نوع لیست قابل نشانه‌گذاری در HTML یعنی نامرتب، مرتب و توضیحی به ترتیب با کدام تگ‌ها ایجاد می‌شوند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "<ul> ، <ol> ، <dl>",
+                "<ol> ، <ul> ، <li>",
+                "<li> ، <ol> ، <ul>",
+                "<dl> ، <ul> ، <ol>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-22",
+            "prompt": "در تگ پیوند <a>، مقدار پیش‌فرض ویژگی target کدام است و برای باز شدن مقصد در برگه جدید چه مقداری تنظیم می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "پیش‌فرض _blank و برگه جدید _self",
+                "پیش‌فرض _self و برگه جدید _blank",
+                "پیش‌فرض _top و برگه جدید _new",
+                "پیش‌فرض _parent و برگه جدید _tab"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-23",
+            "prompt": "در تگ <img>، کدام ویژگی متن جایگزین تصویر را در صورت عدم بارگذاری آن نمایش می‌دهد و بیانگر محتوای تصویر برای موتورهای جست‌وجو است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "src",
+                "title",
+                "alt",
+                "href"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۳ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-24",
+            "prompt": "در طراحی جدول HTML، کدام ویژگی برای ادغام سلول‌ها در راستای افقی و کدام تگ برای تعیین عنوان جدول به کار می‌رود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "rowspan و <th>",
+                "colspan و <thead>",
+                "rowspan و <caption>",
+                "colspan و <caption>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-25",
+            "prompt": "در مقایسه دو روش ارسال اطلاعات در فرم‌ها (GET و POST)، کدام عبارت درباره روش POST صحیح است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "داده‌ها در بدنه درخواست HTTP ارسال می‌شوند، در URL دیده نمی‌شوند و برای ثبت‌نام، ورود و آپلود فایل مناسب است",
+                "داده‌ها از طریق نوار آدرس مرورگر ارسال می‌شوند و محدودیت ۲۰۰۰ تا ۸۰۰۰ کاراکتر دارد",
+                "فقط برای جست‌وجو و فیلتر کردن کاربرد دارد و برای ارسال فایل مناسب نیست",
+                "حتی بدون استفاده از پروتکل HTTPS امنیت کامل ۱۰۰ درصدی دارد"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۵، صفحه ۱۰۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-26",
+            "prompt": "برای گروه‌بندی عناصر فرم با نمایش یک کادر دور فیلدها و تعیین عنوان آن گروه، به ترتیب از کدام دو تگ استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "<select> و <option>",
+                "<fieldset> و <legend>",
+                "<label> و <textarea>",
+                "<form> و <caption>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۶، صفحه ۱۰۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-27",
+            "prompt": "در قطعه کد زیر، چرا ویژگی name برای هر دو دکمه رادیویی با مقدار یکسان \"gender\" تنظیم شده است؟",
+            "codeBlock": "<input type=\"radio\" name=\"gender\" value=\"male\"> مرد\n<input type=\"radio\" name=\"gender\" value=\"female\"> زن",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "برای اینکه کاربر بتواند هر دو گزینه را همزمان انتخاب کند",
+                "برای اینکه کادر ورودی به لیست کشویی تبدیل شود",
+                "برای ایجاد یک گروه رادیویی تا کاربر تنها مجاز به انتخاب یک گزینه از میان آنها باشد",
+                "برای اینکه هر دو گزینه به صورت پیش‌فرض انتخاب شده باشند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۰۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-28",
+            "prompt": "کدام برچسب معنایی HTML5 برای نگهداری یک محتوای مستقل و کامل مانند پست وبلاگ، یک خبر، نظر کاربر یا کارت محصول به کار می‌رود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "<aside>",
+                "<nav>",
+                "<footer>",
+                "<article>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-29",
+            "prompt": "تفاوت دو عنصر غیرمعنایی <div> و <span> چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "<div> یک عنصر block-level است و در خط جدید قرار می‌گیرد، اما <span> عنصر inline است و در همان خط باقی می‌ماند",
+                "<span> یک عنصر block-level است و <div> عنصر inline است",
+                "<div> برای درج تصویر و <span> برای درج پیوند است",
+                "هر دو دارای جلوه بصری پیش‌فرض در مرورگر هستند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-30",
+            "prompt": "کدام گزینه روش صحیح نوشتن توضیحات (Comment) در HTML و کاربرد آن را نشان می‌دهد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "/* comment */ – نمایش توضیح برای کاربر در صفحه",
+                "<!-- comment --> – مستندسازی کد و خطایابی (Debugging) بدون نمایش برای کاربر",
+                "// comment – افزایش سرعت بارگذاری تصاویر",
+                "<comment> text </comment> – نمایش عنوان در نوار مرورگر"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۳ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-31",
+            "prompt": "عبارت CSS مخفف کدام گزینه است و وظیفه اصلی آن چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "Computer Style System – ایجاد ساختار عناصر صفحه",
+                "Creative Sheet Script – برنامه‌نویسی سمت سرور",
+                "Cascading Style Sheets – استایل‌دهی و کنترل ظاهر و چیدمان صفحات وب",
+                "Central Styling Software – مدیریت پایگاه داده سایت"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-32",
+            "prompt": "در روش CSS خارجی (External)، الحاق فایل CSS به سند HTML چگونه و در کدام بخش انجام می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "با تگ <style> در بخش <body>",
+                "با تگ <a> در بخش <header>",
+                "با تگ <script> در انتهای <body>",
+                "با تگ <link rel=\"stylesheet\" href=\"...\"> در بخش <head>"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-33",
+            "prompt": "کدام مورد از عیب‌های روش CSS خارجی (External) محسوب می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "فایل CSS باید به صورت مجزا بارگذاری شود که ممکن است سرعت بارگذاری سبک را در اولین بارگذاری کاهش دهد",
+                "فایل CSS قابلیت استفاده مجدد در صفحات مختلف سایت را ندارد",
+                "مرورگرها قادر به ذخیره آن در حافظه پنهان (cache) نیستند",
+                "کدهای HTML و CSS از هم جدا نمی‌شوند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-34",
+            "prompt": "با توجه به اولویت اعمال استایل‌ها در CSS، در کد زیر رنگ متن، رنگ پس‌زمینه و پهنای عنصر <h1> در نهایت به ترتیب چه خواهد بود؟",
+            "codeBlock": "/* style.css */\nh1 { color: red; width: 200px; }\n\n<!-- index.html -->\n<head>\n  <link rel=\"stylesheet\" href=\"style.css\">\n  <style> h1 { color: blue; background: yellow; } </style>\n</head>\n<body>\n  <h1 style=\"color: green;\">Heading text</h1>\n</body>",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "قرمز، زرد، ۲۰۰ پیکسل",
+                "سبز، زرد، ۲۰۰ پیکسل",
+                "آبی، بدون پس‌زمینه، ۲۰۰ پیکسل",
+                "سبز، بدون پس‌زمینه، پیش‌فرض"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۱۹ کتاب درسی (اولویت: درون‌خطی > داخلی > خارجی)"
+            }
+        },
+        {
+            "id": "q-35",
+            "prompt": "در CSS برای افزودن توضیحات (Comment) به صورت تک‌خطی یا چندخطی از کدام علائم استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "<!--  -->",
+                "//  //",
+                "/*  */",
+                "#  #"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-36",
+            "prompt": "در ساختار ویژگی text-shadow، مقادیر به ترتیب از چپ به راست بیانگر چه هستند؟",
+            "codeBlock": "text-shadow: offset-x offset-y blur-radius color;",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "رنگ سایه، محوشدگی، جابه‌جایی افقی و عمودی",
+                "ضخامت خط، نوع خط، رنگ و شفافیت",
+                "اندازه فونت، فاصله خطوط، محوشدگی و رنگ",
+                "جابه‌جایی افقی، جابه‌جایی عمودی، میزان محوشدگی و رنگ سایه"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-37",
+            "prompt": "برای حذف زیرخط پیش‌فرض لینک‌ها (تگ <a>) از کدام ویژگی و مقدار در CSS استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "text-decoration: none;",
+                "text-transform: none;",
+                "list-style: none;",
+                "line-height: 0;"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-38",
+            "prompt": "دامنه مقدار ویژگی opacity در CSS برای تعیین شفافیت عناصر کدام است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "عددی بین ۱ تا ۱۰۰",
+                "عددی بین ۰ تا ۱",
+                "عددی بین ۰ تا ۲۵۵",
+                "عددی بین -۱ تا ۱"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-39",
+            "prompt": "برای پوشش کامل پهنای صفحه توسط تصویر پس‌زمینه بدون تکرار آن، کدام ویژگی و مقدار به کار می‌رود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "background-repeat: cover;",
+                "background-position: cover;",
+                "background-size: cover;",
+                "background-attachment: cover;"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-40",
+            "prompt": "برای ثابت نگه داشتن تصویر پس‌زمینه در هنگام اسکرول کردن صفحه، از کدام دستور CSS استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "background-position: fixed;",
+                "background-size: fixed;",
+                "background-repeat: no-repeat;",
+                "background-attachment: fixed;"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-41",
+            "prompt": "در دستور «border: 1px solid gray;» مقادیر به ترتیب از چپ به راست چه مواردی را تعیین می‌کنند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "ضخامت خط دور، نوع خط دور و رنگ آن",
+                "شعاع گوشه، ضخامت خط و رنگ آن",
+                "رنگ خط، ضخامت و فاصله داخلی",
+                "نوع خط، رنگ خط و شفافیت"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-42",
+            "prompt": "برای گرد کردن گوشه‌های یک عنصر در CSS از کدام ویژگی استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "border-style",
+                "border-radius",
+                "corner-radius",
+                "box-shadow"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-43",
+            "prompt": "انتخابگرهای شناسه (Id)، کلاس (Class) و سراسری (Universal) در CSS به ترتیب با کدام نمادها نوشته می‌شوند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                ". ، # ، *",
+                "* ، . ، #",
+                "# ، . ، *",
+                ": ، . ، #"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۸، صفحات ۱۲۴ و ۱۲۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-44",
+            "prompt": "انتخابگر «h1, h2, p» در CSS جزو کدام نوع از انتخابگرهای ساده محسوب می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "سراسری (Universal)",
+                "ترکیبی (Combinator)",
+                "شبه‌کلاس (Pseudo-class)",
+                "گروهی (Group)"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۸، صفحه ۱۲۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-45",
+            "prompt": "در انتخابگرهای ترکیبی (Combinator)، استفاده از علامت «>» مانند «ul > li» چه تأثیری دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "محدوده تأثیرگذاری را به فرزندان مستقیم یک عنصر کاهش می‌دهد",
+                "تمام عناصر صفحه را انتخاب می‌کند",
+                "فقط اولین فرزند عنصر را انتخاب می‌کند",
+                "استایل را به عنصر والد اعمال می‌کند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۵ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-46",
+            "prompt": "کدام انتخابگر شبه‌کلاس (Pseudo-class) زمانی فعال می‌شود که کاربر اشاره‌گر ماوس خود را روی یک عنصر ببرد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                ":focus",
+                ":hover",
+                ":active",
+                ":first-child"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۶ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-47",
+            "prompt": "انتخابگر شبه‌کلاس «:focus» معمولاً در کدام حالت فعال می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "هنگام انتخاب آخرین فرزند یک لیست",
+                "هنگام خروج ماوس از صفحه",
+                "زمانی که یک عنصر (معمولاً عناصر فرم) فعال شود و کاربر امکان تعامل با آن را داشته باشد",
+                "فقط هنگام بارگذاری اولیه صفحه"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۶ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-48",
+            "prompt": "انتخابگر «input[type=\"text\"]» نمونه‌ای از کدام نوع انتخابگر در CSS است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "انتخابگر شناسه",
+                "انتخابگر کلاس",
+                "انتخابگر شبه‌کلاس",
+                "انتخابگر ویژگی (Attribute selector)"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۷ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-49",
+            "prompt": "در مدل جعبه‌ای (Box Model) در CSS، فضای خالی بین محتوای عنصر (content) و خط دور (border) چه نام دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "padding",
+                "margin",
+                "gap",
+                "outline"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "شکل ۲۴، صفحه ۱۲۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-50",
+            "prompt": "برای جلوگیری از تأثیر دو ویژگی border و padding بر افزایش پهنا و ارتفاع نهایی عنصر، از کدام ویژگی و مقدار استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "display: inline-block;",
+                "box-sizing: border-box;",
+                "box-model: fixed;",
+                "overflow: hidden;"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۲۸ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-51",
+            "prompt": "کدام ویژگی درباره عناصر با مدل نمایش «display: inline» صحیح است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "همیشه در یک سطر جدید شروع می‌شوند و کل پهنای سطر را اشغال می‌کنند",
+                "امکان تنظیم دقیق width و height برای آنها فراهم است",
+                "در همان سطر کنار هم قرار می‌گیرند و تعیین width، height و margin بالا و پایین روی آنها بی‌اثر است",
+                "تگ‌های <div>، <p> و <h1> نمونه‌هایی از عناصر inline هستند"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۹، صفحه ۱۲۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-52",
+            "prompt": "در کدام مقدار ویژگی display، عناصر در کنار یکدیگر در یک خط قرار می‌گیرند اما امکان تعیین پهنا (width) و ارتفاع (height) نیز برای آنها وجود دارد؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "block",
+                "inline",
+                "none",
+                "inline-block"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحات ۱۲۹ و ۱۳۰ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-53",
+            "prompt": "هنگام فعال کردن Flexbox با دستور «display: flex;» روی عنصر والد، جهت چینش پیش‌فرض عناصر فرزند چگونه است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "افقی (row)",
+                "عمودی از بالا به پایین (column)",
+                "عمودی از پایین به بالا (column-reverse)",
+                "شبکه‌ای دوبعدی"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۱۰، صفحه ۱۳۲ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-54",
+            "prompt": "ویژگی «flex-flow» ترکیب کدام دو ویژگی در Flexbox است؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "justify-content و align-items",
+                "flex-direction و flex-wrap",
+                "display و gap",
+                "flex-wrap و justify-content"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۳۳ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-55",
+            "prompt": "در ویژگی justify-content در Flexbox، کدام مقدار باعث می‌شود فضای خالی برابر بین عناصر ایجاد شده و عنصر اول و آخر به لبه‌های نگهدارنده بچسبند؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "space-around",
+                "space-evenly",
+                "space-between",
+                "center"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۱۲، صفحه ۱۳۳ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-56",
+            "prompt": "ویژگی align-items در Flexbox چه وظیفه‌ای دارد و مقدار پیش‌فرض آن چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "تراز عناصر در محور اصلی – مقدار پیش‌فرض center",
+                "انتقال عناصر به سطر بعد – مقدار پیش‌فرض nowrap",
+                "تعیین فاصله میان ستون‌ها – مقدار پیش‌فرض 0",
+                "تراز عناصر در راستای محور متقاطع (عمود بر محور اصلی) – مقدار پیش‌فرض stretch"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "جدول ۱۳، صفحه ۱۳۴ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-57",
+            "prompt": "تفاوت اصلی مدل چیدمان شبکه‌ای (Grid) با مدل Flexbox چیست و تعداد ستون‌های شبکه با کدام ویژگی تعیین می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "Grid امکان ایجاد سطرها و ستون‌ها را همزمان فراهم می‌کند و تعداد ستون‌ها با grid-template-columns تعیین می‌شود",
+                "Grid تنها در یک بعد عمل می‌کند و تعداد ستون‌ها با flex-direction تعیین می‌شود",
+                "Grid فقط برای متون کاربرد دارد و تعداد ستون‌ها با gap تعیین می‌شود",
+                "Flexbox دوبعدی است و Grid یک‌بعدی است"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 0,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۳۹ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-58",
+            "prompt": "مقدار پیش‌فرض ویژگی position برای تمام عناصر صفحه وب چیست؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "relative",
+                "static",
+                "absolute",
+                "fixed"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 1,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۴۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-59",
+            "prompt": "برای اینکه یک دکمه مانند آیکن چت ویجت (chat-widget) همواره در گوشه صفحه به صورت ثابت حفظ شود، از کدام مقدار ویژگی position استفاده می‌شود؟",
+            "codeBlock": "",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "row",
+            "options": [
+                "static",
+                "relative",
+                "fixed",
+                "inline"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 2,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۴۱ کتاب درسی"
+            }
+        },
+        {
+            "id": "q-60",
+            "prompt": "کد مدیا کوئری زیر در چه شرایطی اعمال می‌شود و چه تغییری روی ناحیه user-actions و منوی ناوبری ایجاد می‌کند؟",
+            "codeBlock": "@media (max-width: 600px) {\n  .top-menu ul { flex-direction: column; }\n  .user-actions { display: none; }\n}",
+            "optionStyle": "abcd_fa",
+            "optionLayout": "grid",
+            "options": [
+                "در صفحات بزرگ‌تر از ۶۰۰ پیکسل؛ منو افقی و ناحیه user-actions نمایش داده می‌شود",
+                "در تمام صفحات؛ منو حذف و ناحیه user-actions عمودی می‌شود",
+                "فقط هنگام چاپ صفحه؛ اندازه فونت ۶۰۰ پیکسل می‌شود",
+                "در صفحات با پهنای ۶۰۰ پیکسل و کمتر (نمای موبایل)؛ گزینه‌های منو عمودی چیده شده و ناحیه user-actions مخفی می‌شود"
+            ],
+            "score": "۱",
+            "blankLines": 0,
+            "images": [],
+            "imageLayout": "row",
+            "afterImagesText": "",
+            "afterImagesPosition": "below",
+            "tables": [],
+            "matching": null,
+            "answer": {
+                "kind": "auto",
+                "correctOption": 3,
+                "blankAnswers": [],
+                "answerText": "",
+                "answerNote": "صفحه ۱۴۲ کتاب درسی"
+            }
+        }
+    ]
+}

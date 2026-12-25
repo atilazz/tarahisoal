@@ -1,0 +1,1386 @@
+<?php
+require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/helpers.php';
+
+// لیست تمام آزمون‌ها
+$exams = $pdo->query("SELECT * FROM exams ORDER BY id ASC")->fetchAll();
+$examId = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : (int)($exams[0]['id'] ?? 0);
+$allowedTabs = ['questions', 'header', 'bank', 'bulk'];
+$activeTab = isset($_GET['tab']) && in_array($_GET['tab'], $allowedTabs, true) ? $_GET['tab'] : 'questions';
+
+function redirect_to($examId, $tab = 'questions', $msg = '', $extra = []) {
+    $params = array_merge(['exam_id' => (int)$examId, 'tab' => $tab], $extra);
+    if ($msg !== '') {
+        $params['msg'] = $msg;
+    }
+    header('Location: index.php?' . http_build_query($params));
+    exit;
+}
+
+function append_question_row($pdo, $targetExamId, &$nextOrder, $row) {
+    $ins = $pdo->prepare("
+        INSERT INTO questions (exam_id, sort_order, prompt, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ");
+    $ins->execute([
+        (int)$targetExamId,
+        $nextOrder++,
+        $row['prompt'] ?? '',
+        $row['code_block'] ?? '',
+        $row['option_style'] ?? 'none',
+        $row['option_layout'] ?? 'auto',
+        $row['opt1'] ?? '',
+        $row['opt2'] ?? '',
+        $row['opt3'] ?? '',
+        $row['opt4'] ?? '',
+        $row['score'] ?? '۲',
+        (int)($row['blank_lines'] ?? 0),
+    ]);
+}
+
+// مدیریت درخواست‌های POST
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $action = $_POST['action'] ?? '';
+
+    if ($action === 'create_exam') {
+        $title = trim($_POST['title'] ?? 'آزمون جدید');
+        $stmt = $pdo->prepare("INSERT INTO exams (title, province_office, district_office, school_and_shift, exam_title_and_year, course_name, teacher_name, exam_date, start_time, duration, total_pages, page_number, stamp_text, footer_message, show_grader_row) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+        $stmt->execute([
+            $title !== '' ? $title : 'آزمون جدید',
+            'اداره کل آموزش و پرورش شهرستانهای استان تهران',
+            'مدیریت آموزش و پرورش شهرستان ملارد',
+            'هنرستان کاردانش هدف ۲ – نوبت عصر',
+            'امتحانات نوبت اول سال تحصیلی ۱۴۰۳-۱۴۰۴',
+            '', 'آقای رستمی', '۱۴۰۳/۱۰/', '', '۹۰ دقیقه', '۱', '۱', 'محل مهر مدرسه', 'موفق و پیروز باشید', 1
+        ]);
+        $newId = (int)$pdo->lastInsertId();
+        redirect_to($newId, 'questions', 'آزمون جدید ساخته شد.');
+    }
+
+    if ($action === 'delete_exam' && $examId > 0) {
+        $pdo->prepare("DELETE FROM exams WHERE id = ?")->execute([$examId]);
+        header("Location: index.php");
+        exit;
+    }
+
+    if ($action === 'update_header' && $examId > 0) {
+        $stmt = $pdo->prepare("
+            UPDATE exams SET
+                title = ?, province_office = ?, district_office = ?, school_and_shift = ?,
+                exam_title_and_year = ?, course_name = ?, teacher_name = ?, exam_date = ?,
+                start_time = ?, duration = ?, total_pages = ?, page_number = ?,
+                stamp_text = ?, footer_message = ?, show_grader_row = ?,
+                show_header = ?, questions_column_title = ?
+            WHERE id = ?
+        ");
+        $stmt->execute([
+            trim($_POST['title'] ?? ''),
+            trim($_POST['province_office'] ?? ''),
+            trim($_POST['district_office'] ?? ''),
+            trim($_POST['school_and_shift'] ?? ''),
+            trim($_POST['exam_title_and_year'] ?? ''),
+            trim($_POST['course_name'] ?? ''),
+            trim($_POST['teacher_name'] ?? ''),
+            trim($_POST['exam_date'] ?? ''),
+            trim($_POST['start_time'] ?? ''),
+            trim($_POST['duration'] ?? ''),
+            trim($_POST['total_pages'] ?? '1'),
+            trim($_POST['page_number'] ?? '1'),
+            trim($_POST['stamp_text'] ?? 'محل مهر مدرسه'),
+            trim($_POST['footer_message'] ?? 'موفق و پیروز باشید'),
+            isset($_POST['show_grader_row']) ? 1 : 0,
+            isset($_POST['show_header']) ? 1 : 0,
+            trim($_POST['questions_column_title'] ?? 'سوالات'),
+            $examId
+        ]);
+        redirect_to($examId, 'header', 'مشخصات سربرگ و عنوان ذخیره شد.');
+    }
+
+    if ($action === 'toggle_show_header' && $examId > 0) {
+        $nextVal = isset($_POST['show_header_val']) && $_POST['show_header_val'] === '1' ? 1 : 0;
+        $pdo->prepare("UPDATE exams SET show_header = ? WHERE id = ?")->execute([$nextVal, $examId]);
+        $retTab = $_POST['return_tab'] ?? 'questions';
+        redirect_to($examId, $retTab, $nextVal ? 'نمایش سربرگ فعال شد.' : 'حالت خروجی بدون سربرگ فعال شد.');
+    }
+
+    if ($action === 'save_page_images' && $examId > 0) {
+        $rawJson = (string)($_POST['page_images_json'] ?? '[]');
+        $arr = json_decode($rawJson, true);
+        if (!is_array($arr)) $arr = [];
+        $valid = [];
+        foreach ($arr as $img) {
+            if (!is_array($img) || empty($img['dataUrl'])) continue;
+            $dataUrl = (string)$img['dataUrl'];
+            $pos = strpos($dataUrl, ',');
+            if ($pos === false) continue;
+            $b64 = substr($dataUrl, $pos + 1);
+            $approxBytes = (int)floor((strlen($b64) * 3) / 4);
+            if ($approxBytes > 200 * 1024 + 2048) {
+                header('Content-Type: application/json; charset=utf-8', true, 400);
+                echo json_encode(['ok' => false, 'error' => 'حجم تصویر نباید بیشتر از ۲۰۰ کیلوبایت (200KB) باشد.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            $valid[] = [
+                'id' => (string)($img['id'] ?? ('img-' . time())),
+                'name' => (string)($img['name'] ?? 'تصویر'),
+                'dataUrl' => $dataUrl,
+                'sizeBytes' => (int)($img['sizeBytes'] ?? $approxBytes),
+                'x' => max(0, min(95, (float)($img['x'] ?? 8))),
+                'y' => max(0, (float)($img['y'] ?? 24)),
+                'width' => max(50, min(640, (float)($img['width'] ?? 160))),
+            ];
+        }
+        $pdo->prepare("UPDATE exams SET page_images_json = ? WHERE id = ?")->execute([
+            json_encode($valid, JSON_UNESCAPED_UNICODE),
+            $examId
+        ]);
+        header('Content-Type: application/json; charset=utf-8');
+        echo json_encode(['ok' => true], JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    if ($action === 'save_question' && $examId > 0) {
+        $qId = isset($_POST['q_id']) ? (int)$_POST['q_id'] : 0;
+        $prompt = $_POST['prompt'] ?? '';
+        $codeBlock = $_POST['code_block'] ?? '';
+        $optionStyle = $_POST['option_style'] ?? 'abcd_fa';
+        $optionLayout = $_POST['option_layout'] ?? 'auto';
+        $opt1 = $_POST['opt1'] ?? '';
+        $opt2 = $_POST['opt2'] ?? '';
+        $opt3 = $_POST['opt3'] ?? '';
+        $opt4 = $_POST['opt4'] ?? '';
+        $score = trim($_POST['score'] ?? '۲');
+        $blankLines = (int)($_POST['blank_lines'] ?? 0);
+
+        if (trim($prompt) !== '' || trim($codeBlock) !== '') {
+            if ($qId > 0) {
+                $stmt = $pdo->prepare("
+                    UPDATE questions SET
+                        prompt = ?, code_block = ?, option_style = ?, option_layout = ?,
+                        opt1 = ?, opt2 = ?, opt3 = ?, opt4 = ?, score = ?, blank_lines = ?
+                    WHERE id = ? AND exam_id = ?
+                ");
+                $stmt->execute([$prompt, $codeBlock, $optionStyle, $optionLayout, $opt1, $opt2, $opt3, $opt4, $score, $blankLines, $qId, $examId]);
+            } else {
+                $maxStmt = $pdo->prepare("SELECT COALESCE(MAX(sort_order), 0) FROM questions WHERE exam_id = ?");
+                $maxStmt->execute([$examId]);
+                $nextOrder = (int)$maxStmt->fetchColumn() + 1;
+                append_question_row($pdo, $examId, $nextOrder, [
+                    'prompt' => $prompt, 'code_block' => $codeBlock,
+                    'option_style' => $optionStyle, 'option_layout' => $optionLayout,
+                    'opt1' => $opt1, 'opt2' => $opt2, 'opt3' => $opt3, 'opt4' => $opt4,
+                    'score' => $score, 'blank_lines' => $blankLines
+                ]);
+            }
+        }
+        redirect_to($examId, 'questions', 'سوال ذخیره شد.');
+    }
+
+    if ($action === 'delete_question' && $examId > 0) {
+        $qId = (int)($_POST['q_id'] ?? 0);
+        $pdo->prepare("DELETE FROM questions WHERE id = ? AND exam_id = ?")->execute([$qId, $examId]);
+        redirect_to($examId, 'questions', 'سوال حذف شد.');
+    }
+
+    if ($action === 'move_question' && $examId > 0) {
+        $qId = (int)($_POST['q_id'] ?? 0);
+        $dir = $_POST['dir'] === 'up' ? -1 : 1;
+        $listStmt = $pdo->prepare("SELECT id FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC");
+        $listStmt->execute([$examId]);
+        $ids = $listStmt->fetchAll(PDO::FETCH_COLUMN);
+        $pos = array_search($qId, array_map('intval', $ids), true);
+        if ($pos !== false) {
+            $target = $pos + $dir;
+            if ($target >= 0 && $target < count($ids)) {
+                $tmp = $ids[$pos];
+                $ids[$pos] = $ids[$target];
+                $ids[$target] = $tmp;
+                $upd = $pdo->prepare("UPDATE questions SET sort_order = ? WHERE id = ? AND exam_id = ?");
+                foreach ($ids as $idx => $idVal) {
+                    $upd->execute([$idx + 1, (int)$idVal, $examId]);
+                }
+            }
+        }
+        redirect_to($examId, 'questions');
+    }
+
+    if ($action === 'reorder_questions' && $examId > 0) {
+        $rawOrder = trim((string)($_POST['order'] ?? ''));
+        $orderedIds = array_values(array_filter(array_map('intval', explode(',', $rawOrder)), function($v) { return $v > 0; }));
+        if (count($orderedIds) > 0) {
+            $upd = $pdo->prepare("UPDATE questions SET sort_order = ? WHERE id = ? AND exam_id = ?");
+            foreach ($orderedIds as $idx => $qIdVal) {
+                $upd->execute([$idx + 1, $qIdVal, $examId]);
+            }
+        }
+        redirect_to($examId, 'questions');
+    }
+
+    // --- عملیات بانک سوالات (بر اساس آزمون + انتخاب چندتایی + کل آزمون) ---
+    if ($action === 'save_question_to_bank' && $examId > 0) {
+        $qId = (int)($_POST['q_id'] ?? 0);
+        $qRowStmt = $pdo->prepare("SELECT * FROM questions WHERE id = ? AND exam_id = ?");
+        $qRowStmt->execute([$qId, $examId]);
+        $qRow = $qRowStmt->fetch();
+        if ($qRow) {
+            $ins = $pdo->prepare("
+                INSERT INTO question_bank (prompt, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ");
+            $ins->execute([
+                $qRow['prompt'], $qRow['code_block'], $qRow['option_style'], $qRow['option_layout'],
+                $qRow['opt1'], $qRow['opt2'], $qRow['opt3'], $qRow['opt4'], $qRow['score'], (int)$qRow['blank_lines']
+            ]);
+        }
+        redirect_to($examId, 'questions', 'کپی سوال در بانک شخصی ذخیره شد.');
+    }
+
+    if ($action === 'add_selected_from_bank' && $examId > 0) {
+        $selectedKeys = $_POST['selected_items'] ?? [];
+        if (!is_array($selectedKeys)) $selectedKeys = [];
+        $maxStmt = $pdo->prepare("SELECT COALESCE(MAX(sort_order), 0) FROM questions WHERE exam_id = ?");
+        $maxStmt->execute([$examId]);
+        $nextOrder = (int)$maxStmt->fetchColumn() + 1;
+        $added = 0;
+
+        $qFetch = $pdo->prepare("SELECT * FROM questions WHERE id = ?");
+        $bFetch = $pdo->prepare("SELECT * FROM question_bank WHERE id = ?");
+
+        foreach ($selectedKeys as $key) {
+            if (strpos($key, 'examq:') === 0) {
+                $idNum = (int)substr($key, 6);
+                $qFetch->execute([$idNum]);
+                $row = $qFetch->fetch();
+                if ($row) {
+                    append_question_row($pdo, $examId, $nextOrder, $row);
+                    $added++;
+                }
+            } elseif (strpos($key, 'bank:') === 0) {
+                $idNum = (int)substr($key, 5);
+                $bFetch->execute([$idNum]);
+                $row = $bFetch->fetch();
+                if ($row) {
+                    append_question_row($pdo, $examId, $nextOrder, $row);
+                    $added++;
+                }
+            }
+        }
+        $extra = [];
+        if (!empty($_POST['return_bank_exam'])) $extra['bank_exam'] = $_POST['return_bank_exam'];
+        if (!empty($_POST['return_bank_q'])) $extra['bank_q'] = $_POST['return_bank_q'];
+        $msg = $added > 0 ? to_persian_digits($added) . ' سوال به آزمون فعلی اضافه شد.' : 'هیچ سوالی انتخاب نشده بود.';
+        redirect_to($examId, 'bank', $msg, $extra);
+    }
+
+    if ($action === 'add_entire_source' && $examId > 0) {
+        $sourceId = trim($_POST['source_id'] ?? '');
+        $maxStmt = $pdo->prepare("SELECT COALESCE(MAX(sort_order), 0) FROM questions WHERE exam_id = ?");
+        $maxStmt->execute([$examId]);
+        $nextOrder = (int)$maxStmt->fetchColumn() + 1;
+        $rows = [];
+
+        if ($sourceId === '__bank__') {
+            $rows = $pdo->query("SELECT * FROM question_bank ORDER BY id DESC")->fetchAll();
+        } elseif (ctype_digit($sourceId) && (int)$sourceId > 0) {
+            $sStmt = $pdo->prepare("SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC");
+            $sStmt->execute([(int)$sourceId]);
+            $rows = $sStmt->fetchAll();
+        }
+
+        foreach ($rows as $row) {
+            append_question_row($pdo, $examId, $nextOrder, $row);
+        }
+        $extra = $sourceId !== '' ? ['bank_exam' => $sourceId] : [];
+        redirect_to($examId, 'bank', to_persian_digits(count($rows)) . ' سوال به آزمون فعلی اضافه شد.', $extra);
+    }
+
+    if ($action === 'delete_bank_item') {
+        $bankId = (int)($_POST['bank_id'] ?? 0);
+        $pdo->prepare("DELETE FROM question_bank WHERE id = ?")->execute([$bankId]);
+        redirect_to($examId, 'bank', 'سوال از بانک شخصی حذف شد.');
+    }
+
+    // --- عملیات ورود دسته‌ای سوالات ---
+    if (($action === 'bulk_append' || $action === 'bulk_replace' || $action === 'bulk_to_bank') && $examId > 0) {
+        $rawText = $_POST['bulk_text'] ?? '';
+        $parsed = parse_bulk_questions($rawText);
+
+        if (count($parsed) > 0) {
+            if ($action === 'bulk_to_bank') {
+                $ins = $pdo->prepare("
+                    INSERT INTO question_bank (prompt, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                ");
+                foreach ($parsed as $pq) {
+                    $ins->execute([
+                        $pq['prompt'], $pq['code_block'], $pq['option_style'], $pq['option_layout'],
+                        $pq['opt1'], $pq['opt2'], $pq['opt3'], $pq['opt4'], $pq['score'], (int)$pq['blank_lines']
+                    ]);
+                }
+                redirect_to($examId, 'bank', to_persian_digits(count($parsed)) . ' سوال در بانک شخصی ذخیره شد.');
+            } else {
+                if ($action === 'bulk_replace') {
+                    $pdo->prepare("DELETE FROM questions WHERE exam_id = ?")->execute([$examId]);
+                    $order = 1;
+                } else {
+                    $maxStmt = $pdo->prepare("SELECT COALESCE(MAX(sort_order), 0) FROM questions WHERE exam_id = ?");
+                    $maxStmt->execute([$examId]);
+                    $order = (int)$maxStmt->fetchColumn() + 1;
+                }
+                foreach ($parsed as $pq) {
+                    append_question_row($pdo, $examId, $order, $pq);
+                }
+                redirect_to($examId, 'questions', to_persian_digits(count($parsed)) . ' سوال با موفقیت وارد شد.');
+            }
+        }
+        redirect_to($examId, 'bulk', 'هیچ سوال معتبری در متن یافت نشد.');
+    }
+}
+
+$stmt = $pdo->prepare("SELECT * FROM exams WHERE id = ?");
+$stmt->execute([$examId]);
+$currentExam = $stmt->fetch();
+
+$questions = [];
+if ($currentExam) {
+    $qStmt = $pdo->prepare("SELECT * FROM questions WHERE exam_id = ? ORDER BY sort_order ASC, id ASC");
+    $qStmt->execute([$examId]);
+    $questions = $qStmt->fetchAll();
+}
+
+$editQ = null;
+if (isset($_GET['edit_q']) && $currentExam) {
+    $eqStmt = $pdo->prepare("SELECT * FROM questions WHERE id = ? AND exam_id = ?");
+    $eqStmt->execute([(int)$_GET['edit_q'], $examId]);
+    $editQ = $eqStmt->fetch();
+    if ($editQ) {
+        $activeTab = 'questions';
+    }
+}
+
+// دریافت همه سوالات آزمون‌ها + بانک شخصی برای تب بانک سوالات
+$bankSearch = trim($_GET['bank_q'] ?? '');
+$bankExamFilter = trim($_GET['bank_exam'] ?? '');
+
+$examQRows = $pdo->query("
+    SELECT q.*, e.title AS exam_title
+    FROM questions q
+    INNER JOIN exams e ON e.id = q.exam_id
+    ORDER BY e.id ASC, q.sort_order ASC, q.id ASC
+")->fetchAll();
+
+$standaloneBankRows = $pdo->query("SELECT * FROM question_bank ORDER BY id DESC")->fetchAll();
+
+$countByExam = [];
+foreach ($examQRows as $r) {
+    $eid = (string)$r['exam_id'];
+    $countByExam[$eid] = ($countByExam[$eid] ?? 0) + 1;
+}
+
+$bankItems = [];
+foreach ($examQRows as $r) {
+    $bankItems[] = [
+        'key' => 'examq:' . $r['id'],
+        'raw_id' => (int)$r['id'],
+        'source_type' => 'exam',
+        'source_id' => (string)$r['exam_id'],
+        'exam_title' => $r['exam_title'],
+        'prompt' => $r['prompt'],
+        'code_block' => $r['code_block'],
+        'option_style' => $r['option_style'],
+        'opt1' => $r['opt1'], 'opt2' => $r['opt2'], 'opt3' => $r['opt3'], 'opt4' => $r['opt4'],
+        'score' => $r['score'],
+    ];
+}
+foreach ($standaloneBankRows as $r) {
+    $bankItems[] = [
+        'key' => 'bank:' . $r['id'],
+        'raw_id' => (int)$r['id'],
+        'source_type' => 'bank',
+        'source_id' => '__bank__',
+        'exam_title' => 'سوالات ذخیره‌شده شخصی',
+        'prompt' => $r['prompt'],
+        'code_block' => $r['code_block'],
+        'option_style' => $r['option_style'],
+        'opt1' => $r['opt1'], 'opt2' => $r['opt2'], 'opt3' => $r['opt3'], 'opt4' => $r['opt4'],
+        'score' => $r['score'],
+    ];
+}
+
+// اعمال فیلتر نام آزمون و جستجو در متن، کد، گزینه‌ها و نام آزمون
+$filteredBankItems = array_values(array_filter($bankItems, function($item) use ($bankExamFilter, $bankSearch) {
+    if ($bankExamFilter !== '' && $item['source_id'] !== $bankExamFilter) {
+        return false;
+    }
+    if ($bankSearch !== '') {
+        $haystack = mb_strtolower(
+            $item['prompt'] . ' ' . $item['code_block'] . ' ' . $item['exam_title'] . ' ' .
+            $item['opt1'] . ' ' . $item['opt2'] . ' ' . $item['opt3'] . ' ' . $item['opt4'],
+            'UTF-8'
+        );
+        return mb_strpos($haystack, mb_strtolower($bankSearch, 'UTF-8'), 0, 'UTF-8') !== false;
+    }
+    return true;
+}));
+
+$flashMsg = trim($_GET['msg'] ?? '');
+?>
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>مدیریت آزمون، بانک سوالات و ورود دسته‌ای (PHP + SQLite/MySQL)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    html, body, button, input, select, textarea { font-family: 'Vazirmatn', 'Vazir', Tahoma, sans-serif; }
+    body { margin: 0; background: #f8fafc; color: #0f172a; -webkit-font-smoothing: antialiased; }
+    .topbar { background: #fff; border-bottom: 1px solid #cbd5e1; padding: 12px 24px; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; padding: 7px 13px; border-radius: 7px; font-size: 12px; font-weight: 600; text-decoration: none; border: none; cursor: pointer; white-space: nowrap; }
+    .btn-primary { background: #0369a1; color: #fff; }
+    .btn-primary:hover { background: #075985; }
+    .btn-dark { background: #0f172a; color: #fff; }
+    .btn-dark:hover { background: #1e293b; }
+    .btn-secondary { background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1; }
+    .btn-secondary:hover { background: #e2e8f0; }
+    .btn-soft { background: #f0f9ff; color: #075985; border: 1px solid #bae6fd; }
+    .btn-soft:hover { background: #e0f2fe; }
+    .btn-danger { background: #dc2626; color: #fff; }
+    .btn-sm { padding: 4px 9px; font-size: 11px; }
+    .flash { max-width: 1380px; margin: 12px auto 0; padding: 10px 16px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: 8px; font-size: 12.5px; font-weight: 600; }
+    .layout { max-width: 1380px; margin: 16px auto 24px; padding: 0 16px; display: grid; grid-template-columns: 460px 1fr; gap: 20px; align-items: start; }
+    @media (max-width: 1080px) { .layout { grid-template-columns: 1fr; } }
+    .sidebar { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; min-height: calc(100vh - 140px); display: flex; flex-direction: column; }
+    .tabs { display: grid; grid-template-columns: repeat(4, 1fr); background: #f8fafc; border-bottom: 1px solid #e2e8f0; padding: 4px; gap: 4px; }
+    .tab-link { text-align: center; padding: 8px 4px; font-size: 12px; font-weight: 600; color: #475569; text-decoration: none; border-radius: 6px; }
+    .tab-link.active { background: #fff; color: #0369a1; box-shadow: 0 1px 2px rgba(0,0,0,0.08); }
+    .tab-body { padding: 16px; flex: 1; overflow-anchor: none; }
+    .section-title { margin: 0 0 10px; font-size: 14px; font-weight: 700; color: #0f172a; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
+    label { display: block; font-size: 11.5px; font-weight: 600; margin: 8px 0 4px; color: #334155; }
+    input[type=text], input[type=number], select, textarea { width: 100%; padding: 7px 10px; border: 1px solid #cbd5e1; border-radius: 7px; font-size: 12px; background: #fff; color: #0f172a; }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #0369a1; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .q-list-item { position: relative; border: 1px solid #e2e8f0; border-radius: 8px; padding: 9px 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 6px; font-size: 12px; background: #fff; transition: opacity 0.15s, border-color 0.15s; user-select: none; }
+    .q-list-item.dragging { opacity: 0.45; border-style: dashed; border-color: #38bdf8; background: #f0f9ff; }
+    .q-list-item.drop-before::before { content: ''; position: absolute; top: -6px; left: 0; right: 0; height: 4px; background: #0284c7; border-radius: 999px; pointer-events: none; }
+    .q-list-item.drop-after::after { content: ''; position: absolute; bottom: -6px; left: 0; right: 0; height: 4px; background: #0284c7; border-radius: 999px; pointer-events: none; }
+    .drag-handle { display: inline-flex; align-items: center; justify-content: center; color: #94a3b8; cursor: grab; padding: 0 4px; font-size: 15px; line-height: 1; flex-shrink: 0; }
+    .drag-handle:hover { color: #334155; }
+    .drag-handle:active { cursor: grabbing; }
+    .q-list-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; }
+    .q-list-actions { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+    .bank-toolbar { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin: 10px 0; display: flex; flex-direction: column; gap: 8px; }
+    .bank-card { border: 1px solid #e2e8f0; border-radius: 9px; padding: 11px; margin-top: 9px; background: #fff; font-size: 12px; }
+    .bank-card:hover { border-color: #cbd5e1; }
+    .bank-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 11px; color: #64748b; margin-bottom: 4px; }
+    .bank-meta-end { display: inline-flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .q-type-badge { display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 5px; font-size: 10px; font-weight: 700; line-height: 1.6; border: 1px solid transparent; }
+    .q-type-testi { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
+    .q-type-tashrihi { background: #fffbeb; color: #b45309; border-color: #fde68a; }
+    .bank-exam-name { color: #075985; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .bank-code-preview { font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.5; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 6px 8px; margin: 6px 0; text-align: left; direction: ltr; white-space: pre-wrap; color: #1e293b; overflow: hidden; }
+    .bank-opts-preview { font-size: 11px; color: #475569; line-height: 1.6; margin-top: 4px; }
+    .bank-card-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 8px; padding-top: 8px; border-top: 1px solid #f1f5f9; }
+    .preview-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; overflow-x: auto; }
+    /* Modal Dialog */
+    .modal-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 1000; }
+    .modal-backdrop.open { display: flex; }
+    .modal-box { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; width: 100%; max-width: 640px; max-height: 86vh; display: flex; flex-direction: column; overflow: hidden; box-shadow: 0 20px 45px rgba(0,0,0,0.2); }
+    .modal-hdr { padding: 14px 18px; border-bottom: 1px solid #e2e8f0; display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .modal-body { padding: 18px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
+    .modal-ftr { padding: 12px 18px; border-top: 1px solid #e2e8f0; background: #f8fafc; display: flex; justify-content: flex-end; gap: 8px; }
+    .modal-opt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    @media (max-width: 600px) { .modal-opt-grid { grid-template-columns: 1fr; } }
+    .modal-opt-card { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; background: #f8fafc; font-size: 12.5px; line-height: 1.6; }
+    <?= get_exam_sheet_css() ?>
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+      <strong style="font-size:15px;">مدیریت آزمون‌های مدرسه</strong>
+      <form method="get" style="display:inline-flex;gap:6px;align-items:center;">
+        <input type="hidden" name="tab" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
+        <select name="exam_id" onchange="this.form.submit()" style="width:auto;min-width:210px;">
+          <?php foreach ($exams as $ex): ?>
+            <option value="<?= (int)$ex['id'] ?>" <?= (int)$ex['id'] === $examId ? 'selected' : '' ?>>
+              <?= htmlspecialchars($ex['title'], ENT_QUOTES, 'UTF-8') ?> (<?= to_persian_digits($countByExam[(string)$ex['id']] ?? 0) ?> سوال)
+            </option>
+          <?php endforeach; ?>
+        </select>
+      </form>
+      <form method="post" style="display:inline-flex;gap:6px;align-items:center;">
+        <input type="hidden" name="action" value="create_exam">
+        <input type="text" name="title" placeholder="نام آزمون جدید..." style="width:150px;">
+        <button type="submit" class="btn btn-secondary">+ آزمون جدید</button>
+      </form>
+      <?php if (count($exams) > 1 && $currentExam): ?>
+        <form method="post" style="display:inline;" onsubmit="return confirm('آیا از حذف کامل این آزمون مطمئن هستید؟')">
+          <input type="hidden" name="action" value="delete_exam">
+          <button type="submit" class="btn btn-danger btn-sm">حذف آزمون</button>
+        </form>
+      <?php endif; ?>
+    </div>
+
+    <?php if ($currentExam): ?>
+      <?php $hdrShown = !isset($currentExam['show_header']) || (int)$currentExam['show_header'] === 1; ?>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:12px;color:#475569;">
+          <?= to_persian_digits(count($questions)) ?> سوال · جمع: <?= compute_total_score($questions) ?>
+        </span>
+        <form method="post" style="display:inline;">
+          <input type="hidden" name="action" value="toggle_show_header">
+          <input type="hidden" name="return_tab" value="<?= htmlspecialchars($activeTab, ENT_QUOTES, 'UTF-8') ?>">
+          <input type="hidden" name="show_header_val" value="<?= $hdrShown ? '0' : '1' ?>">
+          <button type="submit" class="btn <?= $hdrShown ? 'btn-secondary' : 'btn-soft' ?>" style="<?= $hdrShown ? '' : 'background:#fffbeb;color:#92400e;border-color:#fcd34d;' ?>">
+            <?= $hdrShown ? 'خروجی بدون سربرگ' : '✓ بدون سربرگ (نمایش سربرگ)' ?>
+          </button>
+        </form>
+        <a href="export_word.php?exam_id=<?= $examId ?>" class="btn btn-primary">دانلود Word (.doc)</a>
+        <a href="export_html.php?exam_id=<?= $examId ?>" class="btn btn-secondary">دانلود HTML+CSS</a>
+        <a href="print_exam.php?exam_id=<?= $examId ?>" target="_blank" class="btn btn-secondary">چاپ / PDF</a>
+      </div>
+    <?php endif; ?>
+  </div>
+
+  <?php if ($flashMsg !== ''): ?>
+    <div class="flash"><?= htmlspecialchars($flashMsg, ENT_QUOTES, 'UTF-8') ?></div>
+  <?php endif; ?>
+
+  <?php if ($currentExam): ?>
+  <div class="layout">
+    <aside class="sidebar">
+      <nav class="tabs">
+        <a href="index.php?exam_id=<?= $examId ?>&tab=questions" class="tab-link <?= $activeTab === 'questions' ? 'active' : '' ?>">سوالات آزمون</a>
+        <a href="index.php?exam_id=<?= $examId ?>&tab=header" class="tab-link <?= $activeTab === 'header' ? 'active' : '' ?>">سربرگ مدرسه</a>
+        <a href="index.php?exam_id=<?= $examId ?>&tab=bank" class="tab-link <?= $activeTab === 'bank' ? 'active' : '' ?>">بانک سوالات</a>
+        <a href="index.php?exam_id=<?= $examId ?>&tab=bulk" class="tab-link <?= $activeTab === 'bulk' ? 'active' : '' ?>">ورود دسته‌ای</a>
+      </nav>
+
+      <div class="tab-body">
+        <?php if ($activeTab === 'questions'): ?>
+          <h3 class="section-title"><?= $editQ ? 'ویرایش سوال انتخاب‌شده' : 'افزودن سوال جدید' ?></h3>
+          <form method="post">
+            <input type="hidden" name="action" value="save_question">
+            <input type="hidden" name="q_id" value="<?= $editQ ? (int)$editQ['id'] : 0 ?>">
+
+            <label>متن سوال (در برگه با فونت B Mitra راست‌چین)</label>
+            <textarea name="prompt" rows="3"><?= htmlspecialchars($editQ['prompt'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+
+            <label>کد یا متن انگلیسی چپ‌چین (Courier New)</label>
+            <textarea name="code_block" dir="ltr" rows="3" style="font-family:'Courier New',monospace;"><?= htmlspecialchars($editQ['code_block'] ?? '', ENT_QUOTES, 'UTF-8') ?></textarea>
+
+            <div class="grid2">
+              <div>
+                <label>نوع سوال</label>
+                <select name="option_style">
+                  <?php $st = $editQ['option_style'] ?? 'abcd_fa'; ?>
+                  <option value="abcd_fa" <?= $st === 'abcd_fa' ? 'selected' : '' ?>>گزینه الف، ب، ج، د</option>
+                  <option value="abcd_en" <?= $st === 'abcd_en' ? 'selected' : '' ?>>گزینه a, b, c, d</option>
+                  <option value="none" <?= $st === 'none' ? 'selected' : '' ?>>تشریحی / عملی</option>
+                </select>
+              </div>
+              <div>
+                <label>چیدمان گزینه‌ها</label>
+                <?php $ly = $editQ['option_layout'] ?? 'auto'; ?>
+                <select name="option_layout">
+                  <option value="auto" <?= $ly === 'auto' ? 'selected' : '' ?>>خودکار</option>
+                  <option value="row" <?= $ly === 'row' ? 'selected' : '' ?>>یک ردیف (۴ ستون)</option>
+                  <option value="grid" <?= $ly === 'grid' ? 'selected' : '' ?>>دو ردیف (۲×۲)</option>
+                  <option value="stack" <?= $ly === 'stack' ? 'selected' : '' ?>>زیر هم</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="grid2">
+              <div><label>گزینه ۱ (الف / a)</label><input type="text" name="opt1" value="<?= htmlspecialchars($editQ['opt1'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>گزینه ۲ (ب / b)</label><input type="text" name="opt2" value="<?= htmlspecialchars($editQ['opt2'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>گزینه ۳ (ج / c)</label><input type="text" name="opt3" value="<?= htmlspecialchars($editQ['opt3'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>گزینه ۴ (د / d)</label><input type="text" name="opt4" value="<?= htmlspecialchars($editQ['opt4'] ?? '', ENT_QUOTES, 'UTF-8') ?>"></div>
+            </div>
+
+            <div class="grid2">
+              <div><label>نمره سوال</label><input type="text" name="score" value="<?= htmlspecialchars($editQ['score'] ?? '۳', ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>فضای خالی پاسخ (خط)</label><input type="number" name="blank_lines" value="<?= (int)($editQ['blank_lines'] ?? 0) ?>"></div>
+            </div>
+
+            <div style="margin-top:12px;display:flex;gap:8px;">
+              <button type="submit" class="btn btn-primary" style="flex:1;">
+                <?= $editQ ? 'ذخیره تغییرات سوال' : '+ افزودن سوال به آزمون' ?>
+              </button>
+              <?php if ($editQ): ?>
+                <a href="index.php?exam_id=<?= $examId ?>&tab=questions" class="btn btn-secondary">انصراف</a>
+              <?php endif; ?>
+            </div>
+          </form>
+
+          <div style="margin-top:16px;" id="questionsSortableList">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:4px;">
+              <strong style="font-size:12.5px;">سوالات آزمون (<?= to_persian_digits(count($questions)) ?> سوال):</strong>
+              <?php if (count($questions) > 1): ?>
+                <span style="font-size:11px;color:#64748b;">برای تغییر ترتیب بکشید و رها کنید</span>
+              <?php endif; ?>
+            </div>
+            <?php if (count($questions) === 0): ?>
+              <p style="font-size:12px;color:#64748b;text-align:center;padding:14px;border:1px dashed #cbd5e1;border-radius:8px;">
+                هنوز سوالی اضافه نشده است. از فرم بالا، «بانک سوالات» یا «ورود دسته‌ای» اضافه کنید.
+              </p>
+            <?php endif; ?>
+
+            <?php foreach ($questions as $i => $q): ?>
+              <?php $qIsTesti = ($q['option_style'] !== 'none'); ?>
+              <div class="q-list-item" draggable="true" data-qid="<?= (int)$q['id'] ?>">
+                <div class="q-list-top">
+                  <div style="display:flex;align-items:center;gap:4px;min-width:0;flex:1;">
+                    <span class="drag-handle" title="برای جابه‌جایی بکشید و رها کنید">⋮⋮</span>
+                    <div style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;">
+                      <?= to_persian_digits($i + 1) ?>. <?= htmlspecialchars($q['prompt'] ?: $q['code_block'], ENT_QUOTES, 'UTF-8') ?>
+                    </div>
+                  </div>
+                  <span class="bank-meta-end">
+                    <span class="q-type-badge <?= $qIsTesti ? 'q-type-testi' : 'q-type-tashrihi' ?>">
+                      <?= $qIsTesti ? 'تستی' : 'تشریحی' ?>
+                    </span>
+                    <span style="font-size:11px;color:#475569;">نمره: <?= htmlspecialchars(to_persian_digits($q['score']), ENT_QUOTES, 'UTF-8') ?></span>
+                  </span>
+                </div>
+                <div class="q-list-actions">
+                  <a href="index.php?exam_id=<?= $examId ?>&tab=questions&edit_q=<?= (int)$q['id'] ?>" class="btn btn-secondary btn-sm">ویرایش</a>
+
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="action" value="move_question">
+                    <input type="hidden" name="q_id" value="<?= (int)$q['id'] ?>">
+                    <input type="hidden" name="dir" value="up">
+                    <button type="submit" class="btn btn-secondary btn-sm" <?= $i === 0 ? 'disabled' : '' ?>>↑</button>
+                  </form>
+
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="action" value="move_question">
+                    <input type="hidden" name="q_id" value="<?= (int)$q['id'] ?>">
+                    <input type="hidden" name="dir" value="down">
+                    <button type="submit" class="btn btn-secondary btn-sm" <?= $i === count($questions) - 1 ? 'disabled' : '' ?>>↓</button>
+                  </form>
+
+                  <form method="post" style="display:inline;">
+                    <input type="hidden" name="action" value="save_question_to_bank">
+                    <input type="hidden" name="q_id" value="<?= (int)$q['id'] ?>">
+                    <button type="submit" class="btn btn-soft btn-sm">ذخیره در بانک</button>
+                  </form>
+
+                  <form method="post" style="display:inline;margin-right:auto;">
+                    <input type="hidden" name="action" value="delete_question">
+                    <input type="hidden" name="q_id" value="<?= (int)$q['id'] ?>">
+                    <button type="submit" class="btn btn-danger btn-sm">حذف</button>
+                  </form>
+                </div>
+              </div>
+            <?php endforeach; ?>
+            <form method="post" id="reorderQuestionsForm" style="display:none;">
+              <input type="hidden" name="action" value="reorder_questions">
+              <input type="hidden" name="order" id="reorderQuestionsInput" value="">
+            </form>
+          </div>
+
+        <?php elseif ($activeTab === 'header'): ?>
+          <h3 class="section-title">مشخصات مدرسه و سربرگ</h3>
+          <form method="post">
+            <input type="hidden" name="action" value="update_header">
+            <label>عنوان ذخیره آزمون</label>
+            <input type="text" name="title" value="<?= htmlspecialchars($currentExam['title'], ENT_QUOTES, 'UTF-8') ?>">
+            <label>اداره کل</label>
+            <input type="text" name="province_office" value="<?= htmlspecialchars($currentExam['province_office'], ENT_QUOTES, 'UTF-8') ?>">
+            <label>مدیریت آموزش و پرورش</label>
+            <input type="text" name="district_office" value="<?= htmlspecialchars($currentExam['district_office'], ENT_QUOTES, 'UTF-8') ?>">
+            <label>نام هنرستان / مدرسه و نوبت</label>
+            <input type="text" name="school_and_shift" value="<?= htmlspecialchars($currentExam['school_and_shift'], ENT_QUOTES, 'UTF-8') ?>">
+            <label>عنوان امتحان و سال تحصیلی</label>
+            <input type="text" name="exam_title_and_year" value="<?= htmlspecialchars($currentExam['exam_title_and_year'], ENT_QUOTES, 'UTF-8') ?>">
+            <div class="grid2">
+              <div><label>نام درس</label><input type="text" name="course_name" value="<?= htmlspecialchars($currentExam['course_name'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>نام دبیر</label><input type="text" name="teacher_name" value="<?= htmlspecialchars($currentExam['teacher_name'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>تاریخ</label><input type="text" name="exam_date" value="<?= htmlspecialchars($currentExam['exam_date'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>ساعت شروع</label><input type="text" name="start_time" value="<?= htmlspecialchars($currentExam['start_time'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>مدت امتحان</label><input type="text" name="duration" value="<?= htmlspecialchars($currentExam['duration'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>تعداد صفحه / صفحه</label>
+                <div class="grid2">
+                  <input type="text" name="total_pages" value="<?= htmlspecialchars($currentExam['total_pages'], ENT_QUOTES, 'UTF-8') ?>">
+                  <input type="text" name="page_number" value="<?= htmlspecialchars($currentExam['page_number'], ENT_QUOTES, 'UTF-8') ?>">
+                </div>
+              </div>
+            </div>
+            <div class="grid2">
+              <div><label>متن جای مهر</label><input type="text" name="stamp_text" value="<?= htmlspecialchars($currentExam['stamp_text'], ENT_QUOTES, 'UTF-8') ?>"></div>
+              <div><label>جمله پایانی</label><input type="text" name="footer_message" value="<?= htmlspecialchars($currentExam['footer_message'], ENT_QUOTES, 'UTF-8') ?>"></div>
+            </div>
+            <label>عنوان ستون سوالات / شعار بالای جدول</label>
+            <input type="text" name="questions_column_title" value="<?= htmlspecialchars((string)($currentExam['questions_column_title'] ?? 'سوالات'), ENT_QUOTES, 'UTF-8') ?>" placeholder="پیش‌فرض: سوالات — یا یک شعار دلخواه">
+            <label style="display:flex;align-items:center;gap:6px;margin-top:10px;">
+              <input type="checkbox" name="show_header" style="width:auto;" <?= (!isset($currentExam['show_header']) || (int)$currentExam['show_header'] === 1) ? 'checked' : '' ?>>
+              نمایش سربرگ مدرسه در برگه و تمام خروجی‌ها
+            </label>
+            <label style="display:flex;align-items:center;gap:6px;margin-top:6px;">
+              <input type="checkbox" name="show_grader_row" style="width:auto;" <?= (int)$currentExam['show_grader_row'] === 1 ? 'checked' : '' ?>>
+              نمایش ردیف مصحح و نمره با عدد/حروف (با خط جداکننده وسط)
+            </label>
+            <button type="submit" class="btn btn-primary" style="width:100%;margin-top:12px;">ذخیره سربرگ در دیتابیس</button>
+          </form>
+
+        <?php elseif ($activeTab === 'bank'): ?>
+          <h3 class="section-title">بانک سوالات و آزمون‌ها (<?= to_persian_digits(count($filteredBankItems)) ?> سوال)</h3>
+
+          <!-- انتخاب آزمون مرجع و جستجو -->
+          <form method="get" style="display:flex;flex-direction:column;gap:8px;">
+            <input type="hidden" name="exam_id" value="<?= $examId ?>">
+            <input type="hidden" name="tab" value="bank">
+            <div>
+              <label style="margin-top:0;">انتخاب آزمون مرجع</label>
+              <select name="bank_exam" onchange="this.form.submit()">
+                <option value="">همه آزمون‌ها و سوالات ذخیره‌شده</option>
+                <?php foreach ($exams as $ex): ?>
+                  <option value="<?= (int)$ex['id'] ?>" <?= $bankExamFilter === (string)$ex['id'] ? 'selected' : '' ?>>
+                    <?= htmlspecialchars($ex['title'], ENT_QUOTES, 'UTF-8') ?> (<?= to_persian_digits($countByExam[(string)$ex['id']] ?? 0) ?> سوال)
+                  </option>
+                <?php endforeach; ?>
+                <?php if (count($standaloneBankRows) > 0): ?>
+                  <option value="__bank__" <?= $bankExamFilter === '__bank__' ? 'selected' : '' ?>>
+                    سوالات ذخیره‌شده شخصی (<?= to_persian_digits(count($standaloneBankRows)) ?> سوال)
+                  </option>
+                <?php endif; ?>
+              </select>
+            </div>
+            <div style="display:flex;gap:6px;">
+              <input type="text" name="bank_q" value="<?= htmlspecialchars($bankSearch, ENT_QUOTES, 'UTF-8') ?>" placeholder="جستجو در متن سوال، کد، گزینه‌ها یا نام آزمون..." style="flex:1;">
+              <button type="submit" class="btn btn-secondary">جستجو</button>
+            </div>
+          </form>
+
+          <?php if ($bankExamFilter !== '' && count($filteredBankItems) > 0): ?>
+            <form method="post" style="margin-top:10px;">
+              <input type="hidden" name="action" value="add_entire_source">
+              <input type="hidden" name="source_id" value="<?= htmlspecialchars($bankExamFilter, ENT_QUOTES, 'UTF-8') ?>">
+              <button type="submit" class="btn btn-dark" style="width:100%;">
+                + افزودن کل سوالات این آزمون به آزمون فعلی (<?= to_persian_digits(count($filteredBankItems)) ?> سوال)
+              </button>
+            </form>
+          <?php endif; ?>
+
+          <?php if (count($filteredBankItems) === 0): ?>
+            <p style="font-size:12px;color:#64748b;text-align:center;padding:18px;border:1px dashed #cbd5e1;border-radius:8px;margin-top:12px;">
+              سوالی با این جستجو یافت نشد.
+            </p>
+          <?php else: ?>
+            <form method="post" id="bankSelectForm">
+              <input type="hidden" name="action" value="add_selected_from_bank">
+              <input type="hidden" name="return_bank_exam" value="<?= htmlspecialchars($bankExamFilter, ENT_QUOTES, 'UTF-8') ?>">
+              <input type="hidden" name="return_bank_q" value="<?= htmlspecialchars($bankSearch, ENT_QUOTES, 'UTF-8') ?>">
+
+              <div class="bank-toolbar">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                  <label style="display:inline-flex;align-items:center;gap:6px;margin:0;cursor:pointer;">
+                    <input type="checkbox" id="selectAllBank" style="width:auto;">
+                    <span>انتخاب همه (<?= to_persian_digits(count($filteredBankItems)) ?> سوال)</span>
+                  </label>
+                  <span id="selectedCountLabel" style="font-size:11px;color:#475569;">۰ انتخاب‌شده</span>
+                </div>
+                <button type="submit" id="addSelectedBtn" class="btn btn-primary" style="width:100%;" disabled>
+                  + افزودن سوالات انتخاب‌شده به آزمون فعلی
+                </button>
+              </div>
+
+              <?php foreach ($filteredBankItems as $idx => $b): ?>
+                <?php
+                  $isEnOpts = ($b['option_style'] === 'abcd_en');
+                  $labels = $isEnOpts ? ['a)', 'b)', 'c)', 'd)'] : ['الف)', 'ب)', 'ج)', 'د)'];
+                  $optsArr = [$b['opt1'], $b['opt2'], $b['opt3'], $b['opt4']];
+                  $nonEmptyOpts = [];
+                  for ($oi = 0; $oi < 4; $oi++) {
+                      if (trim($optsArr[$oi]) !== '') {
+                          $nonEmptyOpts[] = $labels[$oi] . ' ' . trim($optsArr[$oi]);
+                      }
+                  }
+                  $codeLines = array_values(array_filter(explode("\n", str_replace("\r", "", $b['code_block'])), function($l) { return trim($l) !== ''; }));
+                  $codeShort = implode("\n", array_slice($codeLines, 0, 3)) . (count($codeLines) > 3 ? "\n..." : '');
+                  $modalPayload = htmlspecialchars(json_encode([
+                      'key' => $b['key'],
+                      'exam_title' => $b['exam_title'],
+                      'score' => to_persian_digits($b['score']),
+                      'prompt' => $b['prompt'],
+                      'code_block' => $b['code_block'],
+                      'option_style' => $b['option_style'],
+                      'options' => $optsArr,
+                  ], JSON_UNESCAPED_UNICODE), ENT_QUOTES, 'UTF-8');
+                ?>
+                <div class="bank-card">
+                  <div style="display:flex;align-items:flex-start;gap:8px;">
+                    <input type="checkbox" class="bank-chk" name="selected_items[]" value="<?= htmlspecialchars($b['key'], ENT_QUOTES, 'UTF-8') ?>" style="width:auto;margin-top:4px;">
+                    <div style="flex:1;min-width:0;">
+                      <div class="bank-meta">
+                        <span class="bank-exam-name"><?= htmlspecialchars($b['exam_title'], ENT_QUOTES, 'UTF-8') ?></span>
+                        <span class="bank-meta-end">
+                          <?php $isTesti = ($b['option_style'] !== 'none'); ?>
+                          <span class="q-type-badge <?= $isTesti ? 'q-type-testi' : 'q-type-tashrihi' ?>">
+                            <?= $isTesti ? 'تستی' : 'تشریحی' ?>
+                          </span>
+                          <span>نمره <?= htmlspecialchars(to_persian_digits($b['score']), ENT_QUOTES, 'UTF-8') ?></span>
+                        </span>
+                      </div>
+
+                      <?php if (trim($b['prompt']) !== ''): ?>
+                        <div style="font-weight:600;color:#0f172a;line-height:1.65;">
+                          <?= htmlspecialchars(to_persian_digits($b['prompt']), ENT_QUOTES, 'UTF-8') ?>
+                        </div>
+                      <?php endif; ?>
+
+                      <?php if (count($codeLines) > 0): ?>
+                        <pre class="bank-code-preview"><?= htmlspecialchars($codeShort, ENT_QUOTES, 'UTF-8') ?></pre>
+                      <?php endif; ?>
+
+                      <?php if ($b['option_style'] !== 'none' && count($nonEmptyOpts) > 0): ?>
+                        <div class="bank-opts-preview" dir="<?= $isEnOpts ? 'ltr' : 'rtl' ?>" style="<?= $isEnOpts ? "font-family:'Courier New',monospace;text-align:left;" : '' ?>">
+                          <?= htmlspecialchars(implode('  ·  ', $nonEmptyOpts), ENT_QUOTES, 'UTF-8') ?>
+                        </div>
+                      <?php endif; ?>
+                    </div>
+                  </div>
+
+                  <div class="bank-card-actions">
+                    <div style="display:flex;gap:6px;align-items:center;">
+                      <button type="button" class="btn btn-secondary btn-sm preview-btn" data-q="<?= $modalPayload ?>">مشاهده کامل</button>
+                      <?php if ($b['source_type'] === 'bank'): ?>
+                        <button type="submit" formaction="index.php?exam_id=<?= $examId ?>&tab=bank" name="action" value="delete_bank_item" onclick="document.getElementById('delBankIdInput').value='<?= (int)$b['raw_id'] ?>';" class="btn btn-danger btn-sm">حذف</button>
+                      <?php endif; ?>
+                    </div>
+                    <button type="button" class="btn btn-soft btn-sm single-add-btn" data-key="<?= htmlspecialchars($b['key'], ENT_QUOTES, 'UTF-8') ?>">+ افزودن به آزمون</button>
+                  </div>
+                </div>
+              <?php endforeach; ?>
+              <input type="hidden" name="bank_id" id="delBankIdInput" value="0">
+            </form>
+
+            <!-- فرم کمکی برای افزودن تکی از کارت یا مودال -->
+            <form method="post" id="singleAddForm" style="display:none;">
+              <input type="hidden" name="action" value="add_selected_from_bank">
+              <input type="hidden" name="return_bank_exam" value="<?= htmlspecialchars($bankExamFilter, ENT_QUOTES, 'UTF-8') ?>">
+              <input type="hidden" name="return_bank_q" value="<?= htmlspecialchars($bankSearch, ENT_QUOTES, 'UTF-8') ?>">
+              <input type="hidden" name="selected_items[]" id="singleAddKey" value="">
+            </form>
+          <?php endif; ?>
+
+        <?php elseif ($activeTab === 'bulk'): ?>
+          <h3 class="section-title">ورود دسته‌ای سوالات</h3>
+          <p style="font-size:12px;color:#475569;line-height:1.75;margin-top:0;">
+            متن سوالات را اینجا بچسبانید و بین هر سوال <b>یک خط خالی</b> بگذارید. گزینه‌های
+            <b>الف) ب) ج) د)</b> یا <b style="font-family:'Courier New',monospace;">a) b) c) d)</b>،
+            نمره مثل <b>(۳ نمره)</b> و خطوط کد PHP/انگلیسی به‌صورت خودکار تشخیص داده می‌شوند.
+          </p>
+
+          <form method="post">
+            <label>متن سوالات دسته‌ای</label>
+            <textarea name="bulk_text" rows="13" placeholder="1- زبان PHP یک زبان سمت ....... است. (3 نمره)&#10;الف) کاربر   ب) سرور   ج) مشتری   د) گیرنده&#10;&#10;2- خروجی کد زیر چیست؟ (3 نمره)&#10;$x = 5;&#10;echo $x * 2;&#10;a) 5&#10;b) 10&#10;c) 15&#10;d) Error"></textarea>
+
+            <div class="grid2" style="margin-top:10px;">
+              <button type="submit" name="action" value="bulk_append" class="btn btn-primary">افزودن به سوالات فعلی</button>
+              <button type="submit" name="action" value="bulk_replace" class="btn btn-secondary" onclick="return confirm('کل سوالات فعلی این آزمون جایگزین شوند؟')">جایگزینی کل سوالات</button>
+            </div>
+            <button type="submit" name="action" value="bulk_to_bank" class="btn btn-soft" style="width:100%;margin-top:8px;">
+              ذخیره دسته‌ای در بانک شخصی
+            </button>
+          </form>
+        <?php endif; ?>
+      </div>
+    </aside>
+
+    <div style="display:flex;flex-direction:column;gap:12px;min-width:0;">
+      <div id="phpImageDropBar" style="background:#fff;border:1px solid #e2e8f0;border-radius:10px;padding:12px 16px;">
+        <div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+          <div>
+            <div style="font-size:12.5px;font-weight:700;color:#0f172a;">افزودن عکس روی برگه (درگ اند دراپ — حداکثر ۲۰۰ کیلوبایت)</div>
+            <div style="font-size:11px;color:#64748b;margin-top:2px;">تصویر را اینجا یا مستقیم روی برگه رها کنید و سپس با موس جابه‌جا یا تغییر اندازه دهید.</div>
+          </div>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <input type="file" id="phpPageImgFile" accept="image/png,image/jpeg,image/webp,image/gif" style="display:none;">
+            <button type="button" class="btn btn-secondary" onclick="document.getElementById('phpPageImgFile').click()">انتخاب عکس (≤ ۲۰۰KB)</button>
+          </div>
+        </div>
+        <div id="phpPageImgErr" style="display:none;margin-top:8px;padding:8px 10px;background:#fef2f2;border:1px solid #fecaca;color:#b91c1c;border-radius:6px;font-size:11.5px;"></div>
+        <div id="phpPageImgList" style="display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;"></div>
+      </div>
+
+      <div class="preview-wrap">
+        <?= render_exam_sheet_html($currentExam, $questions, false, true) ?>
+      </div>
+    </div>
+  </div>
+  <script id="initialPageImagesData" type="application/json"><?= !empty($currentExam['page_images_json']) ? $currentExam['page_images_json'] : '[]' ?></script>
+  <?php endif; ?>
+
+  <!-- مودال پیش‌نمایش کامل سوال -->
+  <div class="modal-backdrop" id="qPreviewModal" role="dialog" aria-modal="true">
+    <div class="modal-box" onclick="event.stopPropagation()">
+      <div class="modal-hdr">
+        <div>
+          <div style="font-weight:700;font-size:14px;">پیش‌نمایش کامل سوال</div>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:3px;">
+            <span id="mMeta" style="font-size:11.5px;color:#64748b;"></span>
+            <span id="mTypeBadge" class="q-type-badge"></span>
+          </div>
+        </div>
+        <button type="button" class="btn btn-secondary btn-sm" onclick="closePreviewModal()">بستن</button>
+      </div>
+      <div class="modal-body">
+        <div id="mPrompt" style="font-weight:600;font-size:13.5px;line-height:1.8;white-space:pre-line;"></div>
+        <pre id="mCode" class="bank-code-preview" style="display:none;font-size:12px;padding:12px;"></pre>
+        <div id="mOptsWrap" style="display:none;">
+          <div style="font-size:11.5px;font-weight:600;color:#64748b;margin-bottom:6px;">گزینه‌های سوال:</div>
+          <div id="mOptsGrid" class="modal-opt-grid"></div>
+        </div>
+      </div>
+      <div class="modal-ftr">
+        <button type="button" class="btn btn-secondary" onclick="closePreviewModal()">بستن</button>
+        <button type="button" class="btn btn-primary" id="mAddBtn">+ افزودن این سوال به آزمون فعلی</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function() {
+      // حفظ موقعیت اسکرول صفحه و پنل کناری هنگام جابه‌جایی/حذف سوال
+      var tabBodyEl = document.querySelector('.tab-body');
+      try {
+        var savedScrollRaw = sessionStorage.getItem('exam_builder_scroll');
+        if (savedScrollRaw) {
+          sessionStorage.removeItem('exam_builder_scroll');
+          var s = JSON.parse(savedScrollRaw);
+          if (tabBodyEl && typeof s.tabTop === 'number') tabBodyEl.scrollTop = s.tabTop;
+          if (typeof s.winY === 'number') window.scrollTo(0, s.winY);
+        }
+      } catch (err) {}
+
+      document.querySelectorAll('.tab-body form').forEach(function(frm) {
+        frm.addEventListener('submit', function() {
+          try {
+            sessionStorage.setItem('exam_builder_scroll', JSON.stringify({
+              winY: window.scrollY || 0,
+              tabTop: tabBodyEl ? tabBodyEl.scrollTop : 0
+            }));
+          } catch (err) {}
+        });
+      });
+
+      // درگ اند دراپ جابه‌جایی سوالات با اسکرول خودکار لبه‌ها
+      var sortableList = document.getElementById('questionsSortableList');
+      if (sortableList) {
+        var draggedEl = null;
+        var dragY = null;
+        var autoScrollRaf = 0;
+
+        function clearDropIndicators() {
+          sortableList.querySelectorAll('.q-list-item').forEach(function(el) {
+            el.classList.remove('drop-before', 'drop-after');
+          });
+        }
+
+        function runAutoScroll() {
+          if (draggedEl && dragY !== null) {
+            var edge = 95;
+            if (dragY < edge) {
+              window.scrollBy(0, -Math.ceil(((edge - dragY) / edge) * 18));
+            } else if (dragY > window.innerHeight - edge) {
+              window.scrollBy(0, Math.ceil(((dragY - (window.innerHeight - edge)) / edge) * 18));
+            }
+            autoScrollRaf = requestAnimationFrame(runAutoScroll);
+          }
+        }
+
+        window.addEventListener('dragover', function(e) {
+          if (draggedEl) dragY = e.clientY;
+        });
+
+        sortableList.querySelectorAll('.q-list-item').forEach(function(item) {
+          item.addEventListener('dragstart', function(e) {
+            draggedEl = item;
+            item.classList.add('dragging');
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', item.getAttribute('data-qid') || '');
+            autoScrollRaf = requestAnimationFrame(runAutoScroll);
+          });
+
+          item.addEventListener('dragover', function(e) {
+            e.preventDefault();
+            if (!draggedEl || draggedEl === item) return;
+            clearDropIndicators();
+            var rect = item.getBoundingClientRect();
+            var isBefore = e.clientY < rect.top + rect.height / 2;
+            item.classList.add(isBefore ? 'drop-before' : 'drop-after');
+          });
+
+          item.addEventListener('drop', function(e) {
+            e.preventDefault();
+            if (!draggedEl || draggedEl === item) return;
+            var rect = item.getBoundingClientRect();
+            var isBefore = e.clientY < rect.top + rect.height / 2;
+            if (isBefore) {
+              sortableList.insertBefore(draggedEl, item);
+            } else {
+              sortableList.insertBefore(draggedEl, item.nextSibling);
+            }
+            clearDropIndicators();
+
+            var orderedIds = [];
+            sortableList.querySelectorAll('.q-list-item').forEach(function(el) {
+              var idAttr = el.getAttribute('data-qid');
+              if (idAttr) orderedIds.push(idAttr);
+            });
+            try {
+              sessionStorage.setItem('exam_builder_scroll', JSON.stringify({
+                winY: window.scrollY || 0,
+                tabTop: tabBodyEl ? tabBodyEl.scrollTop : 0
+              }));
+            } catch (err) {}
+            var inp = document.getElementById('reorderQuestionsInput');
+            var frm = document.getElementById('reorderQuestionsForm');
+            if (inp && frm) {
+              inp.value = orderedIds.join(',');
+              frm.submit();
+            }
+          });
+
+          item.addEventListener('dragend', function() {
+            item.classList.remove('dragging');
+            clearDropIndicators();
+            draggedEl = null;
+            dragY = null;
+            if (autoScrollRaf) cancelAnimationFrame(autoScrollRaf);
+          });
+        });
+      }
+
+      var selectAll = document.getElementById('selectAllBank');
+      var checkboxes = document.querySelectorAll('.bank-chk');
+      var countLbl = document.getElementById('selectedCountLabel');
+      var addBtn = document.getElementById('addSelectedBtn');
+      var faDigits = ['۰','۱','۲','۳','۴','۵','۶','۷','۸','۹'];
+      function toFa(n) { return String(n).replace(/\d/g, function(d){ return faDigits[Number(d)]; }); }
+
+      function syncSelectionUI() {
+        var checkedCount = 0;
+        checkboxes.forEach(function(c) { if (c.checked) checkedCount++; });
+        if (countLbl) countLbl.textContent = toFa(checkedCount) + ' انتخاب‌شده';
+        if (addBtn) {
+          addBtn.disabled = checkedCount === 0;
+          addBtn.textContent = checkedCount > 0
+            ? '+ افزودن انتخاب‌شده‌ها (' + toFa(checkedCount) + ' سوال)'
+            : '+ افزودن سوالات انتخاب‌شده به آزمون فعلی';
+        }
+        if (selectAll) {
+          selectAll.checked = checkboxes.length > 0 && checkedCount === checkboxes.length;
+        }
+      }
+
+      if (selectAll) {
+        selectAll.addEventListener('change', function() {
+          checkboxes.forEach(function(c) { c.checked = selectAll.checked; });
+          syncSelectionUI();
+        });
+      }
+      checkboxes.forEach(function(c) { c.addEventListener('change', syncSelectionUI); });
+
+      document.querySelectorAll('.single-add-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var key = btn.getAttribute('data-key');
+          document.getElementById('singleAddKey').value = key;
+          document.getElementById('singleAddForm').submit();
+        });
+      });
+
+      var modal = document.getElementById('qPreviewModal');
+      var currentModalKey = '';
+      window.closePreviewModal = function() {
+        if (modal) modal.classList.remove('open');
+      };
+      if (modal) {
+        modal.addEventListener('click', window.closePreviewModal);
+      }
+      document.addEventListener('keydown', function(e) {
+        if (e.key === 'Escape') window.closePreviewModal();
+      });
+
+      document.querySelectorAll('.preview-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+          var data = JSON.parse(btn.getAttribute('data-q'));
+          currentModalKey = data.key;
+          document.getElementById('mMeta').textContent = data.exam_title + ' · نمره: ' + data.score;
+          var badgeEl = document.getElementById('mTypeBadge');
+          if (badgeEl) {
+            var isTesti = data.option_style && data.option_style !== 'none';
+            badgeEl.textContent = isTesti ? 'تستی' : 'تشریحی';
+            badgeEl.className = 'q-type-badge ' + (isTesti ? 'q-type-testi' : 'q-type-tashrihi');
+          }
+          var promptEl = document.getElementById('mPrompt');
+          promptEl.textContent = data.prompt || '';
+          promptEl.style.display = data.prompt && data.prompt.trim() ? 'block' : 'none';
+
+          var codeEl = document.getElementById('mCode');
+          if (data.code_block && data.code_block.trim()) {
+            codeEl.textContent = data.code_block;
+            codeEl.style.display = 'block';
+          } else {
+            codeEl.style.display = 'none';
+          }
+
+          var optsWrap = document.getElementById('mOptsWrap');
+          var optsGrid = document.getElementById('mOptsGrid');
+          optsGrid.innerHTML = '';
+          if (data.option_style && data.option_style !== 'none') {
+            var isEn = data.option_style === 'abcd_en';
+            var labels = isEn ? ['a)', 'b)', 'c)', 'd)'] : ['الف)', 'ب)', 'ج)', 'د)'];
+            optsGrid.dir = isEn ? 'ltr' : 'rtl';
+            for (var i = 0; i < 4; i++) {
+              var card = document.createElement('div');
+              card.className = 'modal-opt-card';
+              if (isEn) card.style.fontFamily = "'Courier New', monospace";
+              var lbl = document.createElement('strong');
+              lbl.style.color = '#075985';
+              lbl.textContent = labels[i] + ' ';
+              var txt = document.createElement('span');
+              txt.textContent = (data.options && data.options[i]) ? data.options[i] : '—';
+              card.appendChild(lbl);
+              card.appendChild(txt);
+              optsGrid.appendChild(card);
+            }
+            optsWrap.style.display = 'block';
+          } else {
+            optsWrap.style.display = 'none';
+          }
+
+          modal.classList.add('open');
+        });
+      });
+
+      var mAddBtn = document.getElementById('mAddBtn');
+      if (mAddBtn) {
+        mAddBtn.addEventListener('click', function() {
+          if (!currentModalKey) return;
+          document.getElementById('singleAddKey').value = currentModalKey;
+          document.getElementById('singleAddForm').submit();
+        });
+      }
+
+      // مدیریت آپلود و درگ اند دراپ عکس‌های روی برگه (حداکثر ۲۰۰ کیلوبایت)
+      var sheetCanvas = document.getElementById('examSheetCanvas');
+      var overlayLayer = document.getElementById('pageImagesOverlayLayer');
+      var dropBar = document.getElementById('phpImageDropBar');
+      var fileInp = document.getElementById('phpPageImgFile');
+      var errBox = document.getElementById('phpPageImgErr');
+      var imgListEl = document.getElementById('phpPageImgList');
+      var initDataEl = document.getElementById('initialPageImagesData');
+
+      if (sheetCanvas && overlayLayer && initDataEl) {
+        var pageImages = [];
+        try { pageImages = JSON.parse(initDataEl.textContent || '[]') || []; } catch (e) { pageImages = []; }
+        var saveTimer = null;
+
+        function showImgErr(msg) {
+          if (!errBox) return;
+          if (!msg) { errBox.style.display = 'none'; errBox.textContent = ''; return; }
+          errBox.textContent = msg;
+          errBox.style.display = 'block';
+        }
+
+        function persistPageImages() {
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(function() {
+            var fd = new FormData();
+            fd.append('action', 'save_page_images');
+            fd.append('page_images_json', JSON.stringify(pageImages));
+            fetch(window.location.href, { method: 'POST', body: fd }).catch(function() {});
+          }, 250);
+        }
+
+        function renderPageImages() {
+          overlayLayer.innerHTML = '';
+          if (imgListEl) imgListEl.innerHTML = '';
+
+          pageImages.forEach(function(img, idx) {
+            var wrap = document.createElement('div');
+            wrap.style.position = 'absolute';
+            wrap.style.left = img.x + '%';
+            wrap.style.top = img.y + 'px';
+            wrap.style.width = img.width + 'px';
+            wrap.style.zIndex = '25';
+            wrap.style.cursor = 'move';
+            wrap.style.userSelect = 'none';
+
+            var elImg = document.createElement('img');
+            elImg.src = img.dataUrl;
+            elImg.alt = img.name || 'تصویر';
+            elImg.draggable = false;
+            elImg.style.width = '100%';
+            elImg.style.height = 'auto';
+            elImg.style.display = 'block';
+            elImg.style.pointerEvents = 'none';
+            wrap.appendChild(elImg);
+
+            var delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.textContent = '×';
+            delBtn.title = 'حذف تصویر';
+            delBtn.style.cssText = 'position:absolute;top:-10px;right:-10px;width:20px;height:20px;border-radius:50%;border:none;background:#dc2626;color:#fff;font-size:13px;cursor:pointer;line-height:1;';
+            delBtn.addEventListener('click', function(ev) {
+              ev.stopPropagation();
+              pageImages = pageImages.filter(function(p) { return p.id !== img.id; });
+              renderPageImages();
+              persistPageImages();
+            });
+            wrap.appendChild(delBtn);
+
+            var grip = document.createElement('div');
+            grip.title = 'تغییر اندازه';
+            grip.style.cssText = 'position:absolute;bottom:-6px;right:-6px;width:12px;height:12px;border-radius:50%;background:#0284c7;border:2px solid #fff;cursor:nwse-resize;';
+            grip.addEventListener('pointerdown', function(ev) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              var startX = ev.clientX;
+              var origW = img.width;
+              function onMove(mv) {
+                img.width = Math.min(640, Math.max(50, Math.round(origW + (mv.clientX - startX))));
+                wrap.style.width = img.width + 'px';
+              }
+              function onUp() {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                renderPageImages();
+                persistPageImages();
+              }
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            });
+            wrap.appendChild(grip);
+
+            wrap.addEventListener('pointerdown', function(ev) {
+              if (ev.target === delBtn || ev.target === grip) return;
+              ev.preventDefault();
+              var rect = sheetCanvas.getBoundingClientRect();
+              var startX = ev.clientX;
+              var startY = ev.clientY;
+              var origX = img.x;
+              var origY = img.y;
+              function onMove(mv) {
+                if (rect.width <= 0) return;
+                var dxPct = ((mv.clientX - startX) / rect.width) * 100;
+                var dyPx = mv.clientY - startY;
+                img.x = Math.min(90, Math.max(0, Math.round((origX + dxPct) * 10) / 10));
+                img.y = Math.max(0, Math.round(origY + dyPx));
+                wrap.style.left = img.x + '%';
+                wrap.style.top = img.y + 'px';
+              }
+              function onUp() {
+                window.removeEventListener('pointermove', onMove);
+                window.removeEventListener('pointerup', onUp);
+                persistPageImages();
+              }
+              window.addEventListener('pointermove', onMove);
+              window.addEventListener('pointerup', onUp);
+            });
+
+            overlayLayer.appendChild(wrap);
+
+            if (imgListEl) {
+              var chip = document.createElement('div');
+              chip.style.cssText = 'display:inline-flex;align-items:center;gap:6px;background:#f8fafc;border:1px solid #cbd5e1;border-radius:6px;padding:4px 8px;font-size:11px;';
+              var kb = Math.max(1, Math.round(((img.sizeBytes || 1024) / 1024) * 10) / 10);
+              chip.innerHTML = '<span>تصویر ' + toFa(idx + 1) + ' (' + toFa(String(kb).replace('.', '/')) + ' KB)</span>';
+              var rng = document.createElement('input');
+              rng.type = 'range';
+              rng.min = '50';
+              rng.max = '520';
+              rng.value = String(img.width);
+              rng.style.width = '70px';
+              rng.addEventListener('input', function() {
+                img.width = Number(rng.value);
+                wrap.style.width = img.width + 'px';
+                persistPageImages();
+              });
+              var rm = document.createElement('button');
+              rm.type = 'button';
+              rm.textContent = 'حذف';
+              rm.className = 'btn btn-danger btn-sm';
+              rm.addEventListener('click', function() {
+                pageImages = pageImages.filter(function(p) { return p.id !== img.id; });
+                renderPageImages();
+                persistPageImages();
+              });
+              chip.appendChild(rng);
+              chip.appendChild(rm);
+              imgListEl.appendChild(chip);
+            }
+          });
+        }
+
+        function handleFileUpload(file, coords) {
+          showImgErr('');
+          if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+            showImgErr('لطفاً فقط فایل تصویر (PNG / JPG / WebP / GIF) انتخاب کنید.');
+            return;
+          }
+          if (file.size > 200 * 1024) {
+            var kb = Math.round((file.size / 1024) * 10) / 10;
+            showImgErr('حجم تصویر (' + toFa(String(kb).replace('.', '/')) + ' کیلوبایت) بیشتر از حد مجاز ۲۰۰ کیلوبایت (200KB) است.');
+            return;
+          }
+          var reader = new FileReader();
+          reader.onload = function() {
+            pageImages.push({
+              id: 'img-' + Date.now() + '-' + Math.floor(Math.random() * 1000),
+              name: file.name || 'تصویر',
+              dataUrl: String(reader.result || ''),
+              sizeBytes: file.size,
+              x: coords ? coords.x : 8,
+              y: coords ? coords.y : 24,
+              width: 170
+            });
+            renderPageImages();
+            persistPageImages();
+          };
+          reader.readAsDataURL(file);
+        }
+
+        if (fileInp) {
+          fileInp.addEventListener('change', function() {
+            if (fileInp.files && fileInp.files[0]) handleFileUpload(fileInp.files[0], null);
+            fileInp.value = '';
+          });
+        }
+
+        [dropBar, sheetCanvas].forEach(function(zone) {
+          if (!zone) return;
+          zone.addEventListener('dragover', function(e) {
+            if (e.dataTransfer && e.dataTransfer.types && Array.prototype.indexOf.call(e.dataTransfer.types, 'Files') !== -1) {
+              e.preventDefault();
+            }
+          });
+          zone.addEventListener('drop', function(e) {
+            if (!e.dataTransfer || !e.dataTransfer.files || !e.dataTransfer.files[0]) return;
+            e.preventDefault();
+            var coords = null;
+            if (zone === sheetCanvas) {
+              var rect = sheetCanvas.getBoundingClientRect();
+              if (rect.width > 0) {
+                coords = {
+                  x: Math.min(82, Math.max(0, Math.round((((e.clientX - rect.left) / rect.width) * 100 - 8) * 10) / 10)),
+                  y: Math.max(8, Math.round(e.clientY - rect.top - 24))
+                };
+              }
+            }
+            handleFileUpload(e.dataTransfer.files[0], coords);
+          });
+        });
+
+        renderPageImages();
+      }
+    })();
+  </script>
+</body>
+</html>

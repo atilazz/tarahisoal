@@ -1,0 +1,6 @@
+{
+  "name": "آزمون‌ساز و خروجی ورد — زبان انگلیسی هشتم",
+  "description": "استخراج دقیق و مرتب آزمون درس زبان انگلیسی پایه هشتم با پیش‌نمایش چاپی، متن تمیز و خروجی مستقیم فایل Word (.docx)",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

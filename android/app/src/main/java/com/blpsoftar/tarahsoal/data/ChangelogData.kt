@@ -1,0 +1,106 @@
+package com.blpsoftar.tarahsoal.data
+
+object ChangelogData {
+    val entries: List<ChangelogEntry> = listOf(
+        ChangelogEntry(
+            version = "0.89.0",
+            date = "1405/10/03",
+            titleFa = "نسخه کامل اندروید کاتلین + تم آموزشی + بیلد خودکار گیت‌هاب",
+            titleEn = "Complete Android Kotlin App + Education Theme + GitHub Actions",
+            itemsFa = listOf(
+                "طراحی کامل اپلیکیشن اندروید با شناسه com.blpsoftar.tarahsoal بر اساس تم Education App UI",
+                "پشتیبانی از سه فونت فارسی قابل انتخاب: وزیر، لاله‌زار و کارا",
+                "حالت روز و شب (روشن/تاریک) و دو زبان فارسی (RTL) و انگلیسی (LTR)",
+                "ذخیره‌سازی فایل‌های خروجی در پوشه Downloads/tarahsaol یا Documents/tarahsaol",
+                "پنل کامل مدیر کل (آمار، مدیریت کاربران، آزمون‌ها و خروجی پشتیبان) در اندروید",
+                "اتوماسیون گیت‌هاب اکشنز برای ساخت APK امضاشده با نام نسخه و اسکریپت ساخت Keystore",
+                "افزودن بخش تاریخچه تغییرات (Changelog) در وب و اندروید"
+            ),
+            itemsEn = listOf(
+                "Full Android Kotlin Jetpack Compose app (com.blpsoftar.tarahsoal) with Education App UI theme",
+                "Three selectable Persian fonts: Vazir, Lalezar, and Kara",
+                "Day/Night theme switcher and bilingual Persian (RTL) / English (LTR) support",
+                "Exports saved to Downloads/tarahsaol or Documents/tarahsaol",
+                "Full Super Admin console inside the Android app",
+                "GitHub Actions workflow for signed versioned APKs + PowerShell keystore helper",
+                "In-app and web Changelog viewer"
+            ),
+            tags = listOf("android", "web", "ci")
+        ),
+        ChangelogEntry(
+            version = "0.88.0",
+            date = "1405/10/02",
+            titleFa = "رفع فاصله اضافه کنار متن‌های بولد در Word موبایل",
+            titleEn = "Fixed DOCX phantom spacing next to bold text in Office Mobile",
+            itemsFa = listOf(
+                "حذف کاراکترهای مخفی LRM از داخل بخش‌های انگلیسی در خروجی DOCX",
+                "اصلاح نشانه‌گذاری w:bCs برای متن‌های کاملاً لاتین"
+            ),
+            itemsEn = listOf(
+                "Removed stray U+200E LRM marks inside LTR DOCX runs",
+                "Omitted w:bCs on pure Latin runs for clean Office Mobile rendering"
+            ),
+            tags = listOf("web", "docx")
+        ),
+        ChangelogEntry(
+            version = "0.87.0",
+            date = "1405/10/01",
+            titleFa = "ویرایشگر دیداری WYSIWYG برای بلوک کد و متن انگلیسی",
+            titleEn = "WYSIWYG editor for code & English text blocks",
+            itemsFa = listOf(
+                "تبدیل کادر ساده کد/متن انگلیسی به ویرایشگر دیداری با بولد و زیرخط واقعی",
+                "محافظت از نام‌های دوآندرلاین پایتون مثل __init__ و __name__"
+            ),
+            itemsEn = listOf(
+                "Upgraded code_block editor to rich WYSIWYG with bold & underline",
+                "Preserved Python dunder tokens like __init__ and __name__"
+            ),
+            tags = listOf("web", "editor")
+        ),
+        ChangelogEntry(
+            version = "0.86.0",
+            date = "1405/09/30",
+            titleFa = "اصلاح رندر بولد و زیرخط داخل جدول‌ها و بلوک کد",
+            titleEn = "Fixed bold + underline rendering in tables and code blocks",
+            itemsFa = listOf(
+                "رفع قرمز شدن ترکیب **__word__** داخل سلول‌های جدول",
+                "افزودن دکمه B و U به نوار ابزار بلوک کد"
+            ),
+            itemsEn = listOf(
+                "Fixed **__word__** turning red inside table cells",
+                "Added Bold and Underline buttons to the code block toolbar"
+            ),
+            tags = listOf("web", "editor")
+        ),
+        ChangelogEntry(
+            version = "0.85.0",
+            date = "1405/09/29",
+            titleFa = "بازطراحی صفحه فایل‌ها و تصاویر با افکت هولوکارت",
+            titleEn = "Redesigned media library with HoloCard hover and usage filters",
+            itemsFa = listOf(
+                "نمایش تعداد دفعات استفاده از هر تصویر و فیلتر تصاویر استفاده‌نشده",
+                "افزودن لودر Lattice Loader هنگام بارگذاری تصاویر"
+            ),
+            itemsEn = listOf(
+                "Added image usage counter and unused filter",
+                "Added Lattice Loader animation during image loading"
+            ),
+            tags = listOf("web", "ui")
+        ),
+        ChangelogEntry(
+            version = "0.84.0",
+            date = "1405/09/28",
+            titleFa = "رفع خطاهای بانک سوال و حذف گزینه‌های خالی",
+            titleEn = "Fixed question bank persistence and empty options rendering",
+            itemsFa = listOf(
+                "رفع مشکل عدم ذخیره سوالات افزوده‌شده از بانک سوال",
+                "حذف رندر خودکار گزینه‌های خالی و ردیف سرستون خالی جدول"
+            ),
+            itemsEn = listOf(
+                "Fixed question bank add-to-exam persistence bug",
+                "Hidden empty multiple-choice options and empty table header rows"
+            ),
+            tags = listOf("web", "bank")
+        )
+    )
+}
