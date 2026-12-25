@@ -295,6 +295,7 @@ class TarrahRepository(
             )
             val client = buildClient()
             var lastCode = 0
+            var lastDetail = ""
             for (u in urls) {
                 val req = okhttp3.Request.Builder()
                     .url(u)
@@ -302,22 +303,36 @@ class TarrahRepository(
                     .header("Accept", "text/html,application/xhtml+xml,*/*")
                     .apply { if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok") }
                     .build()
+                var matchedHtml: String? = null
                 runCatching {
                     client.newCall(req).execute().use { resp ->
                         lastCode = resp.code
                         val cType = resp.header("Content-Type").orEmpty().lowercase()
-                        if (resp.isSuccessful && resp.body != null && !cType.contains("application/json")) {
-                            val html = resp.body!!.string()
-                            val isLoginPage = html.contains("name=\"password\"", ignoreCase = true) ||
-                                html.contains("login.php", ignoreCase = true) && html.length < 15000
-                            if (html.contains("<html", ignoreCase = true) && !isLoginPage && html.length > 200) {
-                                return@runCatching html
+                        val bodyStr = resp.body?.string().orEmpty()
+                        if (resp.isSuccessful && !cType.contains("application/json")) {
+                            val isLoginPage = bodyStr.contains("name=\"password\"", ignoreCase = true) ||
+                                (bodyStr.contains("login.php", ignoreCase = true) && bodyStr.length < 15000)
+                            if ((bodyStr.contains("<html", ignoreCase = true) || bodyStr.contains("<!doctype", ignoreCase = true) || bodyStr.contains("exam-sheet", ignoreCase = true)) && !isLoginPage && bodyStr.length > 120) {
+                                matchedHtml = bodyStr
+                            } else if (isLoginPage) {
+                                lastDetail = "سرور صفحه ورود را برگرداند؛ لطفاً خارج شده و مجدد وارد شوید."
+                            }
+                        } else if (bodyStr.isNotBlank()) {
+                            runCatching {
+                                val obj = JsonParser.parseString(bodyStr).asJsonObject
+                                if (obj.has("error")) lastDetail = obj.get("error").asString
                             }
                         }
                     }
+                }.onFailure { err ->
+                    lastDetail = err.message.orEmpty()
+                }
+                if (matchedHtml != null) {
+                    return@runCatching matchedHtml!!
                 }
             }
-            throw IllegalStateException("خطا در دریافت پیش‌نمایش دقیق از سرور (HTTP $lastCode)")
+            val suffix = if (lastDetail.isNotBlank()) ": $lastDetail" else ""
+            throw IllegalStateException("خطا در دریافت پیش‌نمایش دقیق از سرور (HTTP $lastCode)$suffix")
         }
     }
 
@@ -349,6 +364,7 @@ class TarrahRepository(
 
             val client = buildClient()
             var lastCode = 0
+            var lastDetail = ""
             for (u in candidateUrls) {
                 val req = okhttp3.Request.Builder()
                     .url(u)
@@ -358,30 +374,44 @@ class TarrahRepository(
                         if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok")
                     }
                     .build()
+                var matchedBytes: ByteArray? = null
                 runCatching {
                     client.newCall(req).execute().use { resp ->
                         lastCode = resp.code
                         val cType = resp.header("Content-Type").orEmpty().lowercase()
-                        if (resp.isSuccessful && resp.body != null && !cType.contains("application/json")) {
-                            val bytes = resp.body!!.bytes()
-                            val sample = if (bytes.size > 0) String(bytes, 0, bytes.size.coerceAtMost(2000), Charsets.UTF_8) else ""
+                        val bytes = resp.body?.bytes() ?: ByteArray(0)
+                        val sample = if (bytes.isNotEmpty()) String(bytes, 0, bytes.size.coerceAtMost(2000), Charsets.UTF_8) else ""
+                        if (resp.isSuccessful && bytes.isNotEmpty() && !cType.contains("application/json")) {
                             val looksLikeLogin = sample.contains("name=\"password\"", ignoreCase = true) ||
                                 ((format.contains("docx") || format == "doc" || format == "excel" || format == "csv") &&
                                     sample.contains("<!doctype html", ignoreCase = true))
-                            if (bytes.isNotEmpty() && !looksLikeLogin) {
-                                return@runCatching bytes
+                            if (!looksLikeLogin) {
+                                matchedBytes = bytes
+                            } else {
+                                lastDetail = "سرور فایل معتبر برنگرداند (احتمال انقضای نشست)."
+                            }
+                        } else if (sample.isNotBlank()) {
+                            runCatching {
+                                val obj = JsonParser.parseString(sample).asJsonObject
+                                if (obj.has("error")) lastDetail = obj.get("error").asString
                             }
                         }
                     }
+                }.onFailure { err ->
+                    lastDetail = err.message.orEmpty()
+                }
+                if (matchedBytes != null) {
+                    return@runCatching matchedBytes!!
                 }
             }
             if (lastCode == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های api.php و auth.php نسخه v0.97.0 را روی هاست جایگزین کنید.")
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.98.0 را جایگزین کنید.")
             }
             if (lastCode == 403 || lastCode == 401) {
-                throw IllegalStateException("عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید.")
+                throw IllegalStateException(lastDetail.ifBlank { "عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید." })
             }
-            throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP $lastCode)")
+            val suffix = if (lastDetail.isNotBlank()) ": $lastDetail" else ""
+            throw IllegalStateException("خطا در دریافت خروجی از سرور (HTTP $lastCode)$suffix")
         }
     }
 

@@ -37,6 +37,7 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapHoriz
 import androidx.compose.material.icons.rounded.TableChart
@@ -92,8 +93,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.data.QuestionTable
 import com.blpsoftar.tarahsoal.data.toPersianDigits
 import java.io.ByteArrayOutputStream
@@ -169,6 +172,8 @@ fun VisualTableEditorDialog(
     initialTable: ParsedInlineTable? = null,
     initialCellAlign: String = "center",
     title: String = "ساخت و درج جدول بردردار",
+    baseUrl: String = "",
+    onRequestImageCrop: (((String) -> Unit) -> Unit)? = null,
     onDismiss: () -> Unit,
     onConfirm: (ParsedInlineTable, String, QuestionTable) -> Unit
 ) {
@@ -368,6 +373,31 @@ fun VisualTableEditorDialog(
                             TealActionBtn("B بولد") { wrapActiveCell("**", "**") }
                             TealActionBtn("U زیرخط") { wrapActiveCell("__", "__") }
                             TealActionBtn("Σ فرمول") { wrapActiveCell("$", "$") }
+                            if (onRequestImageCrop != null) {
+                                Surface(
+                                    shape = RoundedCornerShape(8.dp),
+                                    color = Color.White,
+                                    border = BorderStroke(1.dp, StudioTealBorder),
+                                    modifier = Modifier.clickable {
+                                        val rr = activeR
+                                        val cc = activeC
+                                        onRequestImageCrop { dataUrl ->
+                                            val cur = cells.getOrNull(rr)?.getOrNull(cc).orEmpty().trim()
+                                            val tok = "{{IMG:110:$dataUrl}}"
+                                            updateCell(rr, cc, if (cur.isEmpty()) tok else "$cur $tok")
+                                        }
+                                    }
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Image, null, tint = StudioTeal, modifier = Modifier.size(14.dp))
+                                        Text("تصویر در سلول", fontSize = 10.5.sp, fontWeight = FontWeight.Bold, color = StudioInk)
+                                    }
+                                }
+                            }
                             Text(
                                 text = "${toPersianDigits("$rowCount")}×${toPersianDigits("$colCount")} • عرض ${toPersianDigits("$widthPercent")}٪ • سلول (${toPersianDigits("${activeR + 1}")}, ${toPersianDigits("${activeC + 1}")})",
                                 fontSize = 10.sp,
@@ -426,19 +456,30 @@ fun VisualTableEditorDialog(
                                                     else -> Alignment.Center
                                                 }
                                             ) {
-                                                Text(
-                                                    text = value.ifBlank { if (isSel) "..." else "—" },
-                                                    fontSize = 11.sp,
-                                                    fontWeight = if (isHdr) FontWeight.Bold else FontWeight.Normal,
-                                                    color = if (value.isBlank()) StudioMuted.copy(alpha = 0.6f) else StudioInk,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis,
-                                                    textAlign = when (cellAlign) {
-                                                        "right" -> TextAlign.Start
-                                                        "left" -> TextAlign.End
-                                                        else -> TextAlign.Center
-                                                    }
-                                                )
+                                                val cellImgMatch = Regex("\\{\\{IMG:\\d+:([^}]+)\\}\\}").find(value)
+                                                if (cellImgMatch != null || value.trim().startsWith("data:image/")) {
+                                                    val srcStr = cellImgMatch?.groupValues?.getOrNull(1) ?: value.trim()
+                                                    NetworkImageBox(
+                                                        src = ApiConfig.resolveMediaUrl(baseUrl, srcStr),
+                                                        contentScale = ContentScale.Fit,
+                                                        placeholderColor = Color(0xFFF1F5F9),
+                                                        modifier = Modifier.height(32.dp).fillMaxWidth().padding(2.dp)
+                                                    )
+                                                } else {
+                                                    Text(
+                                                        text = value.ifBlank { if (isSel) "..." else "—" },
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (isHdr) FontWeight.Bold else FontWeight.Normal,
+                                                        color = if (value.isBlank()) StudioMuted.copy(alpha = 0.6f) else StudioInk,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis,
+                                                        textAlign = when (cellAlign) {
+                                                            "right" -> TextAlign.Start
+                                                            "left" -> TextAlign.End
+                                                            else -> TextAlign.Center
+                                                        }
+                                                    )
+                                                }
                                             }
                                         }
                                     }

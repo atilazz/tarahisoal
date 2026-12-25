@@ -25,6 +25,8 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.CloudOff
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Image
@@ -38,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -48,6 +51,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -92,6 +96,8 @@ fun MediaLibraryScreen(
     var loading by remember { mutableStateOf(true) }
     var search by remember { mutableStateOf("") }
     var sourceFilter by remember { mutableStateOf("all") } // all | upload | exam | unused
+    var currentPage by remember { mutableIntStateOf(1) }
+    val pageSize = 10
     var pendingCropUri by remember { mutableStateOf<Uri?>(null) }
     var deleteTarget by remember { mutableStateOf<MediaItem?>(null) }
 
@@ -112,6 +118,7 @@ fun MediaLibraryScreen(
     }
 
     LaunchedEffect(Unit) { load() }
+    LaunchedEffect(search, sourceFilter) { currentPage = 1 }
 
     val filtered = remember(mediaData.items, search, sourceFilter) {
         val q = search.trim().lowercase()
@@ -124,6 +131,13 @@ fun MediaLibraryScreen(
             }
             srcOk && (q.isEmpty() || item.fileName.lowercase().contains(q) || item.examTitle.lowercase().contains(q))
         }
+    }
+    val totalPages = ((filtered.size + pageSize - 1) / pageSize).coerceAtLeast(1)
+    val safePage = currentPage.coerceIn(1, totalPages)
+    val pageItems = remember(filtered, safePage) {
+        val from = (safePage - 1) * pageSize
+        val to = (from + pageSize).coerceAtMost(filtered.size)
+        if (from in 0..to && to <= filtered.size) filtered.subList(from, to) else emptyList()
     }
 
     val usedMb = mediaData.usedBytes / (1024.0 * 1024.0)
@@ -247,51 +261,92 @@ fun MediaLibraryScreen(
                         onAction = { picker.launch("image/*") }
                     )
                 }
-                else -> items(filtered, key = { it.id }) { item ->
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
-                    ) {
-                        Column {
-                            Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
-                                NetworkImageBox(
-                                    src = ApiConfig.resolveMediaUrl(session.baseUrl, item.effectiveSrc),
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-                                )
-                                Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
-                                    val badgeTxt = when {
-                                        item.source == "exam" -> "آزمون"
-                                        item.usageCount > 0 -> "${toPersianDigits(item.usageCount.toString())} بار"
-                                        else -> "آزاد"
-                                    }
-                                    EduTagBadge(
-                                        text = badgeTxt,
-                                        containerColor = if (item.source == "exam") EduColors.PrimaryBlue.copy(alpha = 0.88f)
-                                        else if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f)
-                                        else Color.Black.copy(alpha = 0.6f),
-                                        contentColor = Color.White
+                else -> {
+                    items(pageItems, key = { it.id }) { item ->
+                        Surface(
+                            shape = RoundedCornerShape(18.dp),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+                        ) {
+                            Column {
+                                Box(modifier = Modifier.fillMaxWidth().height(120.dp)) {
+                                    NetworkImageBox(
+                                        src = ApiConfig.resolveMediaUrl(session.baseUrl, item.effectiveSrc),
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize().clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
                                     )
+                                    Box(modifier = Modifier.align(Alignment.TopStart).padding(6.dp)) {
+                                        val badgeTxt = when {
+                                            item.source == "exam" -> "آزمون"
+                                            item.usageCount > 0 -> "${toPersianDigits(item.usageCount.toString())} بار"
+                                            else -> "آزاد"
+                                        }
+                                        EduTagBadge(
+                                            text = badgeTxt,
+                                            containerColor = if (item.source == "exam") EduColors.PrimaryBlue.copy(alpha = 0.88f)
+                                            else if (item.usageCount > 0) EduColors.MintAccent.copy(alpha = 0.85f)
+                                            else Color.Black.copy(alpha = 0.6f),
+                                            contentColor = Color.White
+                                        )
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(item.fileName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                        val sub = if (item.source == "exam" && item.examTitle.isNotBlank()) {
+                                            "${item.examTitle} • ${toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")}"
+                                        } else {
+                                            toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")
+                                        }
+                                        Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(32.dp)) {
+                                        Icon(Icons.Rounded.Delete, contentDescription = "حذف تصویر", tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                    }
                                 }
                             }
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                        }
+                    }
+
+                    if (totalPages > 1) {
+                        item(span = { GridItemSpan(2) }) {
+                            Surface(
+                                shape = RoundedCornerShape(14.dp),
+                                color = MaterialTheme.colorScheme.surface,
+                                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(item.fileName, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                    val sub = if (item.source == "exam" && item.examTitle.isNotBlank()) {
-                                        "${item.examTitle} • ${toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")}"
-                                    } else {
-                                        toPersianDigits("${(item.sizeBytes / 1024).coerceAtLeast(1)} KB")
+                                Row(
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    OutlinedButton(
+                                        enabled = safePage > 1,
+                                        onClick = { currentPage = (safePage - 1).coerceAtLeast(1) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, modifier = Modifier.size(16.dp))
+                                        Text("قبلی", style = MaterialTheme.typography.labelSmall)
                                     }
-                                    Text(sub, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                                }
-                                if (item.source != "exam") {
-                                    IconButton(onClick = { deleteTarget = item }, modifier = Modifier.size(30.dp)) {
-                                        Icon(Icons.Rounded.Delete, null, tint = EduColors.Terracotta, modifier = Modifier.size(18.dp))
+                                    Text(
+                                        "صفحه ${toPersianDigits("$safePage")} از ${toPersianDigits("$totalPages")} (${toPersianDigits("${filtered.size}")} تصویر)",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    OutlinedButton(
+                                        enabled = safePage < totalPages,
+                                        onClick = { currentPage = (safePage + 1).coerceAtMost(totalPages) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                                    ) {
+                                        Text("بعدی", style = MaterialTheme.typography.labelSmall)
+                                        Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, null, modifier = Modifier.size(16.dp))
                                     }
                                 }
                             }
@@ -325,7 +380,12 @@ fun MediaLibraryScreen(
         AlertDialog(
             onDismissRequest = { deleteTarget = null },
             title = { Text(s.delete) },
-            text = { Text("آیا از حذف تصویر «${target.fileName}» مطمئن هستید؟") },
+            text = {
+                Text(
+                    if (target.source == "exam") "آیا از حذف تصویر «${target.fileName}» از آزمون «${target.examTitle}» مطمئن هستید؟"
+                    else "آیا از حذف تصویر «${target.fileName}» مطمئن هستید؟"
+                )
+            },
             confirmButton = {
                 Button(onClick = {
                     scope.launch {

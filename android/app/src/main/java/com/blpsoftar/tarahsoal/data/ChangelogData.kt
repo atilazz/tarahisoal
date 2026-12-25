@@ -3,6 +3,26 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.98.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "رفع خطای HTTP 200 در خروجی و A4، درج تصویر در جدول، حذف همه تصاویر و ابزارک آیکونی",
+            titleEn = "Fix HTTP 200 export/A4 bug, table cell images, full media delete & pagination, inline icon toolbars",
+            itemsFa = listOf(
+                "رفع قطعی خطای HTTP 200 در دریافت خروجی‌های سرور و پیش‌نمایش دقیق برگه A4",
+                "افزودن درج تصویر مستقیم داخل سلول‌های جدول همراه با پیش‌نمایش بندانگشتی",
+                "امکان حذف همه تصاویر کاربر از کتابخانه فایل‌ها و افزودن صفحه‌بندی ۱۰ تصویر در هر صفحه",
+                "افزودن نوار ابزارک فشرده آیکونی (با تولتیپ متنی) در سوال، گزینه‌ها، متن انگلیسی/کد و پاسخ‌نامه",
+                "محدودسازی خروجی‌های HTML و ورود/خروجی JSON صرفاً به مدیر کل"
+            ),
+            itemsEn = listOf(
+                "Fixed HTTP 200 error discarding valid server export and A4 preview responses",
+                "Added direct image insertion inside table cells with thumbnail previews",
+                "Enabled deleting all user images (uploads and exam images) with 10-per-page pagination",
+                "Added compact icon-only toolbars with tooltips to prompt, options, code block, and answer",
+                "Restricted HTML exports and JSON import/export to super admin only"
+            )
+        ),
+        ChangelogEntry(
             version = "0.97.0",
             date = "1405/10/04",
             titleFa = "پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول (Σ)، رفع واقعی ۴۰۴ خروجی و گالری کامل تصاویر",

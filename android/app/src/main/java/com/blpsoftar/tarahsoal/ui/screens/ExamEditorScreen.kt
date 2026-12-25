@@ -65,6 +65,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
@@ -78,8 +79,11 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TooltipBox
+import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -449,7 +453,7 @@ fun ExamEditorScreen(
         }
     }
 
-    if (showImportDialog && exam != null) {
+    if (showImportDialog && exam != null && session.user?.isSuperAdmin == true) {
         var jsonInput by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showImportDialog = false },
@@ -920,12 +924,56 @@ private fun QuestionEditorFullScreen(
     var showTableDialog by remember { mutableStateOf(false) }
     var editingStructuredTableIdx by remember { mutableStateOf<Int?>(null) }
     var editingInlineTable by remember { mutableStateOf<Pair<String, InlineTableMatch>?>(null) }
+    var tableInsertTarget by remember { mutableStateOf("prompt") }
     var showFormulaDialog by remember { mutableStateOf(false) }
+    var formulaInsertTarget by remember { mutableStateOf("prompt") }
     var showShapeStudioTab by remember { mutableStateOf<Int?>(null) }
+    var shapeInsertTarget by remember { mutableStateOf("prompt") }
     var showMatchingDialog by remember { mutableStateOf(false) }
 
     val codeInlineTables = remember(codeBlock) { findInlineTableTokens(codeBlock) }
     val promptInlineTables = remember(prompt) { findInlineTableTokens(prompt) }
+
+    fun appendToField(target: String, snippet: String) {
+        if (snippet.isBlank()) return
+        when (target) {
+            "prompt" -> prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+            "codeBlock" -> codeBlock = if (codeBlock.isBlank()) snippet else "$codeBlock\n$snippet"
+            "answer" -> answerText = if (answerText.isBlank()) snippet else "$answerText $snippet"
+            "opt0" -> opt0 = if (opt0.isBlank()) snippet else "$opt0 $snippet"
+            "opt1" -> opt1 = if (opt1.isBlank()) snippet else "$opt1 $snippet"
+            "opt2" -> opt2 = if (opt2.isBlank()) snippet else "$opt2 $snippet"
+            "opt3" -> opt3 = if (opt3.isBlank()) snippet else "$opt3 $snippet"
+            else -> prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+        }
+    }
+
+    fun openImageFor(target: String) {
+        onRequestImageCrop { dataUrl ->
+            if (target == "prompt") {
+                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
+            } else {
+                appendToField(target, "{{IMG:140:$dataUrl}}")
+            }
+        }
+    }
+
+    fun openTableFor(target: String) {
+        editingStructuredTableIdx = null
+        editingInlineTable = null
+        tableInsertTarget = target
+        showTableDialog = true
+    }
+
+    fun openFormulaFor(target: String) {
+        formulaInsertTarget = target
+        showFormulaDialog = true
+    }
+
+    fun openShapeFor(target: String, tab: Int) {
+        shapeInsertTarget = target
+        showShapeStudioTab = tab
+    }
 
     BackHandler { onBack() }
 
@@ -982,40 +1030,6 @@ private fun QuestionEditorFullScreen(
                     }
                 }
             )
-        },
-        bottomBar = {
-            Surface(
-                color = MaterialTheme.colorScheme.surface,
-                tonalElevation = 0.dp,
-                modifier = Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
-            ) {
-                Column {
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant, thickness = 0.8.dp)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState())
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش") {
-                            onRequestImageCrop { dataUrl ->
-                                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
-                            }
-                        }
-                        AttachmentBtn(Icons.Rounded.TableChart, "جدول") {
-                            editingStructuredTableIdx = null
-                            editingInlineTable = null
-                            showTableDialog = true
-                        }
-                        AttachmentBtn(Icons.Rounded.Functions, "فرمول") { showFormulaDialog = true }
-                        AttachmentBtn(Icons.Rounded.ShowChart, "نمودار") { showShapeStudioTab = 0 }
-                        AttachmentBtn(Icons.Rounded.Draw, "شکل و مدار") { showShapeStudioTab = 2 }
-                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
-                    }
-                }
-            }
         }
     ) { padding ->
         Column(
@@ -1026,55 +1040,43 @@ private fun QuestionEditorFullScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Card 1: Rich Prompt Editor (full toolbar + math + live preview!)
+            // Card 1: Main Prompt Editor with inline compact icon toolbar & attached previews
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("متن و فرمول سوال", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("متن و فرمول سوال", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                        Spacer(Modifier.width(6.dp))
+                        CompactInsertIconToolbar(
+                            onImage = { openImageFor("prompt") },
+                            onTable = { openTableFor("prompt") },
+                            onFormula = { openFormulaFor("prompt") },
+                            onGraph = { openShapeFor("prompt", 0) },
+                            onShape = { openShapeFor("prompt", 2) },
+                            onMatching = { showMatchingDialog = true }
+                        )
+                    }
                     RichTextEditor(
                         value = prompt,
                         onValueChange = { prompt = it },
                         label = s.questionPrompt,
                         minLines = 5,
                         baseUrl = baseUrl,
-                        onOpenFormulaStudio = { showFormulaDialog = true }
+                        onOpenFormulaStudio = { openFormulaFor("prompt") }
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(score, { score = it }, label = { Text(s.questionScore) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                         OutlinedTextField(blankLines, { blankLines = it.filter { c -> c.isDigit() } }, label = { Text(s.blankLinesLabel) }, singleLine = true, shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f))
                     }
-                }
-            }
 
-            // Card 2: Attachments (Images + Cropper, Tables, Matching)
-            Surface(
-                shape = RoundedCornerShape(20.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-            ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("افزودن تصویر، جدول، فرمول، نمودار و وصل‌کردنی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AttachmentBtn(Icons.Rounded.Image, "تصویر + برش") {
-                            onRequestImageCrop { dataUrl ->
-                                images = images + QuestionImage(id = "img_${System.currentTimeMillis()}", dataUrl = dataUrl)
-                            }
-                        }
-                        AttachmentBtn(Icons.Rounded.TableChart, "جدول جدید") {
-                            editingStructuredTableIdx = null
-                            editingInlineTable = null
-                            showTableDialog = true
-                        }
-                        AttachmentBtn(Icons.Rounded.Functions, "فرمول ریاضی") { showFormulaDialog = true }
-                        AttachmentBtn(Icons.Rounded.ShowChart, "نمودار ریاضی") { showShapeStudioTab = 0 }
-                        AttachmentBtn(Icons.Rounded.Draw, "شکل و مدار") { showShapeStudioTab = 2 }
-                        AttachmentBtn(Icons.Rounded.CompareArrows, "وصل‌کردنی") { showMatchingDialog = true }
-                    }
-
-                    // Show any inline [[TABLE ...]] found in prompt visually with Edit button!
+                    // Inline [[TABLE ...]] previews inside prompt
                     promptInlineTables.forEachIndexed { idx, match ->
                         Surface(
                             shape = RoundedCornerShape(12.dp),
@@ -1162,7 +1164,7 @@ private fun QuestionEditorFullScreen(
                 }
             }
 
-            // Card 3: Question Type & Options
+            // Card 2: Question Type & Options (with inline icon-only toolbar on every option like the web editor!)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
@@ -1182,22 +1184,62 @@ private fun QuestionEditorFullScreen(
                         }
                     }
                     if (optionStyle == "abcd_fa" || optionStyle == "abcd_en") {
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             listOf("auto" to "خودکار", "row" to "افقی", "grid" to "دوتایی", "stack" to "عمودی").forEach { (k, lbl) ->
                                 FilterChip(selected = optionLayout == k, onClick = { optionLayout = k }, label = { Text(lbl, style = MaterialTheme.typography.labelSmall) })
                             }
                         }
-                        listOf(opt0 to { v: String -> opt0 = v }, opt1 to { v: String -> opt1 = v }, opt2 to { v: String -> opt2 = v }, opt3 to { v: String -> opt3 = v }).forEachIndexed { idx, (valStr, setter) ->
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                RadioButton(selected = correctOpt == idx, onClick = { correctOpt = idx })
+                        val optLabels = if (optionStyle == "abcd_en") listOf("گزینه 1 (a)", "گزینه 2 (b)", "گزینه 3 (c)", "گزینه 4 (d)")
+                            else listOf("گزینه ۱ (الف)", "گزینه ۲ (ب)", "گزینه ۳ (ج)", "گزینه ۴ (د)")
+                        listOf(
+                            "opt0" to (opt0 to { v: String -> opt0 = v }),
+                            "opt1" to (opt1 to { v: String -> opt1 = v }),
+                            "opt2" to (opt2 to { v: String -> opt2 = v }),
+                            "opt3" to (opt3 to { v: String -> opt3 = v })
+                        ).forEachIndexed { idx, (key, pair) ->
+                            val (valStr, setter) = pair
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        RadioButton(selected = correctOpt == idx, onClick = { correctOpt = idx }, modifier = Modifier.size(32.dp))
+                                        Text(optLabels[idx], style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                                    }
+                                    CompactInsertIconToolbar(
+                                        onImage = { openImageFor(key) },
+                                        onTable = { openTableFor(key) },
+                                        onFormula = { openFormulaFor(key) },
+                                        onGraph = { openShapeFor(key, 0) },
+                                        onShape = { openShapeFor(key, 2) }
+                                    )
+                                }
                                 OutlinedTextField(
                                     value = valStr,
                                     onValueChange = setter,
-                                    label = { Text("گزینه ${toPersianDigits("${idx + 1}")}") },
-                                    singleLine = true,
+                                    placeholder = { Text("متن ${optLabels[idx]}...") },
+                                    singleLine = false,
+                                    maxLines = 3,
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f)
+                                    modifier = Modifier.fillMaxWidth()
                                 )
+                                if (valStr.contains("[[TABLE") || valStr.contains("{{IMG:") || valStr.contains("$")) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = MaterialTheme.colorScheme.background,
+                                        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outlineVariant),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        RichFormattedText(
+                                            text = valStr,
+                                            baseUrl = baseUrl,
+                                            fontSize = 11.sp,
+                                            modifier = Modifier.padding(8.dp)
+                                        )
+                                    }
+                                }
                             }
                         }
                     } else if (optionStyle.startsWith("tf")) {
@@ -1209,14 +1251,27 @@ private fun QuestionEditorFullScreen(
                 }
             }
 
-            // Card 4: Code Block & Answer Key (smart visual cards for [[TABLE ...]] stored inside codeBlock!)
+            // Card 3: Code / English Text & Answer Key (each with its own inline icon toolbar!)
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("کد / متن انگلیسی و پاسخ‌نامه", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("کد / متن انگلیسی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        CompactInsertIconToolbar(
+                            onImage = { openImageFor("codeBlock") },
+                            onTable = { openTableFor("codeBlock") },
+                            onFormula = { openFormulaFor("codeBlock") },
+                            onGraph = { openShapeFor("codeBlock", 0) },
+                            onShape = { openShapeFor("codeBlock", 2) }
+                        )
+                    }
                     if (codeInlineTables.isNotEmpty()) {
                         codeInlineTables.forEachIndexed { idx, match ->
                             Surface(
@@ -1284,6 +1339,23 @@ private fun QuestionEditorFullScreen(
                             )
                         }
                     }
+
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("پاسخ‌نامه تشریحی", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                        CompactInsertIconToolbar(
+                            onImage = { openImageFor("answer") },
+                            onTable = { openTableFor("answer") },
+                            onFormula = { openFormulaFor("answer") },
+                            onGraph = { openShapeFor("answer", 0) },
+                            onShape = { openShapeFor("answer", 2) }
+                        )
+                    }
                     OutlinedTextField(answerText, { answerText = it }, label = { Text(s.answerLabel) }, minLines = 3, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth())
                 }
             }
@@ -1317,6 +1389,8 @@ private fun QuestionEditorFullScreen(
             initialTable = initParsed,
             initialCellAlign = initCellAlign,
             title = if (initParsed == null) "ساخت و درج جدول بردردار" else "ویرایش جدول سوال",
+            baseUrl = baseUrl,
+            onRequestImageCrop = onRequestImageCrop,
             onDismiss = {
                 showTableDialog = false
                 editingInlineTable = null
@@ -1335,8 +1409,12 @@ private fun QuestionEditorFullScreen(
                     structIdx != null -> {
                         tables = tables.mapIndexed { i, old -> if (i == structIdx) structured.copy(id = old.id) else old }
                     }
-                    else -> {
+                    tableInsertTarget == "prompt" -> {
                         tables = tables + structured
+                    }
+                    else -> {
+                        val tok = serializeInlineTableToken(parsed, cellAlign)
+                        appendToField(tableInsertTarget, tok)
                     }
                 }
                 showTableDialog = false
@@ -1350,7 +1428,7 @@ private fun QuestionEditorFullScreen(
         MathFormulaEditorDialog(
             onDismiss = { showFormulaDialog = false },
             onInsert = { snippet ->
-                prompt = if (prompt.isBlank()) snippet else "$prompt $snippet"
+                appendToField(formulaInsertTarget, snippet)
                 showFormulaDialog = false
             }
         )
@@ -1361,11 +1439,15 @@ private fun QuestionEditorFullScreen(
             initialTab = startTab,
             onDismiss = { showShapeStudioTab = null },
             onInsertImage = { dataUrl, caption ->
-                images = images + QuestionImage(
-                    id = "fig_${System.currentTimeMillis()}",
-                    dataUrl = dataUrl,
-                    caption = caption
-                )
+                if (shapeInsertTarget == "prompt") {
+                    images = images + QuestionImage(
+                        id = "fig_${System.currentTimeMillis()}",
+                        dataUrl = dataUrl,
+                        caption = caption
+                    )
+                } else {
+                    appendToField(shapeInsertTarget, "{{IMG:140:$dataUrl}}")
+                }
                 showShapeStudioTab = null
             }
         )
@@ -1395,16 +1477,17 @@ private fun ExamExportsTab(
     val scope = rememberCoroutineScope()
     var busyFmt by remember { mutableStateOf<String?>(null) }
 
-    val exports = listOf(
-        Triple("docx", "خروجی Word استاندارد (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        Triple("doc", "خروجی Word قدیمی (.doc)", "application/msword"),
-        Triple("excel", "خروجی اکسل (CSV / UTF-8)", "text/csv"),
-        Triple("html", "خروجی HTML قابل چاپ", "text/html"),
-        Triple("answer_docx", "پاسخ‌نامه کلید Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        Triple("answer_html", "پاسخ‌نامه کلید HTML", "text/html"),
-        Triple("sheet_docx", "برگ پاسخ دانش‌آموز Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
-        Triple("sheet_html", "برگ پاسخ دانش‌آموز HTML", "text/html")
-    )
+    val isAdmin = session.user?.isSuperAdmin == true
+    val exports = buildList {
+        add(Triple("docx", "خروجی Word استاندارد (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        add(Triple("doc", "خروجی Word قدیمی (.doc)", "application/msword"))
+        add(Triple("excel", "خروجی اکسل (CSV / UTF-8)", "text/csv"))
+        if (isAdmin) add(Triple("html", "خروجی HTML قابل چاپ", "text/html"))
+        add(Triple("answer_docx", "پاسخ‌نامه کلید Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        if (isAdmin) add(Triple("answer_html", "پاسخ‌نامه کلید HTML", "text/html"))
+        add(Triple("sheet_docx", "برگ پاسخ دانش‌آموز Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
+        if (isAdmin) add(Triple("sheet_html", "برگ پاسخ دانش‌آموز HTML", "text/html"))
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -1482,12 +1565,60 @@ private fun ExamExportsTab(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AttachmentBtn(icon: ImageVector, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, shape = RoundedCornerShape(12.dp), contentPadding = PaddingValues(horizontal = 8.dp, vertical = 8.dp), modifier = modifier) {
-        Icon(icon, null, modifier = Modifier.size(16.dp))
-        Spacer(Modifier.width(4.dp))
-        Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1)
+private fun CompactInsertIconToolbar(
+    onImage: () -> Unit,
+    onTable: () -> Unit,
+    onFormula: () -> Unit,
+    onGraph: () -> Unit,
+    onShape: () -> Unit,
+    onMatching: (() -> Unit)? = null
+) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        IconTooltipBtn(Icons.Rounded.Image, "درج تصویر", onImage)
+        IconTooltipBtn(Icons.Rounded.TableChart, "درج جدول", onTable)
+        IconTooltipBtn(Icons.Rounded.Functions, "درج فرمول (Σ)", onFormula)
+        IconTooltipBtn(Icons.Rounded.ShowChart, "رسم نمودار", onGraph)
+        IconTooltipBtn(Icons.Rounded.Draw, "شکل و مدار", onShape)
+        if (onMatching != null) {
+            IconTooltipBtn(Icons.Rounded.CompareArrows, "سوال وصل‌کردنی", onMatching)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun IconTooltipBtn(
+    icon: ImageVector,
+    tooltipText: String,
+    onClick: () -> Unit
+) {
+    TooltipBox(
+        positionProvider = TooltipDefaults.rememberPlainTooltipPositionProvider(),
+        tooltip = {
+            PlainTooltip { Text(tooltipText) }
+        },
+        state = rememberTooltipState()
+    ) {
+        Surface(
+            shape = RoundedCornerShape(7.dp),
+            color = EduColors.PrimaryBlue.copy(alpha = 0.08f),
+            border = BorderStroke(0.8.dp, EduColors.PrimaryBlue.copy(alpha = 0.28f)),
+            modifier = Modifier.size(28.dp)
+        ) {
+            IconButton(onClick = onClick, modifier = Modifier.size(28.dp)) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = tooltipText,
+                    tint = EduColors.DeepIndigo,
+                    modifier = Modifier.size(15.dp)
+                )
+            }
+        }
     }
 }
 

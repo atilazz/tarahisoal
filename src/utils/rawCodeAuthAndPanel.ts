@@ -4868,7 +4868,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.97.0</div>
+      <div class="sb-ver" dir="ltr">v0.98.0</div>
     </div>
   </aside>
 
@@ -5452,7 +5452,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
           <?php if (count($filteredExamImages) === 0): ?>
             <p style="font-size:13px;color:var(--ui-text-muted);margin:0;">هنوز تصویری داخل سوالات یا سربرگ آزمون‌های این بخش ثبت نشده است.</p>
           <?php else: ?>
-            <?php $examImgPg = auth_paginate_array($filteredExamImages, 'p_eximg', 'pp_eximg', 12); ?>
+            <?php $examImgPg = auth_paginate_array($filteredExamImages, 'p_eximg', 'pp_eximg', 10); ?>
             <div class="holo-grid">
               <?php foreach ($examImgPg['items'] as $eIdx => $eImg): ?>
                 <?php $vCls = ($eIdx % 3 === 1) ? 'v1' : (($eIdx % 3 === 2) ? 'v2' : ''); $uCnt = (int)($eImg['use_count'] ?? 1); ?>
@@ -5510,7 +5510,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
           <?php if (count($filteredMediaFiles) === 0): ?>
             <p style="font-size:13px;color:var(--ui-text-muted);margin:0;"><?= $mediaUsageFilter === 'unused' ? 'همه فایل‌های گالری در آزمون‌ها استفاده شده‌اند.' : 'فایلی در این بخش یافت نشد.' ?></p>
           <?php else: ?>
-            <?php $mediaFilesPg = auth_paginate_array($filteredMediaFiles, 'p_med', 'pp_med', 12); ?>
+            <?php $mediaFilesPg = auth_paginate_array($filteredMediaFiles, 'p_med', 'pp_med', 10); ?>
             <div class="holo-grid">
               <?php foreach ($mediaFilesPg['items'] as $mIdx => $mf): ?>
                 <?php

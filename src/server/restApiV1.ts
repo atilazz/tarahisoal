@@ -26,7 +26,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.97.0';
+const API_VERSION = 'v0.98.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 
@@ -770,6 +770,10 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
 
   router.post('/exams/:id/import-json', requireBearer, (req: ApiV1Request, res: Response) => {
     const user = req.apiUser!;
+    if (user.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'ورود JSON فقط برای مدیر کل مجاز است.' });
+      return;
+    }
     const exam = db
       .prepare('SELECT id, owner_user_id FROM exams WHERE id = ? LIMIT 1')
       .get(req.params.id) as { id: string; owner_user_id: string } | undefined;

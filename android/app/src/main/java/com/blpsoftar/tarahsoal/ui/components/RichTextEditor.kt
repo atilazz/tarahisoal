@@ -207,9 +207,9 @@ fun NativeInlineTableView(
                                     .padding(horizontal = 4.dp, vertical = 3.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                if (INLINE_IMG_REGEX.containsMatchIn(cellVal)) {
+                                if (INLINE_IMG_REGEX.containsMatchIn(cellVal) || cellVal.trim().startsWith("data:image/")) {
                                     val m = INLINE_IMG_REGEX.find(cellVal)
-                                    val imgSrc = m?.groupValues?.getOrNull(2).orEmpty()
+                                    val imgSrc = m?.groupValues?.getOrNull(2) ?: cellVal.trim()
                                     NetworkImageBox(
                                         src = ApiConfig.resolveMediaUrl(baseUrl, imgSrc),
                                         contentScale = ContentScale.Fit,

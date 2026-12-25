@@ -4,6 +4,8 @@
  * پشتیبانی همزمان از مسیر PATH_INFO (/api.php/v1/...) و پارامتر ?route=/v1/...
  */
 export const API_PHP = `<?php
+@ini_set('display_errors', '0');
+error_reporting(E_ALL & ~E_NOTICE & ~E_WARNING & ~E_DEPRECATED);
 header('Content-Type: application/json; charset=utf-8');
 
 // مدیریت امن CORS (بدون wildcard در کنار credentials)
@@ -229,7 +231,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.97.0',
+        'appVersion' => 'v0.98.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -368,6 +370,24 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.98.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'رفع خطای HTTP 200 خروجی و A4، درج تصویر داخل جدول، حذف همه تصاویر با صفحه‌بندی ۱۰تایی و ابزارک آیکونی',
+                'titleEn' => 'Fix HTTP 200 export/A4 bug, table cell images, full media delete & pagination, inline icon toolbars',
+                'itemsFa' => [
+                    'پاک‌سازی بافر خروجی و خاموش‌کردن هشدارهای PHP در api.php و رفع خطای HTTP 200 در دریافت خروجی و پیش‌نمایش A4 اندروید',
+                    'افزودن امکان حذف مستقیم تصاویر داخل آزمون‌ها از DELETE /media/{id} و صفحه‌بندی ۱۰ تصویر در هر صفحه',
+                    'افزودن دکمه درج تصویر درون سلول جدول و نوار ابزارک آیکونی فشرده در سوال، کد، پاسخ‌نامه و گزینه‌ها',
+                    'محدودسازی ورود/خروجی JSON در همه پنل‌ها و خروجی HTML در موبایل صرفاً به مدیر کل',
+                ],
+                'itemsEn' => [
+                    'Cleared output buffers and disabled stray PHP warnings in api.php; fixed HTTP 200 discard bug in Android',
+                    'Enabled deleting embedded exam images via DELETE /media/{id} and 10-per-page media pagination',
+                    'Added image insertion inside table cells and compact icon-only toolbars with tooltips',
+                    'Restricted JSON import/export across all panels and HTML exports on mobile to super admin',
+                ],
+            ],
             [
                 'version' => '0.97.0',
                 'date' => '1405/10/04',
@@ -798,6 +818,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\
             exit;
         }
         if ($fmt === 'json') {
+            if (!$isAdmin) api_json_out(['ok' => false, 'error' => 'خروجی JSON فقط برای مدیر کل مجاز است.'], 403);
             header('Content-Type: application/json; charset=utf-8');
             header("Content-Disposition: attachment; filename=\\"" . $safeTitle . ".json\\"; filename*=UTF-8''" . rawurlencode($safeTitle . '.json'));
             echo json_encode(['format' => 'school-exam-v1', 'title' => (string)$exam['title'], 'questions' => $rows2], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
@@ -820,6 +841,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\
             $GLOBALS['__API_AUTH_USER__'] = $authUser;
             $_GET['exam_id'] = $examId;
             if ($fmt === 'doc') $_GET['format'] = 'doc';
+            while (ob_get_level() > 0) { @ob_end_clean(); }
             if (function_exists('header_remove')) { @header_remove('Content-Type'); }
             require __DIR__ . '/' . $scriptMap[$fmt];
             exit;
@@ -917,6 +939,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|import-json|export/[a-z_]+)(?:/(\\
     }
 
     if ($sub === 'import-json' && $method === 'POST') {
+        if (!$isAdmin) api_json_out(['ok' => false, 'error' => 'ورود JSON فقط برای مدیر کل مجاز است.'], 403);
         $body = api_read_json_body();
         $list = isset($body['questions']) && is_array($body['questions']) ? $body['questions'] : $body;
         if (!is_array($list) || empty($list)) api_json_out(['ok' => false, 'error' => 'لیست سؤالات JSON معتبر نیست.'], 400);
@@ -964,7 +987,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.97.0',
+                'serverVersion' => 'v0.98.0',
             ],
         ]);
     }
@@ -1182,8 +1205,12 @@ if ($route === '/media' && $method === 'GET') {
                     $used += $sz;
                     $lbl = trim((string)($eImg['caption'] ?? ''));
                     if ($lbl === '') $lbl = (string)($eImg['label'] ?? 'تصویر آزمون');
+                    $srcKind = (string)($eImg['source'] ?? 'question');
+                    $exIdVal = (int)($eImg['exam_id'] ?? 0);
+                    $qIdVal = (int)($eImg['question_id'] ?? 0);
+                    $imgIdxVal = (int)($eImg['image_index'] ?? 0);
                     $items[] = [
-                        'id' => 'ex_' . (int)($eImg['exam_id'] ?? 0) . '_' . $seq,
+                        'id' => 'ex_' . $exIdVal . '_' . $srcKind . '_' . $qIdVal . '_' . $imgIdxVal,
                         'fileName' => $lbl,
                         'url' => (strpos($du, 'data:image/') === 0) ? '' : $du,
                         'dataUrl' => (strpos($du, 'data:image/') === 0) ? $du : '',
@@ -1242,27 +1269,85 @@ if ($route === '/media/upload' && $method === 'POST') {
 }
 if (preg_match('#^/media/([^/]+)$#', $route, $m) && $method === 'DELETE') {
     $mid = (string)$m[1];
+    // Handle embedded exam image deletion: ex_{examId}_{logo|page|question}_{questionId}_{imageIndex}
+    if (preg_match('/^ex_(\\d+)_(logo|page|question)_(\\d+)_(\\d+)$/', $mid, $em)) {
+        $eid = (int)$em[1];
+        $src = $em[2];
+        $qid = (int)$em[3];
+        $imgIdx = (int)$em[4];
+        $stEx = $pdo->prepare("SELECT id, owner_user_id, page_images_json, logo_data_url FROM exams WHERE id = ? LIMIT 1");
+        $stEx->execute([$eid]);
+        $exRow = $stEx->fetch(PDO::FETCH_ASSOC);
+        if (!$exRow || (!$isAdmin && (int)$exRow['owner_user_id'] !== $uid)) {
+            api_json_out(['ok' => false, 'error' => 'شما مجاز به حذف تصویر این آزمون نیستید.'], 403);
+        }
+        if ($src === 'logo') {
+            $pdo->prepare("UPDATE exams SET logo_data_url = '' WHERE id = ?")->execute([$eid]);
+            api_json_out(['ok' => true, 'deleted' => true]);
+        }
+        if ($src === 'page') {
+            $arr = json_decode((string)($exRow['page_images_json'] ?? '[]'), true);
+            if (!is_array($arr)) $arr = [];
+            $next = [];
+            foreach ($arr as $idx => $item) {
+                if ((int)$idx === $imgIdx) continue;
+                $next[] = $item;
+            }
+            $pdo->prepare("UPDATE exams SET page_images_json = ? WHERE id = ?")
+                ->execute([json_encode(array_values($next), JSON_UNESCAPED_UNICODE), $eid]);
+            api_json_out(['ok' => true, 'deleted' => true]);
+        }
+        if ($src === 'question' && $qid > 0) {
+            $stQ = $pdo->prepare("SELECT id, images_json FROM questions WHERE id = ? AND exam_id = ? LIMIT 1");
+            $stQ->execute([$qid, $eid]);
+            $qRow = $stQ->fetch(PDO::FETCH_ASSOC);
+            if (!$qRow) api_json_out(['ok' => false, 'error' => 'سوال مورد نظر یافت نشد.'], 404);
+            $arr = json_decode((string)($qRow['images_json'] ?? '[]'), true);
+            if (!is_array($arr)) $arr = [];
+            $next = [];
+            foreach ($arr as $idx => $item) {
+                if ((int)$idx === $imgIdx) continue;
+                $next[] = $item;
+            }
+            $pdo->prepare("UPDATE questions SET images_json = ? WHERE id = ? AND exam_id = ?")
+                ->execute([json_encode(array_values($next), JSON_UNESCAPED_UNICODE), $qid, $eid]);
+            api_json_out(['ok' => true, 'deleted' => true]);
+        }
+        api_json_out(['ok' => false, 'error' => 'شناسه تصویر نامعتبر است.'], 400);
+    }
+
     if (strpos($mid, 'up_') === 0) $mid = substr($mid, 3);
+    $deleted = false;
     try {
         $stD = $pdo->prepare("SELECT * FROM user_uploads WHERE id = ? LIMIT 1");
         $stD->execute([$mid]);
         $row = $stD->fetch(PDO::FETCH_ASSOC);
-        if ($row && ($isAdmin || (int)$row['user_id'] === $uid)) {
+        if ($row) {
+            if (!$isAdmin && (int)$row['user_id'] !== $uid) {
+                api_json_out(['ok' => false, 'error' => 'شما مجاز به حذف این فایل نیستید.'], 403);
+            }
             $pdo->prepare("DELETE FROM user_uploads WHERE id = ?")->execute([$row['id']]);
             if (!empty($row['stored_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row['stored_name']));
+            $pdo->prepare("UPDATE users SET custom_avatar_url = '' WHERE id = ? AND custom_avatar_url = ?")
+                ->execute([(int)$row['user_id'], 'media.php?id=' . (int)$row['id']]);
+            $deleted = true;
         }
     } catch (Throwable $e) {
         try {
             $stD2 = $pdo->prepare("SELECT * FROM user_files WHERE id = ? LIMIT 1");
             $stD2->execute([$mid]);
             $row2 = $stD2->fetch(PDO::FETCH_ASSOC);
-            if ($row2 && ($isAdmin || (int)$row2['user_id'] === $uid)) {
+            if ($row2) {
+                if (!$isAdmin && (int)$row2['user_id'] !== $uid) {
+                    api_json_out(['ok' => false, 'error' => 'شما مجاز به حذف این فایل نیستید.'], 403);
+                }
                 $pdo->prepare("DELETE FROM user_files WHERE id = ?")->execute([$row2['id']]);
                 if (!empty($row2['file_name'])) @unlink(__DIR__ . '/uploads/' . basename((string)$row2['file_name']));
+                $deleted = true;
             }
         } catch (Throwable $e2) {}
     }
-    api_json_out(['ok' => true, 'deleted' => true]);
+    api_json_out(['ok' => true, 'deleted' => $deleted]);
 }
 
 // Colleagues & Sharing

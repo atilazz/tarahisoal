@@ -5929,6 +5929,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($action === 'import_exam_json') {
         $isAjaxChunk = ((string)($_POST['ajax_chunk'] ?? '') === '1');
+        if (!$isSuperAdmin) {
+            if ($isAjaxChunk) {
+                header('Content-Type: application/json; charset=utf-8');
+                echo json_encode(['ok' => false, 'error' => 'ورود JSON فقط برای مدیر کل مجاز است.'], JSON_UNESCAPED_UNICODE);
+                exit;
+            }
+            http_response_code(403);
+            die('ورود JSON فقط برای مدیر کل مجاز است.');
+        }
         $rawJson = '';
         if (isset($_POST['exam_json_text']) && trim((string)$_POST['exam_json_text']) !== '') {
             $rawJson = (string)$_POST['exam_json_text'];
@@ -8940,7 +8949,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.97.0)</title>
+  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.98.0)</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -9543,9 +9552,13 @@ $flashMsg = trim($_GET['msg'] ?? '');
           </button>
         </form>
         <?php endif; ?>
+        <?php if ($isSuperAdmin): ?>
         <button type="button" class="btn btn-soft" onclick="window.tarrahOpenJsonImportModal()" title="ورود سؤالات با فرمت JSON (پرامپت آماده هوش مصنوعی، کپی-پیست و آپلود فایل)">ورود JSON</button>
+        <?php endif; ?>
         <a href="index.php?exam_id=<?= $examId ?>&tab=bulk" class="btn btn-secondary" title="آپلود فایل PDF و استخراج خودکار سوالات">ورود PDF</a>
+        <?php if ($isSuperAdmin): ?>
         <a href="export_json.php?exam_id=<?= $examId ?>" class="btn btn-secondary" title="دریافت فایل اشتراک‌گذاری آزمون برای ارسال به دیگران">خروجی JSON</a>
+        <?php endif; ?>
         <a href="export_excel.php?exam_id=<?= $examId ?>" class="btn btn-secondary" title="خروجی جدول سوالات برای اکسل (CSV UTF-8)">خروجی اکسل</a>
         <a href="export_word.php?exam_id=<?= $examId ?><?= $showInlineKey ? '&show_key=1' : '' ?>" class="btn btn-primary">دانلود Word (.docx)</a>
         <a href="export_word.php?exam_id=<?= $examId ?>&format=doc<?= $showInlineKey ? '&show_key=1' : '' ?>" class="btn btn-secondary">Word (.doc)</a>
@@ -20980,7 +20993,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       ], null, 2);
 
       var AI_PROMPT = [
-        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.97.0) تولید کن.',
+        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.98.0) تولید کن.',
         'هیچ متن، توضیح، سلام یا علامت اضافه‌ای بیرون از JSON ننویس و فقط JSON خالص و معتبر برگردان.',
         'نکته بسیار مهم JSON: داخل متن‌های فارسی به‌هیچ‌وجه از گیومه دوتایی خام " استفاده نکن؛ به‌جای آن از «...» یا \\\\" استفاده کن تا JSON خراب نشود. برای خط جدید فقط از یک \\\\n استفاده کن.',
         '',
@@ -21501,7 +21514,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 
   <footer class="app-footer">
     <span>طراح سوال استاندارد مدارس و هنرستان‌ها</span>
-    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.97.0</span>
+    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.98.0</span>
   </footer>
   <?= auth_get_confirm_modal_assets() ?>
 
@@ -23693,7 +23706,7 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
-const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.97.0 — پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول Σ، رفع کلید سشن خروجی api.php، تجمیع گالری تصاویر و حذف ذخیره JSON از موبایل — PHP + SQLite / MySQL)
+const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.98.0 — پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول Σ، رفع کلید سشن خروجی api.php، تجمیع گالری تصاویر و حذف ذخیره JSON از موبایل — PHP + SQLite / MySQL)
 =======================================================================================================================
 
 1. اجرای سریع با SQLite (بدون نیاز به هیچ تنظیمات دیتابیس):
@@ -23708,7 +23721,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1/ (یا با فعال بودن .htaccess: https://ts.azmoongram.ir/api/v1/)
      * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1/
    - تست سلامت سرور: GET .../api.php/v1/health
-   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.97.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
+   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.98.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
 
 3. روش‌های ورود و حساب مدیر کل:
    - ورود با نام کاربری و رمز عبور:
@@ -23717,7 +23730,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
    - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
 
-4. امکانات پنل کاربری و طراح سؤال (v0.97.0):
+4. امکانات پنل کاربری و طراح سؤال (v0.98.0):
    - ویرایشگر دیداری بولد و زیرخط درون کادرهای متن سوال، متن بعد از تصویر و پاسخ تشریحی (با قابلیت روشن/خاموش کردن انتخاب یا حالت دکمه‌ها)
    - سامانه کامل Undo / Redo (آندو / ردو + کلیدهای میانبر Ctrl+Z / Ctrl+Y) در تمام فیلدهای متنی و کد
    - لیست شمارشی و نقطه‌ای با حداقل ۴ مورد آماده هنگام درج سریع
@@ -23737,6 +23750,10 @@ require_once __DIR__ . '/config.php';
 require_once __DIR__ . '/helpers.php';
 
 $currentUser = require_login($pdo);
+if (($currentUser['role'] ?? '') !== 'super_admin') {
+    http_response_code(403);
+    die("دسترسی به خروجی JSON فقط برای مدیر کل مجاز است.");
+}
 $examId = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
 $stmt = $pdo->prepare("SELECT * FROM exams WHERE id = ?");
 $stmt->execute([$examId]);
@@ -24301,7 +24318,7 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tarrah-soal-php-v0.97.0.zip';
+  a.download = 'tarrah-soal-php-v0.98.0.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

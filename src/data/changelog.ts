@@ -10,6 +10,27 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.98.0',
+    date: '1405/10/05',
+    titleFa: 'رفع قطعی خطای HTTP 200 در خروجی و A4، درج تصویر داخل جدول، حذف همه تصاویر با صفحه‌بندی ۱۰تایی و ابزارک آیکونی',
+    titleEn: 'Fix HTTP 200 Export/A4 Bug, Table Cell Images, Full Media Delete & 10/Page Pagination, Inline Icon Toolbars',
+    itemsFa: [
+      'رفع قطعی خطای HTTP 200 در دریافت خروجی‌های Word/Excel و پیش‌نمایش دقیق برگه A4 در اپلیکیشن اندروید و پاک‌سازی بافر خروجی در api.php',
+      'افزودن دکمه درج تصویر مستقیم درون سلول‌های جدول همراه با پیش‌نمایش بندانگشتی',
+      'امکان حذف همه تصاویر کاربر (هم آپلودها و هم تصاویر داخل آزمون‌ها/سوالات) از کتابخانه فایل‌ها و صفحه‌بندی ۱۰ تصویر در هر صفحه در وب و موبایل',
+      'حذف نوار اضافی میانی و پایین ویرایشگر سوال اندروید و افزودن نوار ابزارک فشرده آیکونی (با تولتیپ متنی) در سوال، گزینه‌ها، متن انگلیسی/کد و پاسخ‌نامه',
+      'محدودسازی خروجی‌های HTML و پاسخ‌نامه HTML در موبایل و ورود/خروجی JSON در همه پنل‌ها صرفاً به مدیر کل',
+    ],
+    itemsEn: [
+      'Fixed HTTP 200 error discarding valid export and A4 preview responses in Android and cleared output buffers in api.php',
+      'Added image insertion inside table cells with live thumbnail previews',
+      'Enabled deleting all user images (uploads and embedded exam images) with 10-per-page pagination on web and mobile',
+      'Replaced redundant editor bars with compact icon-only toolbars with tooltips on prompt, options, code block, and answer',
+      'Restricted HTML exports on mobile and JSON import/export across all panels to super admin only',
+    ],
+    tags: ['android', 'web', 'editor', 'ui', 'docx'],
+  },
+  {
     version: '0.97.0',
     date: '1405/10/04',
     titleFa: 'پیش‌نمایش دقیق A4 از سرور، استودیو کامل فرمول (Σ)، رفع واقعی ۴۰۴ خروجی و تجمیع کامل گالری تصاویر',

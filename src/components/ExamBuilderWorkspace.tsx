@@ -3784,7 +3784,7 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
               <span>ورود PDF</span>
             </button>
 
-            {activeExamId && (
+            {isSuperAdmin && activeExamId && (
               <button
                 type="button"
                 onClick={handleExportExamJson}
@@ -3796,16 +3796,18 @@ export const ExamBuilderWorkspace: React.FC<ExamBuilderWorkspaceProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              disabled={isImportingExamJson}
-              onClick={() => setJsonImportModalOpen(true)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
-              title="ورود سؤالات با فرمت JSON (پرامپت آماده هوش مصنوعی، کپی-پیست و آپلود فایل)"
-            >
-              <Upload className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
-              <span>{isImportingExamJson ? 'در حال ورود...' : 'ورود JSON'}</span>
-            </button>
+            {isSuperAdmin && (
+              <button
+                type="button"
+                disabled={isImportingExamJson}
+                onClick={() => setJsonImportModalOpen(true)}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium bg-white hover:bg-emerald-50 text-slate-700 hover:text-emerald-700 border border-slate-200 hover:border-emerald-300 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-60"
+                title="ورود سؤالات با فرمت JSON (پرامپت آماده هوش مصنوعی، کپی-پیست و آپلود فایل)"
+              >
+                <Upload className="w-3.5 h-3.5 shrink-0 text-emerald-600" />
+                <span>{isImportingExamJson ? 'در حال ورود...' : 'ورود JSON'}</span>
+              </button>
+            )}
 
             {exams.length > 1 && activeExamId && activeExamAccessType === 'owner' && (
               <button
