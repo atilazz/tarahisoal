@@ -11,6 +11,7 @@ coverage/
 *.jks
 *.keystore
 pdfpro-secrets.txt
+tarahsoal-secrets.txt
 android/.gradle/
 android/build/
 android/app/build/

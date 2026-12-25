@@ -3,6 +3,23 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.90.0",
+            date = "1405/10/03",
+            titleFa = "فعال‌سازی بیلد اجباری امضاشده در گیت‌هاب اکشنز",
+            titleEn = "Strict Signed Release APK in GitHub Actions",
+            itemsFa = listOf(
+                "حذف فالبک Debug و اجباری کردن ۴ سکرت امضای گیت‌هاب",
+                "اعتبارسنجی کلید با keytool و بررسی امضای نهایی با apksigner",
+                "هماهنگی اسکریپت PowerShell با O=BLPSoftar و مسیر tarahsoal-secrets.txt"
+            ),
+            itemsEn = listOf(
+                "Removed Debug fallback; strictly requires all 4 signing secrets",
+                "Added keytool validation and apksigner V1/V2/V3 verification",
+                "Updated PowerShell helper to O=BLPSoftar and tarahsoal-secrets.txt"
+            ),
+            tags = listOf("android", "ci")
+        ),
+        ChangelogEntry(
             version = "0.89.0",
             date = "1405/10/03",
             titleFa = "نسخه کامل اندروید کاتلین + تم آموزشی + بیلد خودکار گیت‌هاب",

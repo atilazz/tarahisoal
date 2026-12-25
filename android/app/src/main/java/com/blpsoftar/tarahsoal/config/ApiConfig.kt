@@ -1,8 +1,8 @@
 package com.blpsoftar.tarahsoal.config
 
 object ApiConfig {
-    const val APP_VERSION = "0.89.0"
-    const val VERSION_CODE = 89
+    const val APP_VERSION = "0.90.0"
+    const val VERSION_CODE = 90
     const val PACKAGE_ID = "com.blpsoftar.tarahsoal"
     const val STORAGE_FOLDER_NAME = "tarahsaol"
 

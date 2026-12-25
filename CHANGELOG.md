@@ -1,5 +1,12 @@
 # تاریخچه تغییرات (Changelog) — سامانه طراح سوال
 
+## v0.90.0 — 1405/10/03
+**فعال‌سازی بیلد اجباری امضاشده در گیت‌هاب اکشنز**
+- حذف فالبک Debug و اجباری کردن ۴ سکرت `ANDROID_KEYSTORE_BASE64`، `ANDROID_KEYSTORE_PASSWORD`، `ANDROID_KEY_ALIAS` و `ANDROID_KEY_PASSWORD`
+- پاک‌سازی فاصله‌ها/خط‌های اضافه Base64 و اعتبارسنجی کلید با `keytool` پیش از بیلد
+- بررسی امضای نهایی V1/V2/V3 با `apksigner` روی فایل خروجی `tarahsoal-v0.90.0-release.apk`
+- هماهنگی اسکریپت `android/generate-keystore-secrets.ps1` با `O=BLPSoftar` و مسیر `Desktop\jsk\tarahsoal-secrets.txt`
+
 ## v0.89.0 — 1405/10/03
 **نسخه کامل اندروید کاتلین + تم آموزشی + بیلد خودکار گیت‌هاب**
 - طراحی کامل اپلیکیشن اندروید (Kotlin + Jetpack Compose + Material 3) با نام بسته `com.blpsoftar.tarahsoal`

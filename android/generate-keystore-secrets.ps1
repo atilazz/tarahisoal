@@ -24,7 +24,7 @@ if (-not (Test-Path $KEYTOOL)) {
 
 Write-Host "Using keytool: $KEYTOOL" -ForegroundColor Cyan
 
-& $KEYTOOL -genkeypair -v -keystore $JKS -keyalg RSA -keysize 2048 -validity 10000 -alias tarahsoal -storepass $PASS -keypass $PASS -dname "CN=tarahsoal, O=BLPSoft, C=IR"
+& $KEYTOOL -genkeypair -v -keystore $JKS -keyalg RSA -keysize 2048 -validity 10000 -alias tarahsoal -storepass $PASS -keypass $PASS -dname "CN=tarahsoal, O=BLPSoftar, C=IR"
 
 if ($LASTEXITCODE -ne 0) {
     Write-Error "keytool failed to generate keystore."
@@ -32,7 +32,9 @@ if ($LASTEXITCODE -ne 0) {
 }
 
 $B64 = [Convert]::ToBase64String([IO.File]::ReadAllBytes($JKS))
-$OUT = "$env:USERPROFILE\Desktop\pdfpro-secrets.txt"
+$OUT = "$env:USERPROFILE\Desktop\jsk\tarahsoal-secrets.txt"
+$DIR = Split-Path $OUT
+if (-not (Test-Path $DIR)) { New-Item -ItemType Directory -Path $DIR -Force | Out-Null }
 @"
 ANDROID_KEYSTORE_BASE64:
 $B64

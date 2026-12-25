@@ -210,7 +210,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.89.0',
+        'appVersion' => 'v0.90.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -349,6 +349,23 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.90.0',
+                'date' => '1405/10/03',
+                'titleFa' => 'فعال‌سازی بیلد اجباری امضاشده در گیت‌هاب اکشنز',
+                'titleEn' => 'Strict Signed Release APK in GitHub Actions',
+                'itemsFa' => [
+                    'حذف فالبک Debug و اجباری کردن ۴ سکرت امضای گیت‌هاب',
+                    'اعتبارسنجی کلید با keytool و بررسی امضای نهایی با apksigner',
+                    'هماهنگی اسکریپت PowerShell با O=BLPSoftar و مسیر tarahsoal-secrets.txt',
+                ],
+                'itemsEn' => [
+                    'Removed Debug fallback; strictly requires all 4 signing secrets',
+                    'Added keytool validation and apksigner V1/V2/V3 verification',
+                    'Updated PowerShell helper to O=BLPSoftar and tarahsoal-secrets.txt',
+                ],
+                'tags' => ['android', 'ci'],
+            ],
             [
                 'version' => '0.89.0',
                 'date' => '1405/10/03',
@@ -708,7 +725,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.89.0',
+                'serverVersion' => 'v0.90.0',
             ],
         ]);
     }

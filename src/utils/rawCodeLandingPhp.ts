@@ -1802,7 +1802,7 @@ if ($myketUrl === '') $myketUrl = '#android-app';
 
       <div class="lp-footer-bottom">
         <span>© <?= auth_e($brandName) ?> — تمامی حقوق محفوظ است.</span>
-        <span dir="ltr" style="font-family:'Roboto Mono',monospace;">v0.89.0</span>
+        <span dir="ltr" style="font-family:'Roboto Mono',monospace;">v0.90.0</span>
       </div>
     </div>
   </footer>
