@@ -745,22 +745,88 @@ select[data-tcs-open="1"] {
 }
 
 .animate-tab-slide {
-  animation: tabFadeSlide 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: tabFadeSlide 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-panel-enter {
-  animation: panelFadeSlide 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: panelFadeSlide 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .animate-dropdown-pop {
-  animation: dropdownPop 160ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: dropdownPop 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Lively, responsive page & interaction animations (screen only, never affects print/PDF) */
+@media screen {
+  @keyframes livelyCardRise {
+    from {
+      opacity: 0;
+      transform: translateY(14px) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
+  }
+
+  @keyframes livelyModalPop {
+    from {
+      opacity: 0;
+      transform: scale(0.94) translateY(10px);
+    }
+    to {
+      opacity: 1;
+      transform: scale(1) translateY(0);
+    }
+  }
+
+  .app-chrome main,
+  .app-chrome > section,
+  .animate-page-enter {
+    animation: livelyCardRise 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  .app-chrome .rounded-2xl,
+  .app-chrome .rounded-xl {
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+      box-shadow 200ms ease,
+      border-color 180ms ease;
+  }
+
+  .app-chrome button:not(:disabled),
+  .ui-app-header button:not(:disabled),
+  .app-chrome a {
+    transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1),
+      background-color 160ms ease,
+      box-shadow 180ms ease,
+      opacity 150ms ease;
+  }
+
+  .app-chrome button:not(:disabled):active,
+  .ui-app-header button:not(:disabled):active {
+    transform: scale(0.96);
+  }
+
+  [role="dialog"] > div {
+    animation: livelyModalPop 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+
+  html.is-pdf-exporting * {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .animate-tab-slide,
   .animate-panel-enter,
-  .animate-dropdown-pop {
+  .animate-dropdown-pop,
+  .animate-page-enter,
+  .app-chrome main,
+  .app-chrome > section,
+  [role="dialog"] > div {
     animation: none !important;
+    transition: none !important;
   }
 }
 

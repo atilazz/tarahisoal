@@ -3,6 +3,29 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.92.0",
+            date = "1405/10/03",
+            titleFa = "نسخه کامل اندروید (۱۰۰٪ امکانات وب) + انیمیشن‌های زنده + رفع بک و سوییچ",
+            titleEn = "Full Web Parity Android App + Lively Animations + Back & Switch Fixes",
+            itemsFa = listOf(
+                "اجرای کامل ویرایشگر حرفه‌ای، فرمول‌ها، جدول‌ها، تصاویر/برشگر، ۱۱ سربرگ A4 و پنل مدیر کل داخل اپ اندروید",
+                "افزودن منوی کشویی سایدبار با تمام ۱۲ بخش، نوار پایین انیمیشنی و مرکز خروجی (Word، Excel، PDF، JSON، HTML)",
+                "افزودن انیمیشن‌های نرم و زنده در جابه‌جایی صفحات، کارت‌ها، دکمه‌ها، لودر و نوار پیشرفت وب و اندروید",
+                "افزودن خروجی اکسل (CSV UTF-8 BOM) با ذخیره در پوشه tarahsaol",
+                "اصلاح دکمه Back برای بازگشت به صفحه قبلی و خروج با دوبار بک همراه با هشدار",
+                "اصلاح رنگ دکمه Switch در حالت روز برای نمایش کاملاً واضح"
+            ),
+            itemsEn = listOf(
+                "Full website editor, KaTeX math, tables, image cropper, 11 A4 headers, and Admin Console",
+                "Added animated Sidebar Drawer (all 12 sections), bouncy Bottom Bar, and Export Center",
+                "Added lively spring animations across cards, transitions, loader, buttons, and web pages",
+                "Added UTF-8 BOM Excel CSV export saving directly to tarahsaol/",
+                "Fixed hierarchical Back navigation with double-back-to-exit warning Toast",
+                "Fixed Switch contrast in Day (Light) mode"
+            ),
+            tags = listOf("android", "web", "ui", "editor")
+        ),
+        ChangelogEntry(
             version = "0.91.0",
             date = "1405/10/03",
             titleFa = "رفع خطای ۴۰۴ و ۴۰۵ در اتصال اپ اندروید به هاست PHP",

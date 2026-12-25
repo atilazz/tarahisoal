@@ -35,6 +35,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.StorageTarget
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.data.UpdateProfileBody
+import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
@@ -66,6 +68,7 @@ fun SettingsScreen(
     sessionManager: SessionManager,
     repository: TarrahRepository,
     onOpenChangelog: () -> Unit,
+    onBackToSite: () -> Unit = {},
     onLoggedOut: () -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -90,15 +93,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             item {
-                EduHeroBanner(
-                    title = s.settingsTitle,
-                    subtitle = "${session.user?.displayName.orEmpty()} • v${ApiConfig.APP_VERSION}",
-                    badgeText = ApiConfig.PACKAGE_ID
-                )
+                AnimatedEntrance(delayMillis = 0) {
+                    EduHeroBanner(
+                        title = s.settingsTitle,
+                        subtitle = "${session.user?.displayName?.ifBlank { s.appName } ?: s.appName} • v${ApiConfig.APP_VERSION}",
+                        badgeText = ApiConfig.PACKAGE_ID
+                    )
+                }
             }
 
             // Appearance: Day/Night + Font + Language
             item {
+                AnimatedEntrance(delayMillis = 70) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -127,7 +133,15 @@ fun SettingsScreen(
                                 checked = session.darkMode,
                                 onCheckedChange = { enabled ->
                                     scope.launch { sessionManager.setDarkMode(enabled) }
-                                }
+                                },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                                    checkedTrackColor = EduColors.PrimaryBlue,
+                                    checkedBorderColor = EduColors.DeepIndigo,
+                                    uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                                    uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF94A3B8),
+                                    uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B)
+                                )
                             )
                         }
 
@@ -186,10 +200,12 @@ fun SettingsScreen(
                         }
                     }
                 }
+                }
             }
 
             // Storage Folder: Downloads/tarahsaol or Documents/tarahsaol
             item {
+                AnimatedEntrance(delayMillis = 140) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -229,10 +245,13 @@ fun SettingsScreen(
                         }
                     }
                 }
+                }
             }
 
-            // Profile edit
+            // Profile edit (shown when signed in via native API token)
+            if (session.user != null) {
             item {
+                AnimatedEntrance(delayMillis = 200) {
                 Surface(
                     shape = RoundedCornerShape(24.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -275,11 +294,21 @@ fun SettingsScreen(
                         }
                     }
                 }
+                }
+            }
             }
 
-            // Server, Changelog, Logout
+            // Server, Changelog, Back to Panel, Logout
             item {
+                AnimatedEntrance(delayMillis = 250) {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick = onBackToSite,
+                        shape = RoundedCornerShape(16.dp),
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text(s.backToSite)
+                    }
                     OutlinedButton(
                         onClick = { showServerDialog = true },
                         shape = RoundedCornerShape(16.dp),
@@ -313,6 +342,7 @@ fun SettingsScreen(
                         Spacer(Modifier.width(8.dp))
                         Text(s.logout)
                     }
+                }
                 }
             }
         }

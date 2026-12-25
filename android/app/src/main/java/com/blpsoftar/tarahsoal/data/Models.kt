@@ -221,7 +221,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.91.0"
+    val serverVersion: String = "v0.92.0"
 )
 
 data class AdminOverviewResponse(

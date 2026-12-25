@@ -212,7 +212,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.91.0',
+        'appVersion' => 'v0.92.0',
         'serverTime' => date('c'),
     ]);
 }
@@ -351,6 +351,27 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.92.0',
+                'date' => '1405/10/03',
+                'titleFa' => 'نسخه کامل اندروید (۱۰۰٪ امکانات وب) + انیمیشن‌های زنده + رفع بک و سوییچ',
+                'titleEn' => 'Full Web Parity Android App + Lively Animations + Back & Switch Fixes',
+                'itemsFa' => [
+                    'اجرای کامل ویرایشگر حرفه‌ای، فرمول‌ها، جدول‌ها، تصاویر/برشگر، ۱۱ سربرگ A4 و پنل مدیر کل داخل اپ اندروید',
+                    'افزودن منوی کشویی سایدبار، نوار پایین انیمیشنی و مرکز خروجی (Word، Excel، PDF، JSON، HTML)',
+                    'افزودن انیمیشن‌های نرم و زنده در جابه‌جایی صفحات، کارت‌ها و دکمه‌ها',
+                    'افزودن خروجی اکسل (CSV UTF-8 BOM) در بسته PHP و اندروید',
+                    'اصلاح دکمه Back (دوبار بک برای خروج) و رنگ دکمه Switch در حالت روز',
+                ],
+                'itemsEn' => [
+                    'Full website editor, KaTeX math, tables, cropper, 11 A4 headers, and Admin Console',
+                    'Animated Sidebar Drawer, bouncy Bottom Bar, and Export Center',
+                    'Lively spring animations across pages, cards, and buttons',
+                    'UTF-8 BOM Excel CSV export in PHP and Android',
+                    'Fixed double-back-to-exit and Switch Day mode contrast',
+                ],
+                'tags' => ['android', 'web', 'ui'],
+            ],
             [
                 'version' => '0.91.0',
                 'date' => '1405/10/03',
@@ -744,7 +765,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.91.0',
+                'serverVersion' => 'v0.92.0',
             ],
         ]);
     }

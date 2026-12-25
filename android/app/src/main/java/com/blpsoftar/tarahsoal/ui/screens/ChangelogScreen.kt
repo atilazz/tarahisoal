@@ -40,6 +40,7 @@ import com.blpsoftar.tarahsoal.data.AppLanguage
 import com.blpsoftar.tarahsoal.data.ChangelogData
 import com.blpsoftar.tarahsoal.data.ChangelogEntry
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduTagBadge
 import com.blpsoftar.tarahsoal.ui.i18n.LocalAppStrings
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
@@ -107,8 +108,11 @@ fun ChangelogScreen(
                 }
             }
 
-            items(filtered, key = { it.version }) { entry ->
-                ChangelogCard(entry = entry, isEn = language == AppLanguage.EN)
+            items(filtered.size, key = { filtered[it].version }) { idx ->
+                val entry = filtered[idx]
+                AnimatedEntrance(delayMillis = (idx.coerceAtMost(6)) * 55, offsetY = 14.dp) {
+                    ChangelogCard(entry = entry, isEn = language == AppLanguage.EN)
+                }
             }
         }
     }

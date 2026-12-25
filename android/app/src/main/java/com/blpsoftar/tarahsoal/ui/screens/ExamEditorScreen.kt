@@ -397,7 +397,17 @@ fun ExamEditorScreen(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 Text(s.visibilityPublic, style = MaterialTheme.typography.bodyMedium)
-                                Switch(checked = isPublicInput, onCheckedChange = { isPublicInput = it })
+                                Switch(
+                                    checked = isPublicInput,
+                                    onCheckedChange = { isPublicInput = it },
+                                    colors = androidx.compose.material3.SwitchDefaults.colors(
+                                        checkedThumbColor = androidx.compose.ui.graphics.Color.White,
+                                        checkedTrackColor = EduColors.PrimaryBlue,
+                                        uncheckedThumbColor = androidx.compose.ui.graphics.Color.White,
+                                        uncheckedTrackColor = androidx.compose.ui.graphics.Color(0xFF94A3B8),
+                                        uncheckedBorderColor = androidx.compose.ui.graphics.Color(0xFF64748B)
+                                    )
+                                )
                             }
                         }
 
