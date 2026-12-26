@@ -3,6 +3,22 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.107.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "رفع خطای 500 و حالت آفلاین، ذخیره مطمئن سوال/سربرگ و تب نوتیفیکیشن در پنل PHP",
+            titleEn = "HTTP 500 & offline mode fix, reliable question/header saves & PHP admin notifications tab",
+            itemsFa = listOf(
+                "رفع خطای بحرانی HTTP 500 در سرور api.php که باعث نمایش حالت آفلاین و شکست ذخیره سربرگ و ویرایش سوال می‌شد",
+                "افزودن مسیر پشتیبان POST برای ویرایش سوال در هاست‌هایی که متد PUT را محدود می‌کنند",
+                "تازه‌سازی فوری پیش‌نمایش برگه A4 هنگام تغییر قالب سربرگ و افزودن تب کامل «اپلیکیشن و نوتیفیکیشن» در پنل مدیر وب PHP"
+            ),
+            itemsEn = listOf(
+                "Fixed fatal HTTP 500 syntax error in api.php causing offline fallback and failed header/question saves",
+                "Added POST update fallback for question edits on hosts restricting PUT requests",
+                "Ensured A4 preview refreshes immediately on header template change and added PHP admin notifications tab"
+            )
+        ),
+        ChangelogEntry(
             version = "0.106.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "ارسال سه‌مسیره نوتیفیکیشن، تست زنده مسیرها، بات سرورلس تلگرام و گزارش تایید",

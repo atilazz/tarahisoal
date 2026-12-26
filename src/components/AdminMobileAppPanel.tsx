@@ -82,7 +82,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 106,
+    latestAndroidVersionCode: 107,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -185,7 +185,7 @@ export const AdminMobileAppPanel: React.FC = () => {
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 106,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 107,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),

@@ -20,6 +20,8 @@ import {
 import { HOME_PHP } from './rawCodeLandingPhp';
 import { API_PHP } from './rawCodeApiPhp';
 import { BACKUPS_PHP } from './rawCodeBackupsPhp';
+import { CLOUDFLARE_WORKER_SOURCE } from './cloudflareWorkerTemplate';
+import { TELEGRAM_SERVERLESS_SOURCE } from './telegramServerlessTemplate';
 
 function toPhpSingleQuotedJson(value: unknown): string {
   const json = JSON.stringify(value);
@@ -8959,7 +8961,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.106.0)</title>
+  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.107.0)</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -21408,7 +21410,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       ], null, 2);
 
       var AI_PROMPT = [
-        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.106.0) تولید کن.',
+        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.107.0) تولید کن.',
         'هیچ متن، توضیح، سلام یا علامت اضافه‌ای بیرون از JSON ننویس و فقط JSON خالص و معتبر برگردان.',
         'نکته بسیار مهم JSON: داخل متن‌های فارسی به‌هیچ‌وجه از گیومه دوتایی خام " استفاده نکن؛ به‌جای آن از «...» یا \\\\" استفاده کن تا JSON خراب نشود. برای خط جدید فقط از یک \\\\n استفاده کن.',
         '',
@@ -21929,7 +21931,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 
   <footer class="app-footer">
     <span>طراح سوال استاندارد مدارس و هنرستان‌ها</span>
-    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.106.0</span>
+    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.107.0</span>
   </footer>
   <?= auth_get_confirm_modal_assets() ?>
 
@@ -24125,7 +24127,7 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
-const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.106.0 — ارسال سه‌مسیره نوتیفیکیشن، کلودفلر ورکر دسته‌ای و بات سرورلس تلگرام — PHP + SQLite / MySQL)
+const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.107.0 — رفع خطای 500 در api.php و تب کامل اپلیکیشن و نوتیفیکیشن در پنل مدیر PHP — PHP + SQLite / MySQL)
 ========================================================================================================================================================================================
 
 1. اجرای سریع با SQLite (بدون نیاز به هیچ تنظیمات دیتابیس):
@@ -24140,7 +24142,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1/ (یا با فعال بودن .htaccess: https://ts.azmoongram.ir/api/v1/)
      * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1/
    - تست سلامت سرور: GET .../api.php/v1/health
-   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.106.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
+   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.107.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
 
 3. روش‌های ورود و حساب مدیر کل:
    - ورود با نام کاربری و رمز عبور:
@@ -24149,7 +24151,7 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
      تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
    - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
 
-4. امکانات پنل کاربری و طراح سؤال (v0.106.0):
+4. امکانات پنل کاربری و طراح سؤال (v0.107.0):
    - ویرایشگر دیداری بولد و زیرخط درون کادرهای متن سوال، متن بعد از تصویر و پاسخ تشریحی (با قابلیت روشن/خاموش کردن انتخاب یا حالت دکمه‌ها)
    - سامانه کامل Undo / Redo (آندو / ردو + کلیدهای میانبر Ctrl+Z / Ctrl+Y) در تمام فیلدهای متنی و کد
    - لیست شمارشی و نقطه‌ای با حداقل ۴ مورد آماده هنگام درج سریع
@@ -24740,13 +24742,15 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   zip.file('favicon.svg', APP_FAVICON_SVG);
   zip.file('assets/katex.min.js', katexJsRaw);
   zip.file('assets/katex.min.css', katexCssRaw.replace(/url\(fonts\//g, 'url(https://cdn.jsdelivr.net/npm/katex@0.16.21/dist/fonts/'));
+  zip.file('cloudflare/fcm-worker.js', CLOUDFLARE_WORKER_SOURCE);
+  zip.file('telegram/serverless-fcm-bot.js', TELEGRAM_SERVERLESS_SOURCE);
   zip.file('README.txt', README_TXT);
 
   const blob = await zip.generateAsync({ type: 'blob' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tarrah-soal-php-v0.106.0.zip';
+  a.download = 'tarrah-soal-php-v0.107.0.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

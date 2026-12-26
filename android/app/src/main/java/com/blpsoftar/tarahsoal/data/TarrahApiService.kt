@@ -72,6 +72,13 @@ interface TarrahApiService {
         @Body body: QuestionItem
     ): Response<IdResponse>
 
+    @POST("exams/{id}/questions/{qid}/update")
+    suspend fun updateQuestionPost(
+        @Path("id") examId: String,
+        @Path("qid") questionId: String,
+        @Body body: QuestionItem
+    ): Response<IdResponse>
+
     @DELETE("exams/{id}/questions/{qid}")
     suspend fun deleteQuestion(
         @Path("id") examId: String,

@@ -3269,9 +3269,74 @@ if ($isAdmin) {
     $allowedTabs[] = 'landing_content';
     $allowedTabs[] = 'landing_footer';
     $allowedTabs[] = 'backups';
+    $allowedTabs[] = 'mobile_app';
 }
 $rawTab = (string)($_GET['tab'] ?? 'dashboard');
 $tab = in_array($rawTab, $allowedTabs, true) ? $rawTab : 'dashboard';
+
+$mobileChannelTest = null;
+$mobileSendReport = null;
+if ($isAdmin) {
+    $mAutoInc = ($DB_DRIVER === 'mysql') ? 'INT AUTO_INCREMENT PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+    try {
+        $pdo->exec("CREATE TABLE IF NOT EXISTS app_config_kv (config_key VARCHAR(100) PRIMARY KEY, config_value TEXT, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS device_push_tokens (id {$mAutoInc}, user_id INT NOT NULL, push_token VARCHAR(512) NOT NULL UNIQUE, platform VARCHAR(40) NOT NULL DEFAULT 'android', app_version_code INT NOT NULL DEFAULT 0, updated_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
+        $pdo->exec("CREATE TABLE IF NOT EXISTS app_notifications (id {$mAutoInc}, title VARCHAR(200) NOT NULL, body TEXT NOT NULL, target_role VARCHAR(40) NOT NULL DEFAULT 'all', link_url VARCHAR(500) NOT NULL DEFAULT '', fcm_sent INT NOT NULL DEFAULT 0, created_by INT DEFAULT NULL, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
+    } catch (Throwable $eMobInit) {}
+}
+function panel_validate_worker_url(string $raw): string {
+    $s = trim($raw);
+    if ($s === '') return '';
+    $parts = @parse_url($s);
+    if (!is_array($parts)) return '';
+    if (strtolower((string)($parts['scheme'] ?? '')) !== 'https') return '';
+    if (!empty($parts['user']) || !empty($parts['pass'])) return '';
+    $host = strtolower((string)($parts['host'] ?? ''));
+    if ($host === '' || $host === 'localhost' || $host === '::1' || substr($host, -6) === '.local') return '';
+    if (preg_match('/^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2\\d|3[0-1])\\.)/', $host)) return '';
+    return substr($s, 0, 500);
+}
+function panel_load_app_config(PDO $pdo): array {
+    $defaults = [
+        'minAndroidVersionCode' => 1,
+        'latestAndroidVersionCode' => 107,
+        'forceUpdateEnabled' => false,
+        'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
+        'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
+        'requireAppSignature' => false,
+        'onlyOfficialAppId' => false,
+        'appSignatureSecret' => '',
+        'fcmEnabled' => false,
+        'fcmDeliveryMode' => 'auto',
+        'fcmWorkerUrl' => '',
+        'fcmWorkerSecret' => '',
+        'fcmLegacyServerKey' => '',
+        'fcmProjectId' => '',
+        'telegramRelayEnabled' => false,
+        'telegramChatId' => '',
+    ];
+    try {
+        $rows = $pdo->query("SELECT config_key, config_value FROM app_config_kv")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $k = (string)$r['config_key'];
+            $v = (string)($r['config_value'] ?? '');
+            if (!array_key_exists($k, $defaults)) continue;
+            if (is_bool($defaults[$k])) $defaults[$k] = ($v === '1' || strtolower($v) === 'true');
+            elseif (is_int($defaults[$k])) $defaults[$k] = (int)$v;
+            else $defaults[$k] = $v;
+        }
+    } catch (Throwable $e) {}
+    return $defaults;
+}
+function panel_save_app_config_key(PDO $pdo, string $key, string $val, string $driver): void {
+    if ($driver === 'mysql') {
+        $st = $pdo->prepare("INSERT INTO app_config_kv (config_key, config_value, updated_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = NOW()");
+        $st->execute([$key, $val]);
+    } else {
+        $st = $pdo->prepare("INSERT INTO app_config_kv (config_key, config_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(config_key) DO UPDATE SET config_value = excluded.config_value, updated_at = CURRENT_TIMESTAMP");
+        $st->execute([$key, $val]);
+    }
+}
 $builderExamId = isset($_GET['exam_id']) ? (int)$_GET['exam_id'] : 0;
 $builderSubTab = isset($_GET['subtab']) ? trim((string)$_GET['subtab']) : '';
 $builderIView = isset($_GET['iview']) ? trim((string)$_GET['iview']) : '';
@@ -3818,6 +3883,215 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $pdo->prepare("DELETE FROM colleague_shares WHERE exam_id = ?")->execute([$eid]);
         $pdo->prepare("DELETE FROM exams WHERE id = ?")->execute([$eid]);
         panel_redirect($retTab, 'آزمون و بانک سوال مورد نظر با موفقیت حذف شد.', '', $extra);
+    }
+
+    if ($isAdmin && $action === 'admin_save_mobile_config') {
+        $tab = 'mobile_app';
+        $minV = max(0, (int)($_POST['minAndroidVersionCode'] ?? 1));
+        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 107));
+        panel_save_app_config_key($pdo, 'minAndroidVersionCode', (string)$minV, $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'latestAndroidVersionCode', (string)$latV, $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'forceUpdateEnabled', !empty($_POST['forceUpdateEnabled']) ? '1' : '0', $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'androidUpdateUrl', trim((string)($_POST['androidUpdateUrl'] ?? '')), $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'androidUpdateMessage', trim((string)($_POST['androidUpdateMessage'] ?? '')), $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'onlyOfficialAppId', !empty($_POST['onlyOfficialAppId']) ? '1' : '0', $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'requireAppSignature', !empty($_POST['requireAppSignature']) ? '1' : '0', $DB_DRIVER);
+        $sigSec = trim((string)($_POST['appSignatureSecret'] ?? ''));
+        if ($sigSec !== '') panel_save_app_config_key($pdo, 'appSignatureSecret', $sigSec, $DB_DRIVER);
+        panel_save_app_config_key($pdo, 'fcmEnabled', !empty($_POST['fcmEnabled']) ? '1' : '0', $DB_DRIVER);
+        $dMode = (string)($_POST['fcmDeliveryMode'] ?? 'auto');
+        if (!in_array($dMode, ['auto', 'direct', 'worker', 'telegram'], true)) $dMode = 'auto';
+        panel_save_app_config_key($pdo, 'fcmDeliveryMode', $dMode, $DB_DRIVER);
+        $rawWu = trim((string)($_POST['fcmWorkerUrl'] ?? ''));
+        $validWu = panel_validate_worker_url($rawWu);
+        if ($rawWu !== '' && $validWu === '') {
+            $flashErr = 'آدرس Cloudflare Worker باید یک آدرس عمومی معتبر با https:// باشد.';
+        } else {
+            panel_save_app_config_key($pdo, 'fcmWorkerUrl', $validWu, $DB_DRIVER);
+            $wSec = trim((string)($_POST['fcmWorkerSecret'] ?? ''));
+            if ($wSec !== '') panel_save_app_config_key($pdo, 'fcmWorkerSecret', $wSec, $DB_DRIVER);
+            panel_save_app_config_key($pdo, 'fcmProjectId', trim((string)($_POST['fcmProjectId'] ?? '')), $DB_DRIVER);
+            $lKey = trim((string)($_POST['fcmLegacyServerKey'] ?? ''));
+            if ($lKey !== '') panel_save_app_config_key($pdo, 'fcmLegacyServerKey', $lKey, $DB_DRIVER);
+            panel_save_app_config_key($pdo, 'telegramRelayEnabled', !empty($_POST['telegramRelayEnabled']) ? '1' : '0', $DB_DRIVER);
+            panel_save_app_config_key($pdo, 'telegramChatId', trim((string)($_POST['telegramChatId'] ?? '')), $DB_DRIVER);
+            $flashOk = 'تنظیمات دسترسی اپلیکیشن، آپدیت اجباری و مسیرهای ارسال نوتیفیکیشن ذخیره شد.';
+        }
+    }
+
+    if ($isAdmin && $action === 'admin_test_mobile_channels') {
+        $tab = 'mobile_app';
+        $mCfgT = panel_load_app_config($pdo);
+        $directRes = ['reachable' => false, 'status' => 0, 'latencyMs' => 0, 'error' => ''];
+        $workerRes = ['configured' => false, 'ok' => false, 'latencyMs' => 0, 'fcmV1Ready' => false, 'fcmLegacyReady' => false, 'telegramReady' => false, 'error' => ''];
+        if (!function_exists('curl_init')) {
+            $directRes['error'] = 'افزونه cURL روی سرور PHP فعال نیست.';
+            $workerRes['error'] = 'افزونه cURL روی سرور PHP فعال نیست.';
+        } else {
+            $t0 = microtime(true);
+            $ch1 = curl_init('https://fcm.googleapis.com/');
+            curl_setopt($ch1, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch1, CURLOPT_TIMEOUT, 5);
+            curl_setopt($ch1, CURLOPT_CONNECTTIMEOUT, 4);
+            @curl_exec($ch1);
+            $dCode = (int)curl_getinfo($ch1, CURLINFO_HTTP_CODE);
+            $dErr = curl_error($ch1);
+            curl_close($ch1);
+            $directRes['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
+            $directRes['status'] = $dCode;
+            if ($dCode === 0) $directRes['error'] = $dErr !== '' ? $dErr : 'عدم اتصال به fcm.googleapis.com';
+            elseif ($dCode === 403 || $dCode === 451) $directRes['error'] = 'دسترسی از این سرور محدود/مسدود است (HTTP ' . $dCode . ')';
+            else $directRes['reachable'] = true;
+
+            $validWu = panel_validate_worker_url((string)$mCfgT['fcmWorkerUrl']);
+            if ($validWu === '') {
+                $workerRes['error'] = 'آدرس Cloudflare Worker ثبت نشده است.';
+            } else {
+                $workerRes['configured'] = true;
+                $healthUrl = preg_replace('#/send/?$#i', '/health', $validWu);
+                if ($healthUrl === $validWu) {
+                    $pu = @parse_url($validWu);
+                    $healthUrl = 'https://' . ($pu['host'] ?? '') . (isset($pu['port']) ? ':' . $pu['port'] : '') . '/health';
+                }
+                $t1 = microtime(true);
+                $ch2 = curl_init($healthUrl);
+                curl_setopt($ch2, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch2, CURLOPT_TIMEOUT, 6);
+                curl_setopt($ch2, CURLOPT_CONNECTTIMEOUT, 4);
+                curl_setopt($ch2, CURLOPT_HTTPHEADER, ['X-Worker-Secret: ' . (string)$mCfgT['fcmWorkerSecret']]);
+                $wResp = @curl_exec($ch2);
+                $wCode = (int)curl_getinfo($ch2, CURLINFO_HTTP_CODE);
+                $wErr = curl_error($ch2);
+                curl_close($ch2);
+                $workerRes['latencyMs'] = (int)round((microtime(true) - $t1) * 1000);
+                $wData = $wResp ? @json_decode((string)$wResp, true) : null;
+                if ($wCode >= 200 && $wCode < 300 && is_array($wData) && !empty($wData['ok'])) {
+                    $workerRes['ok'] = true;
+                    $workerRes['fcmV1Ready'] = !empty($wData['fcmV1Ready']);
+                    $workerRes['fcmLegacyReady'] = !empty($wData['fcmLegacyReady']);
+                    $workerRes['telegramReady'] = !empty($wData['telegramReady']);
+                } else {
+                    $workerRes['error'] = is_array($wData) && !empty($wData['error']) ? (string)$wData['error'] : ($wErr !== '' ? $wErr : ('HTTP ' . $wCode));
+                }
+            }
+        }
+        $mobileChannelTest = [
+            'direct' => $directRes,
+            'worker' => $workerRes,
+            'telegram' => [
+                'enabled' => !empty($mCfgT['telegramRelayEnabled']),
+                'hasChatId' => trim((string)$mCfgT['telegramChatId']) !== '',
+                'workerReady' => !empty($workerRes['telegramReady']),
+            ],
+        ];
+        $flashOk = 'تست زنده هر سه مسیر با موفقیت انجام شد.';
+    }
+
+    if ($isAdmin && $action === 'admin_send_mobile_notification') {
+        $tab = 'mobile_app';
+        $nt = trim((string)($_POST['notif_title'] ?? ''));
+        $nb = trim((string)($_POST['notif_body'] ?? ''));
+        $nr = in_array((string)($_POST['notif_role'] ?? 'all'), ['all', 'teacher', 'admin'], true) ? (string)$_POST['notif_role'] : 'all';
+        $nl = trim((string)($_POST['notif_link'] ?? ''));
+        if ($nl !== '' && !preg_match('#^https?://#i', $nl)) $nl = '';
+        if ($nt === '' || $nb === '') {
+            $flashErr = 'عنوان و متن نوتیفیکیشن الزامی است.';
+        } else {
+            $mCfgS = panel_load_app_config($pdo);
+            $dMode = in_array((string)$mCfgS['fcmDeliveryMode'], ['auto', 'direct', 'worker', 'telegram'], true) ? (string)$mCfgS['fcmDeliveryMode'] : 'auto';
+            $workerUrl = panel_validate_worker_url((string)$mCfgS['fcmWorkerUrl']);
+            $tokens = !empty($mCfgS['fcmEnabled']) ? $pdo->query("SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN) : [];
+            $chRes = [
+                'direct' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'latencyMs' => 0, 'error' => ''],
+                'worker' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'batches' => 0, 'latencyMs' => 0, 'error' => ''],
+                'telegram' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'error' => ''],
+                'inApp' => ['ok' => true],
+            ];
+            $runDirect = function () use (&$chRes, $mCfgS, $tokens, $nt, $nb, $nl): bool {
+                if (empty($mCfgS['fcmEnabled']) || empty($mCfgS['fcmLegacyServerKey']) || empty($tokens) || !function_exists('curl_init')) return false;
+                $chRes['direct']['attempted'] = true;
+                $t0 = microtime(true);
+                $ch = curl_init('https://fcm.googleapis.com/fcm/send');
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 5);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, ['Authorization: key=' . (string)$mCfgS['fcmLegacyServerKey'], 'Content-Type: application/json']);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['registration_ids' => array_values($tokens), 'notification' => ['title' => $nt, 'body' => $nb], 'data' => ['linkUrl' => $nl]], JSON_UNESCAPED_UNICODE));
+                $resp = @curl_exec($ch);
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $err = curl_error($ch);
+                curl_close($ch);
+                $chRes['direct']['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
+                if ($code >= 200 && $code < 300 && $resp) {
+                    $chRes['direct']['ok'] = true;
+                    $chRes['direct']['sent'] = count($tokens);
+                    return true;
+                }
+                $chRes['direct']['error'] = $err !== '' ? $err : ('HTTP ' . $code);
+                return false;
+            };
+            $runWorker = function (bool $incFcm, bool $incTg) use (&$chRes, $workerUrl, $mCfgS, $tokens, $nt, $nb, $nl): bool {
+                if ($workerUrl === '') {
+                    if ($incFcm) { $chRes['worker']['attempted'] = true; $chRes['worker']['error'] = 'آدرس Worker ثبت نشده است.'; }
+                    if ($incTg) { $chRes['telegram']['attempted'] = true; $chRes['telegram']['error'] = 'برای ارسال تلگرام از سرور ایران، آدرس Worker لازم است.'; }
+                    return false;
+                }
+                if (!function_exists('curl_init')) return false;
+                $chunks = ($incFcm && !empty($tokens)) ? array_chunk(array_values($tokens), 40) : [[]];
+                if ($incFcm) $chRes['worker']['attempted'] = true;
+                if ($incTg) $chRes['telegram']['attempted'] = true;
+                $t0 = microtime(true);
+                $sentTotal = 0; $batchesOk = 0; $firstErr = '';
+                foreach ($chunks as $idx => $chunk) {
+                    $ch = curl_init($workerUrl);
+                    curl_setopt($ch, CURLOPT_POST, true);
+                    curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                    curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+                    curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
+                    curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'X-Worker-Secret: ' . (string)$mCfgS['fcmWorkerSecret']]);
+                    curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode(['title' => $nt, 'body' => $nb, 'linkUrl' => $nl, 'projectId' => (string)$mCfgS['fcmProjectId'], 'tokens' => $chunk, 'telegram' => ['enabled' => ($incTg && $idx === 0), 'chatId' => (string)$mCfgS['telegramChatId']]], JSON_UNESCAPED_UNICODE));
+                    $resp = @curl_exec($ch);
+                    $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                    $cErr = curl_error($ch);
+                    curl_close($ch);
+                    $data = $resp ? @json_decode((string)$resp, true) : null;
+                    if ($code >= 200 && $code < 300 && is_array($data) && !empty($data['ok'])) {
+                        $batchesOk++;
+                        $sentTotal += (int)($data['sent'] ?? 0);
+                        if ($incTg && $idx === 0) {
+                            $tgSent = (int)($data['telegramSent'] ?? 0);
+                            $chRes['telegram']['sent'] = $tgSent;
+                            $chRes['telegram']['ok'] = $tgSent > 0;
+                            if (!empty($data['telegramError'])) $chRes['telegram']['error'] = (string)$data['telegramError'];
+                        }
+                    } else {
+                        $firstErr = is_array($data) && !empty($data['error']) ? (string)$data['error'] : ($cErr !== '' ? $cErr : ('Worker HTTP ' . $code));
+                        break;
+                    }
+                }
+                $chRes['worker']['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
+                $chRes['worker']['batches'] = $batchesOk;
+                $chRes['worker']['sent'] = $sentTotal;
+                $chRes['worker']['ok'] = ($batchesOk > 0 && $firstErr === '');
+                $chRes['worker']['error'] = $firstErr;
+                if ($incTg && !$chRes['telegram']['ok'] && $chRes['telegram']['error'] === '' && $firstErr !== '') $chRes['telegram']['error'] = $firstErr;
+                return ($chRes['worker']['ok'] || $chRes['telegram']['ok']);
+            };
+            if ($dMode === 'direct') $runDirect();
+            elseif ($dMode === 'worker') $runWorker(!empty($mCfgS['fcmEnabled']), !empty($mCfgS['telegramRelayEnabled']));
+            elseif ($dMode === 'telegram') $runWorker(false, true);
+            else {
+                $dOk = $runDirect();
+                $needW = (!empty($mCfgS['fcmEnabled']) && !$dOk && !empty($tokens));
+                if ($needW || !empty($mCfgS['telegramRelayEnabled'])) $runWorker($needW, !empty($mCfgS['telegramRelayEnabled']));
+            }
+            $sentFcm = (int)$chRes['direct']['sent'] + (int)$chRes['worker']['sent'];
+            $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+                ->execute([$nt, $nb, $nr, $nl, $sentFcm, (int)$user['id']]);
+            $mobileSendReport = $chRes;
+            $flashOk = 'اعلان در صندوق درون‌برنامه‌ای ثبت شد و روی مسیرهای فعال ارسال گردید.';
+        }
     }
 
     if ($isAdmin && $action === 'admin_bulk_exam_action') {
@@ -4790,7 +5064,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
       <?php
         $grpExamsActive = in_array($tab, ['builder', 'public', 'media'], true);
         $grpCollabActive = in_array($tab, ['colleagues', 'plans'], true);
-        $grpAdminActive = in_array($tab, ['admin', 'landing_themes', 'landing_content', 'landing_footer', 'backups'], true);
+        $grpAdminActive = in_array($tab, ['admin', 'mobile_app', 'landing_themes', 'landing_content', 'landing_footer', 'backups'], true);
       ?>
       <nav class="sb-nav">
         <div class="sb-sec">بخش‌های پنل آموزشی</div>
@@ -4828,6 +5102,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
             </button>
             <div class="sb-acc-panel"><div class="sb-acc-inner"><div class="sb-acc-list">
               <a href="panel.php?tab=admin" class="sb-sublink <?= $tab === 'admin' ? 'active' : '' ?>"><?= auth_icon('shield', 15) ?><span>پنل مدیر کل</span></a>
+              <a href="panel.php?tab=mobile_app" class="sb-sublink <?= $tab === 'mobile_app' ? 'active' : '' ?>"><?= auth_icon('smartphone', 15) ?><span>اپلیکیشن و نوتیفیکیشن</span></a>
               <a href="panel.php?tab=landing_themes" class="sb-sublink <?= $tab === 'landing_themes' ? 'active' : '' ?>"><?= auth_icon('sparkles', 15) ?><span>تم صفحه اصلی</span></a>
               <a href="panel.php?tab=landing_content" class="sb-sublink <?= $tab === 'landing_content' ? 'active' : '' ?>"><?= auth_icon('layout-grid', 15) ?><span>تغییر محتوا و بخش‌ها</span></a>
               <a href="panel.php?tab=landing_footer" class="sb-sublink <?= $tab === 'landing_footer' ? 'active' : '' ?>"><?= auth_icon('file-text', 15) ?><span>ویرایش صفحات و فوتر</span></a>
@@ -4868,7 +5143,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.106.0</div>
+      <div class="sb-ver" dir="ltr">v0.107.0</div>
     </div>
   </aside>
 
@@ -6719,10 +6994,161 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
           })();
         </script>
 
+      <?php elseif ($tab === 'mobile_app' && $isAdmin): ?>
+        <?php
+          $mCfg = panel_load_app_config($pdo);
+          $mDevices = 0;
+          $mNotifs = [];
+          try { $mDevices = (int)$pdo->query("SELECT COUNT(*) FROM device_push_tokens")->fetchColumn(); } catch (Throwable $e) {}
+          try { $mNotifs = $pdo->query("SELECT * FROM app_notifications ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC); } catch (Throwable $e) {}
+        ?>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
+          <div style="display:inline-flex;gap:6px;padding:5px;border-radius:12px;background:var(--ui-surface-muted);border:1px solid var(--ui-border);">
+            <a href="panel.php?tab=admin" class="btn" style="padding:7px 14px;">معلمان، آزمون‌ها و بانک عمومی</a>
+            <a href="panel.php?tab=mobile_app" class="btn btn-pri" style="padding:7px 14px;"><?= auth_icon('smartphone', 14) ?><span>اپلیکیشن و نوتیفیکیشن</span></a>
+            <a href="panel.php?tab=landing_themes" class="btn" style="padding:7px 14px;">مدیریت صفحه اصلی</a>
+          </div>
+          <div style="display:inline-flex;gap:8px;flex-wrap:wrap;">
+            <?php if (file_exists(__DIR__ . '/cloudflare/fcm-worker.js')): ?>
+              <a href="cloudflare/fcm-worker.js" download="tarahsoal-fcm-worker.js" class="btn" style="padding:7px 12px;font-size:12px;">دانلود اسکریپت Cloudflare Worker</a>
+            <?php endif; ?>
+            <?php if (file_exists(__DIR__ . '/telegram/serverless-fcm-bot.js')): ?>
+              <a href="telegram/serverless-fcm-bot.js" download="tarahsoal-telegram-serverless.js" class="btn" style="padding:7px 12px;font-size:12px;">دانلود بات Telegram Serverless</a>
+            <?php endif; ?>
+          </div>
+        </div>
+
+        <section class="kpi-grid">
+          <div class="kpi"><div><small>حداقل نسخه مجاز اندروید</small><strong dir="ltr"><?= (int)$mCfg['minAndroidVersionCode'] ?></strong></div><div class="kpi-ic"><?= auth_icon('shield', 19) ?></div></div>
+          <div class="kpi"><div><small>آخرین نسخه منتشرشده</small><strong dir="ltr"><?= (int)$mCfg['latestAndroidVersionCode'] ?></strong></div><div class="kpi-ic"><?= auth_icon('smartphone', 19) ?></div></div>
+          <div class="kpi"><div><small>دستگاه‌های ثبت‌شده FCM</small><strong><?= jalali_digits_fa((string)$mDevices) ?></strong></div><div class="kpi-ic"><?= auth_icon('users', 19) ?></div></div>
+          <div class="kpi"><div><small>اعلان‌های ارسال‌شده</small><strong><?= jalali_digits_fa((string)count($mNotifs)) ?></strong></div><div class="kpi-ic"><?= auth_icon('mail', 19) ?></div></div>
+        </section>
+
+        <section class="box">
+          <div class="box-hdr">
+            <div>
+              <h3>تست زنده هر ۳ مسیر ارسال نوتیفیکیشن</h3>
+              <p>وضعیت دسترسی مستقیم به Google FCM، رله Cloudflare Worker و بات Telegram Serverless را مستقیماً از همین هاست بررسی کنید.</p>
+            </div>
+            <form method="post" style="margin:0;">
+              <?= auth_csrf_field() ?>
+              <input type="hidden" name="action" value="admin_test_mobile_channels">
+              <button type="submit" class="btn btn-pri" style="padding:8px 16px;">تست زنده همه مسیرها</button>
+            </form>
+          </div>
+          <?php if ($mobileChannelTest): ?>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;">
+              <div style="padding:12px;border-radius:12px;border:1px solid <?= !empty($mobileChannelTest['direct']['reachable']) ? '#10b981' : '#f43f5e' ?>;background:var(--ui-surface-muted);">
+                <b style="font-size:13px;">۱. مستقیم Google FCM</b>
+                <div style="font-size:12px;margin-top:4px;"><?= !empty($mobileChannelTest['direct']['reachable']) ? ('متصل (' . (int)$mobileChannelTest['direct']['latencyMs'] . 'ms)') : ('ناموفق: ' . auth_e((string)$mobileChannelTest['direct']['error'])) ?></div>
+              </div>
+              <div style="padding:12px;border-radius:12px;border:1px solid <?= !empty($mobileChannelTest['worker']['ok']) ? '#10b981' : '#f59e0b' ?>;background:var(--ui-surface-muted);">
+                <b style="font-size:13px;">۲. رله Cloudflare Worker</b>
+                <div style="font-size:12px;margin-top:4px;"><?= !empty($mobileChannelTest['worker']['ok']) ? ('آماده (' . (int)$mobileChannelTest['worker']['latencyMs'] . 'ms)') : ('وضعیت: ' . auth_e((string)$mobileChannelTest['worker']['error'])) ?></div>
+              </div>
+              <div style="padding:12px;border-radius:12px;border:1px solid <?= !empty($mobileChannelTest['telegram']['enabled']) ? '#0ea5e9' : 'var(--ui-border)' ?>;background:var(--ui-surface-muted);">
+                <b style="font-size:13px;">۳. تلگرام / Serverless</b>
+                <div style="font-size:12px;margin-top:4px;"><?= !empty($mobileChannelTest['telegram']['enabled']) ? (!empty($mobileChannelTest['telegram']['workerReady']) ? 'آماده ارسال' : 'نیاز به تنظیم Worker و Chat ID') : 'غیرفعال' ?></div>
+              </div>
+            </div>
+          <?php endif; ?>
+        </section>
+
+        <section class="box">
+          <div class="box-hdr">
+            <div>
+              <h3>ارسال نوتیفیکیشن به اپلیکیشن اندروید و کانال تلگرام</h3>
+              <p>پیام بلافاصله در صندوق درون‌برنامه‌ای ذخیره می‌شود تا حتی بدون Firebase و VPN روی گوشی نمایش داده شود؛ سپس با مسیر انتخابی ارسال می‌گردد.</p>
+            </div>
+          </div>
+          <form method="post">
+            <?= auth_csrf_field() ?>
+            <input type="hidden" name="action" value="admin_send_mobile_notification">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;">
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.107.0"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">گروه هدف</label><select class="inp" name="notif_role"><option value="all">همه کاربران</option><option value="teacher">فقط دبیران</option><option value="admin">فقط مدیران</option></select></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک اختیاری (https://)</label><input class="inp" type="url" dir="ltr" name="notif_link" placeholder="https://ts.azmoongram.ir/"></div>
+            </div>
+            <div style="margin-bottom:12px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">متن پیام</label><textarea class="inp" name="notif_body" rows="3" required placeholder="توضیحات پیام یا لینک دانلود نسخه جدید..."></textarea></div>
+            <button type="submit" class="btn btn-pri" style="padding:10px 20px;">ارسال نوتیفیکیشن</button>
+          </form>
+          <?php if ($mobileSendReport): ?>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:10px;margin-top:14px;">
+              <div style="padding:10px;border-radius:10px;border:1px solid #10b981;background:var(--ui-surface-muted);font-size:12px;"><b>درون‌برنامه‌ای (اندروید)</b><div>ثبت و آماده تحویل</div></div>
+              <div style="padding:10px;border-radius:10px;border:1px solid <?= !empty($mobileSendReport['direct']['ok']) ? '#10b981' : 'var(--ui-border)' ?>;background:var(--ui-surface-muted);font-size:12px;"><b>مستقیم Google FCM</b><div><?= !empty($mobileSendReport['direct']['attempted']) ? (!empty($mobileSendReport['direct']['ok']) ? ('ارسال شد: ' . (int)$mobileSendReport['direct']['sent']) : auth_e((string)$mobileSendReport['direct']['error'])) : 'تلاش نشد' ?></div></div>
+              <div style="padding:10px;border-radius:10px;border:1px solid <?= !empty($mobileSendReport['worker']['ok']) ? '#10b981' : 'var(--ui-border)' ?>;background:var(--ui-surface-muted);font-size:12px;"><b>Cloudflare Worker</b><div><?= !empty($mobileSendReport['worker']['attempted']) ? (!empty($mobileSendReport['worker']['ok']) ? ('ارسال شد: ' . (int)$mobileSendReport['worker']['sent'] . ' (' . (int)$mobileSendReport['worker']['batches'] . ' دسته)') : auth_e((string)$mobileSendReport['worker']['error'])) : 'تلاش نشد' ?></div></div>
+              <div style="padding:10px;border-radius:10px;border:1px solid <?= !empty($mobileSendReport['telegram']['ok']) ? '#0ea5e9' : 'var(--ui-border)' ?>;background:var(--ui-surface-muted);font-size:12px;"><b>تلگرام</b><div><?= !empty($mobileSendReport['telegram']['attempted']) ? (!empty($mobileSendReport['telegram']['ok']) ? 'ارسال شد به کانال' : auth_e((string)$mobileSendReport['telegram']['error'])) : 'تلاش نشد' ?></div></div>
+            </div>
+          <?php endif; ?>
+        </section>
+
+        <section class="box">
+          <div class="box-hdr">
+            <div>
+              <h3>دسترسی نسخه گوشی، آپدیت اجباری، امنیت API و مسیرهای ارسال</h3>
+              <p>اگر نسخه کاربر کمتر از حداقل نسخه مجاز باشد، اپلیکیشن با خطای HTTP 426 مسدود شده و پنجره به‌روزرسانی اجباری نمایش داده می‌شود.</p>
+            </div>
+          </div>
+          <form method="post">
+            <?= auth_csrf_field() ?>
+            <input type="hidden" name="action" value="admin_save_mobile_config">
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px;margin-bottom:14px;">
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">حداقل versionCode مجاز</label><input class="inp" type="number" dir="ltr" name="minAndroidVersionCode" value="<?= (int)$mCfg['minAndroidVersionCode'] ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">آخرین versionCode منتشرشده</label><input class="inp" type="number" dir="ltr" name="latestAndroidVersionCode" value="<?= (int)$mCfg['latestAndroidVersionCode'] ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک دانلود آپدیت</label><input class="inp" type="url" dir="ltr" name="androidUpdateUrl" value="<?= auth_e((string)$mCfg['androidUpdateUrl']) ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">حالت ارسال نوتیفیکیشن</label><select class="inp" name="fcmDeliveryMode">
+                <option value="auto" <?= $mCfg['fcmDeliveryMode'] === 'auto' ? 'selected' : '' ?>>جایگزین خودکار (پیشنهادی)</option>
+                <option value="direct" <?= $mCfg['fcmDeliveryMode'] === 'direct' ? 'selected' : '' ?>>فقط مستقیم Google FCM</option>
+                <option value="worker" <?= $mCfg['fcmDeliveryMode'] === 'worker' ? 'selected' : '' ?>>فقط رله Cloudflare Worker (دسته‌های ۴۰تایی)</option>
+                <option value="telegram" <?= $mCfg['fcmDeliveryMode'] === 'telegram' ? 'selected' : '' ?>>فقط ارسال به تلگرام</option>
+              </select></div>
+            </div>
+            <div style="margin-bottom:12px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">پیام پنجره آپدیت اجباری</label><input class="inp" type="text" name="androidUpdateMessage" value="<?= auth_e((string)$mCfg['androidUpdateMessage']) ?>"></div>
+            <div style="display:flex;gap:18px;flex-wrap:wrap;margin-bottom:16px;font-size:12.5px;">
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="forceUpdateEnabled" value="1" <?= !empty($mCfg['forceUpdateEnabled']) ? 'checked' : '' ?>>فعال‌سازی قفل آپدیت اجباری (HTTP 426)</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="onlyOfficialAppId" value="1" <?= !empty($mCfg['onlyOfficialAppId']) ? 'checked' : '' ?>>فقط شناسه اپلیکیشن رسمی (com.blpsoftar.tarahsoal)</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="requireAppSignature" value="1" <?= !empty($mCfg['requireAppSignature']) ? 'checked' : '' ?>>اجبار امضای امنیتی HMAC-SHA256</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="fcmEnabled" value="1" <?= !empty($mCfg['fcmEnabled']) ? 'checked' : '' ?>>فعال‌سازی ارسال Push FCM</label>
+              <label style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;"><input type="checkbox" name="telegramRelayEnabled" value="1" <?= !empty($mCfg['telegramRelayEnabled']) ? 'checked' : '' ?>>فعال‌سازی ارسال به کانال تلگرام</label>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:14px;">
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">آدرس Cloudflare Worker (https://)</label><input class="inp" type="url" dir="ltr" name="fcmWorkerUrl" value="<?= auth_e((string)$mCfg['fcmWorkerUrl']) ?>" placeholder="https://tarahsoal-fcm.yourname.workers.dev/send"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">کلید مشترک Worker (اختیاری برای تغییر)</label><input class="inp" type="password" dir="ltr" name="fcmWorkerSecret" placeholder="<?= $mCfg['fcmWorkerSecret'] !== '' ? 'ثبت شده — برای تغییر وارد کنید' : 'X-Worker-Secret' ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">Firebase Project ID</label><input class="inp" type="text" dir="ltr" name="fcmProjectId" value="<?= auth_e((string)$mCfg['fcmProjectId']) ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">Telegram Chat ID (کانال یا گروه)</label><input class="inp" type="text" dir="ltr" name="telegramChatId" value="<?= auth_e((string)$mCfg['telegramChatId']) ?>" placeholder="@channel_name یا -100..."></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">کلید HMAC اختصاصی اپ (برای تغییر)</label><input class="inp" type="password" dir="ltr" name="appSignatureSecret" placeholder="<?= $mCfg['appSignatureSecret'] !== '' ? 'ثبت شده — برای تغییر وارد کنید' : 'خالی = بدون تغییر' ?>"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">کلید FCM Legacy (اختیاری، برای تغییر)</label><input class="inp" type="password" dir="ltr" name="fcmLegacyServerKey" placeholder="<?= $mCfg['fcmLegacyServerKey'] !== '' ? 'ثبت شده — برای تغییر وارد کنید' : 'Server Key' ?>"></div>
+            </div>
+            <button type="submit" class="btn btn-pri" style="padding:10px 22px;">ذخیره تنظیمات اپلیکیشن</button>
+          </form>
+        </section>
+
+        <section class="box">
+          <div class="box-hdr"><div><h3>تاریخچه نوتیفیکیشن‌های ارسال‌شده</h3></div></div>
+          <div class="tbl-wrap"><table>
+            <thead><tr><th>عنوان</th><th>متن</th><th>هدف</th><th>ارسال FCM</th><th>تاریخ</th></tr></thead>
+            <tbody>
+              <?php if (empty($mNotifs)): ?>
+                <tr><td colspan="5" style="text-align:center;color:var(--ui-text-muted);padding:18px;">هنوز نوتیفیکیشنی ارسال نشده است.</td></tr>
+              <?php else: foreach ($mNotifs as $mn): ?>
+                <tr>
+                  <td><b><?= auth_e((string)$mn['title']) ?></b></td>
+                  <td><?= auth_e((string)$mn['body']) ?></td>
+                  <td><?= auth_e((string)$mn['target_role']) ?></td>
+                  <td><?= jalali_digits_fa((string)((int)($mn['fcm_sent'] ?? 0))) ?></td>
+                  <td dir="ltr" style="font-size:11.5px;color:var(--ui-text-muted);"><?= auth_e((string)($mn['created_at'] ?? '')) ?></td>
+                </tr>
+              <?php endforeach; endif; ?>
+            </tbody>
+          </table></div>
+        </section>
+
       <?php elseif ($tab === 'admin' && $isAdmin): ?>
         <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px;">
           <div style="display:inline-flex;gap:6px;padding:5px;border-radius:12px;background:var(--ui-surface-muted);border:1px solid var(--ui-border);">
             <a href="panel.php?tab=admin" class="btn btn-pri" style="padding:7px 14px;">معلمان، آزمون‌ها و بانک عمومی</a>
+            <a href="panel.php?tab=mobile_app" class="btn" style="padding:7px 14px;"><?= auth_icon('smartphone', 14) ?><span>اپلیکیشن و نوتیفیکیشن</span></a>
             <a href="panel.php?tab=landing_themes" class="btn" style="padding:7px 14px;">مدیریت صفحه اصلی (۶ تم)</a>
             <a href="panel.php?tab=backups" class="btn" style="padding:7px 14px;"><?= auth_icon('hard-drive', 14) ?><span>پشتیبان‌گیری و بازیابی</span></a>
           </div>

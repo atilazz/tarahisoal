@@ -10,6 +10,27 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.107.0',
+    date: '1405/10/05',
+    titleFa: 'رفع فوری خطای 500 و حالت آفلاین اپ، ارتقای خودکار دیتابیس و افزودن تب «اپلیکیشن و نوتیفیکیشن» در پنل مدیر PHP',
+    titleEn: 'Hotfix for API HTTP 500 & Offline Mode, DB Auto-Migration, and PHP Admin Mobile App & Notifications Tab',
+    itemsFa: [
+      'رفع خطای سینتکس بحرانی داخل api.php که روی همه درخواست‌ها خطای HTTP 500 برمی‌گرداند و باعث آفلاین شدن اپ موبایل، شکست ذخیره سربرگ و خطای ویرایش سوال می‌شد',
+      'افزودن ارتقای خودکار ستون‌های جدول questions و exams (از جمله تغییر logo_data_url به MEDIUMTEXT در MySQL) و مدیریت کامل خطا با پیام شفاف JSON',
+      'افزودن تب کامل «اپلیکیشن و نوتیفیکیشن» در پنل مدیر نسخه PHP (panel.php?tab=mobile_app) به‌همراه دکمه دسترسی سریع در پنل مدیر کل برای تنظیم آپدیت اجباری، امنیت API، تست زنده ۳ مسیر و ارسال نوتیفیکیشن',
+      'افزودن مسیر پشتیبان POST برای ویرایش سوال در اندروید و هماهنگی کامل رفرش زنده پیش‌نمایش برگه A4 با تغییر قالب سربرگ',
+      'بسته‌بندی اسکریپت‌های آماده Cloudflare Worker و Telegram Serverless داخل فایل ZIP نسخه PHP برای دانلود مستقیم از پنل مدیر',
+    ],
+    itemsEn: [
+      'Fixed fatal PHP syntax error in api.php that caused HTTP 500 across requests, triggering Android offline mode and breaking header/question saves',
+      'Added automatic DB column migrations for questions and exams (including MEDIUMTEXT logo_data_url on MySQL) with structured JSON errors',
+      'Added full Mobile App & Notifications tab to the PHP Admin Panel (panel.php?tab=mobile_app) with force-update, API security, 3-channel test, and push broadcast',
+      'Added POST fallback for Android question updates and ensured A4 preview reloads whenever headerTemplate changes',
+      'Bundled Cloudflare Worker and Telegram Serverless scripts inside the downloadable PHP ZIP for direct one-click download',
+    ],
+    tags: ['web', 'android', 'ui'],
+  },
+  {
     version: '0.106.0',
     date: '1405/10/05',
     titleFa: 'سه مسیر ارسال نوتیفیکیشن (مستقیم گوگل، کلودفلر ورکر دسته‌ای، بات سرورلس تلگرام)، تست زنده و ارسال جایگزین خودکار',

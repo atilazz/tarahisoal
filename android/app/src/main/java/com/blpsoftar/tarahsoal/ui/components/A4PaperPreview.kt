@@ -117,7 +117,7 @@ fun A4PaperPreview(
     val templateKey = exam.header.headerTemplate.ifBlank { "classic" }
     val showLiveDraft = hasUnsavedChanges || !useServerView || repository == null
 
-    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick, hasUnsavedChanges, previewRevision) {
+    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick, hasUnsavedChanges, previewRevision, templateKey) {
         if (repository != null && useServerView && !hasUnsavedChanges) {
             serverLoading = true
             serverError = null

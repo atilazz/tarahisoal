@@ -107,6 +107,23 @@ function api_ensure_exam_columns(PDO $pdo): void {
         'exam_badge_text' => "ALTER TABLE exams ADD COLUMN exam_badge_text VARCHAR(255) NOT NULL DEFAULT ''",
         'header_notice_text' => "ALTER TABLE exams ADD COLUMN header_notice_text TEXT",
         'exam_instruction' => "ALTER TABLE exams ADD COLUMN exam_instruction TEXT",
+        'is_public' => "ALTER TABLE exams ADD COLUMN is_public TINYINT NOT NULL DEFAULT 0",
+        'owner_user_id' => "ALTER TABLE exams ADD COLUMN owner_user_id INT DEFAULT NULL",
+        'exam_density' => "ALTER TABLE exams ADD COLUMN exam_density VARCHAR(20) NOT NULL DEFAULT 'normal'",
+        'digit_mode' => "ALTER TABLE exams ADD COLUMN digit_mode VARCHAR(20) NOT NULL DEFAULT 'auto'",
+        'persian_font' => "ALTER TABLE exams ADD COLUMN persian_font VARCHAR(80) NOT NULL DEFAULT 'B Mitra'",
+        'english_font' => "ALTER TABLE exams ADD COLUMN english_font VARCHAR(80) NOT NULL DEFAULT 'Courier New'",
+        'questions_column_title' => "ALTER TABLE exams ADD COLUMN questions_column_title VARCHAR(255) NOT NULL DEFAULT 'سوالات'",
+        'footer_message' => "ALTER TABLE exams ADD COLUMN footer_message VARCHAR(255) NOT NULL DEFAULT 'موفق و پیروز باشید'",
+        'stamp_text' => "ALTER TABLE exams ADD COLUMN stamp_text VARCHAR(100) NOT NULL DEFAULT 'محل مهر مدرسه'",
+        'grading_date' => "ALTER TABLE exams ADD COLUMN grading_date VARCHAR(50) NOT NULL DEFAULT ''",
+        'answer_sheet_text' => "ALTER TABLE exams ADD COLUMN answer_sheet_text VARCHAR(100) NOT NULL DEFAULT 'دارد / ندارد'",
+        'question_designer' => "ALTER TABLE exams ADD COLUMN question_designer VARCHAR(150) NOT NULL DEFAULT ''",
+        'exam_shift' => "ALTER TABLE exams ADD COLUMN exam_shift VARCHAR(100) NOT NULL DEFAULT 'صبح / عصر'",
+        'field_of_study' => "ALTER TABLE exams ADD COLUMN field_of_study VARCHAR(100) NOT NULL DEFAULT ''",
+        'class_name' => "ALTER TABLE exams ADD COLUMN class_name VARCHAR(100) NOT NULL DEFAULT ''",
+        'start_time' => "ALTER TABLE exams ADD COLUMN start_time VARCHAR(50) NOT NULL DEFAULT ''",
+        'header_template' => "ALTER TABLE exams ADD COLUMN header_template VARCHAR(30) NOT NULL DEFAULT 'classic'",
     ];
     foreach ($needed as $col => $sql) {
         try {
@@ -115,6 +132,48 @@ function api_ensure_exam_columns(PDO $pdo): void {
             try { $pdo->exec($sql); } catch (Throwable $e2) {}
         }
     }
+    // Upgrade logo_data_url to MEDIUMTEXT on MySQL so logos > 64KB never fail with HTTP 500
+    try {
+        $drv = strtolower((string)$pdo->getAttribute(PDO::ATTR_DRIVER_NAME));
+        if ($drv === 'mysql') {
+            $pdo->exec("ALTER TABLE exams MODIFY COLUMN logo_data_url MEDIUMTEXT");
+        }
+    } catch (Throwable $e3) {}
+}
+
+function api_ensure_question_columns(PDO $pdo): void {
+    static $qChecked = false;
+    if ($qChecked) return;
+    $qChecked = true;
+    $qNeeded = [
+        'body_html' => "ALTER TABLE questions ADD COLUMN body_html TEXT",
+        'option_style' => "ALTER TABLE questions ADD COLUMN option_style VARCHAR(20) NOT NULL DEFAULT 'abcd_fa'",
+        'option_layout' => "ALTER TABLE questions ADD COLUMN option_layout VARCHAR(20) NOT NULL DEFAULT 'auto'",
+        'images_json' => "ALTER TABLE questions ADD COLUMN images_json TEXT",
+        'image_layout' => "ALTER TABLE questions ADD COLUMN image_layout VARCHAR(20) NOT NULL DEFAULT 'row'",
+        'after_images_text' => "ALTER TABLE questions ADD COLUMN after_images_text TEXT",
+        'after_images_position' => "ALTER TABLE questions ADD COLUMN after_images_position VARCHAR(20) NOT NULL DEFAULT 'below'",
+        'tables_json' => "ALTER TABLE questions ADD COLUMN tables_json TEXT",
+        'matching_json' => "ALTER TABLE questions ADD COLUMN matching_json TEXT",
+        'answer_json' => "ALTER TABLE questions ADD COLUMN answer_json TEXT",
+    ];
+    foreach ($qNeeded as $col => $sql) {
+        try {
+            $pdo->query("SELECT {$col} FROM questions LIMIT 1");
+        } catch (Throwable $e) {
+            try { $pdo->exec($sql); } catch (Throwable $e2) {}
+        }
+    }
+}
+
+function api_norm_grade($v): string {
+    return function_exists('tarrah_normalize_exam_grade') ? (string)tarrah_normalize_exam_grade($v) : trim((string)$v);
+}
+function api_norm_term($v): string {
+    return function_exists('tarrah_normalize_exam_term') ? (string)tarrah_normalize_exam_term($v) : trim((string)$v);
+}
+function api_norm_track($v): string {
+    return function_exists('tarrah_normalize_exam_track') ? (string)tarrah_normalize_exam_track($v) : trim((string)$v);
 }
 
 function api_get_header_value(string $name): string {
@@ -141,14 +200,14 @@ function api_validate_worker_url(string $raw): string {
     if (!empty($parts['user']) || !empty($parts['pass'])) return '';
     $host = strtolower((string)($parts['host'] ?? ''));
     if ($host === '' || $host === 'localhost' || $host === '::1' || substr($host, -6) === '.local') return '';
-    if (preg_match('/^(127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.)/', $host)) return '';
+    if (preg_match('/^(127\\.|10\\.|192\\.168\\.|169\\.254\\.|172\\.(1[6-9]|2\\d|3[0-1])\\.)/', $host)) return '';
     return substr($s, 0, 500);
 }
 
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 106,
+        'latestAndroidVersionCode' => 107,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -235,8 +294,8 @@ function api_serialize_header_from_row(array $exam): array {
 function api_generate_minimal_pdf(string $title, array $lines): string {
     // Pure-PHP zero-dependency PDF 1.4 generator (safe ASCII-transliterated fallback when mPDF/Dompdf are absent)
     $pdfEscape = function(string $s): string {
-        $s = str_replace(["\\", "(", ")", "\\r", "\\n"], ["\\\\", "\\(", "\\)", " ", " "], $s);
-        return $s;
+        $bs = chr(92);
+        return str_replace([$bs, '(', ')', "\\r", "\\n"], [$bs . $bs, $bs . '(', $bs . ')', ' ', ' '], $s);
     };
     $safeLines = [];
     $safeLines[] = 'Tarrah Soal A4 Export - ' . date('Y-m-d H:i');
@@ -440,6 +499,7 @@ function api_normalize_question(array $raw): array {
 $dbDriver = isset($DB_DRIVER) ? (string)$DB_DRIVER : 'sqlite';
 api_ensure_tokens_table($pdo, $dbDriver);
 api_ensure_exam_columns($pdo);
+api_ensure_question_columns($pdo);
 $appCfg = api_load_app_config($pdo);
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
@@ -511,7 +571,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.106.0',
+        'appVersion' => 'v0.107.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -658,6 +718,24 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.107.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'رفع فوری خطای 500 در api.php و حالت آفلاین اپ، و افزودن تب کامل «اپلیکیشن و نوتیفیکیشن» در پنل مدیر PHP',
+                'titleEn' => 'Hotfix for fatal PHP 500 syntax error causing offline mode, and added full Mobile App & Notifications tab to PHP Admin Panel',
+                'itemsFa' => [
+                    'رفع خطای سینتکس بحرانی در api.php (تابع PDF جایگزین) که باعث خطای HTTP 500 در ذخیره سربرگ، ویرایش سوال و آفلاین شدن اپلیکیشن موبایل می‌شد',
+                    'افزودن ارتقای خودکار ستون‌های جدول questions و exams (شامل logo_data_url به MEDIUMTEXT در MySQL) و مسیر جایگزین POST برای ویرایش سوال',
+                    'رفع سازگاری با PHP 7.4 (جایگزینی str_contains) و افزودن بررسی دقیق regex آدرس Worker',
+                    'افزودن تب کامل «اپلیکیشن و نوتیفیکیشن» در پنل مدیر وب نسخه PHP (panel.php?tab=mobile_app) برای دسترسی نسخه گوشی، آپدیت اجباری، تست زنده ۳ مسیر و ارسال نوتیفیکیشن',
+                ],
+                'itemsEn' => [
+                    'Fixed fatal PHP syntax error in api_generate_minimal_pdf that caused HTTP 500 on header save, question edit, and Android offline fallback',
+                    'Added auto-migration for missing questions/exams columns (including MySQL MEDIUMTEXT logo_data_url) and POST fallback for question updates',
+                    'Removed PHP 8-only str_contains calls for PHP 7.4 compatibility and hardened SSRF IP regex escaping',
+                    'Added full Mobile App & Notifications tab in PHP Admin Panel (panel.php?tab=mobile_app) with force-update, 3-channel test, and push broadcast',
+                ],
+            ],
             [
                 'version' => '0.106.0',
                 'date' => '1405/10/05',
@@ -1019,9 +1097,9 @@ if ($method === 'POST' && $route === '/exams') {
     $title = trim((string)($body['title'] ?? 'آزمون جدید'));
     if ($title === '') $title = 'آزمون جدید';
     $h = is_array($body['header'] ?? null) ? $body['header'] : [];
-    $exGrade = tarrah_normalize_exam_grade($h['examGrade'] ?? ($body['examGrade'] ?? ($h['gradeLevel'] ?? '')));
-    $exTerm = tarrah_normalize_exam_term($h['examTerm'] ?? ($body['examTerm'] ?? ''));
-    $exTrack = tarrah_normalize_exam_track($h['examTrack'] ?? ($body['examTrack'] ?? ($h['fieldOfStudy'] ?? '')));
+    $exGrade = api_norm_grade($h['examGrade'] ?? ($body['examGrade'] ?? ($h['gradeLevel'] ?? '')));
+    $exTerm = api_norm_term($h['examTerm'] ?? ($body['examTerm'] ?? ''));
+    $exTrack = api_norm_track($h['examTrack'] ?? ($body['examTrack'] ?? ($h['fieldOfStudy'] ?? '')));
     $st = $pdo->prepare("
         INSERT INTO exams (
             title, province_office, district_office, school_and_shift, exam_title_and_year,
@@ -1061,15 +1139,15 @@ if ($method === 'POST' && $route === '/exams') {
 // Public Bank & Clone
 if ($method === 'GET' && $route === '/public-bank') {
     $qTerm = mb_strtolower(trim((string)($_GET['q'] ?? '')), 'UTF-8');
-    $fGrade = tarrah_normalize_exam_grade($_GET['examGrade'] ?? ($_GET['exam_grade'] ?? ''));
-    $fTerm = tarrah_normalize_exam_term($_GET['examTerm'] ?? ($_GET['exam_term'] ?? ''));
-    $fTrack = tarrah_normalize_exam_track($_GET['examTrack'] ?? ($_GET['exam_track'] ?? ''));
+    $fGrade = api_norm_grade($_GET['examGrade'] ?? ($_GET['exam_grade'] ?? ''));
+    $fTerm = api_norm_term($_GET['examTerm'] ?? ($_GET['exam_term'] ?? ''));
+    $fTrack = api_norm_track($_GET['examTrack'] ?? ($_GET['exam_track'] ?? ''));
     $rows = $pdo->query("SELECT e.*, COALESCE(u.role, 'teacher') AS owner_role, u.first_name AS owner_fn, u.last_name AS owner_ln, (SELECT COUNT(*) FROM questions q WHERE q.exam_id = e.id) AS q_cnt FROM exams e LEFT JOIN users u ON u.id = e.owner_user_id WHERE e.is_public = 1 ORDER BY e.id DESC LIMIT 200")->fetchAll(PDO::FETCH_ASSOC);
     $items = [];
     foreach ($rows as $r) {
-        $g = tarrah_normalize_exam_grade($r['exam_grade'] ?? ($r['grade_level'] ?? ''));
-        $t = tarrah_normalize_exam_term($r['exam_term'] ?? '');
-        $tr = tarrah_normalize_exam_track($r['exam_track'] ?? ($r['field_of_study'] ?? ''));
+        $g = api_norm_grade($r['exam_grade'] ?? ($r['grade_level'] ?? ''));
+        $t = api_norm_term($r['exam_term'] ?? '');
+        $tr = api_norm_track($r['exam_track'] ?? ($r['field_of_study'] ?? ''));
         if ($fGrade !== '' && $g !== $fGrade) continue;
         if ($fTerm !== '' && $t !== $fTerm) continue;
         if ($fTrack !== '' && $tr !== $fTrack) continue;
@@ -1113,10 +1191,11 @@ if ($method === 'POST' && preg_match('#^/public-bank/(\\d+)/clone$#', $route, $m
 }
 
 // Single Exam & Questions (+ Exports + POST /update fallback for hosts blocking PUT)
-if (preg_match('#^/exams/(\\d+)(?:/(update|questions|reorder-questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
+if (preg_match('#^/exams/(\\d+)(?:/(update|questions|reorder-questions|import-json|export/[a-z_]+)(?:/(\\d+)(?:/(update))?)?)?$#', $route, $m)) {
     $examId = (int)$m[1];
     $sub = $m[2] ?? '';
     $qId = isset($m[3]) ? (int)$m[3] : 0;
+    $qAction = $m[4] ?? '';
 
     $st = $pdo->prepare("SELECT * FROM exams WHERE id = ? LIMIT 1");
     $st->execute([$examId]);
@@ -1309,9 +1388,9 @@ if (preg_match('#^/exams/(\\d+)(?:/(update|questions|reorder-questions|import-js
         $graderMode = in_array((string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')), ['none', 'single', 'double'], true) ? (string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')) : 'double';
         $showGraderVal = ($graderMode !== 'none') ? 1 : 0;
         $logoUrl = array_key_exists('logoDataUrl', $h) ? (string)$h['logoDataUrl'] : (string)($exam['logo_data_url'] ?? '');
-        $exGrade = array_key_exists('examGrade', $h) ? tarrah_normalize_exam_grade($h['examGrade']) : (array_key_exists('examGrade', $body) ? tarrah_normalize_exam_grade($body['examGrade']) : (string)($exam['exam_grade'] ?? ''));
-        $exTerm = array_key_exists('examTerm', $h) ? tarrah_normalize_exam_term($h['examTerm']) : (array_key_exists('examTerm', $body) ? tarrah_normalize_exam_term($body['examTerm']) : (string)($exam['exam_term'] ?? ''));
-        $exTrack = array_key_exists('examTrack', $h) ? tarrah_normalize_exam_track($h['examTrack']) : (array_key_exists('examTrack', $body) ? tarrah_normalize_exam_track($body['examTrack']) : (string)($exam['exam_track'] ?? ''));
+        $exGrade = array_key_exists('examGrade', $h) ? api_norm_grade($h['examGrade']) : (array_key_exists('examGrade', $body) ? api_norm_grade($body['examGrade']) : (string)($exam['exam_grade'] ?? ''));
+        $exTerm = array_key_exists('examTerm', $h) ? api_norm_term($h['examTerm']) : (array_key_exists('examTerm', $body) ? api_norm_term($body['examTerm']) : (string)($exam['exam_term'] ?? ''));
+        $exTrack = array_key_exists('examTrack', $h) ? api_norm_track($h['examTrack']) : (array_key_exists('examTrack', $body) ? api_norm_track($body['examTrack']) : (string)($exam['exam_track'] ?? ''));
         try {
             $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, header_repeat_mode = ?, repeat_header_odd_pages = ?, grader_row_mode = ?, show_grader_row = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_data_url = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
                 ->execute([
@@ -1379,20 +1458,28 @@ if (preg_match('#^/exams/(\\d+)(?:/(update|questions|reorder-questions|import-js
         api_json_out(['ok' => true, 'deleted' => true]);
     }
 
-    if ($sub === 'questions' && $method === 'POST') {
+    if ($sub === 'questions' && $qId === 0 && $method === 'POST') {
         $nq = api_normalize_question(api_read_json_body());
         if ($nq['prompt'] === '' && $nq['code_block'] === '' && $nq['body_html'] === '' && $nq['images_json'] === '' && $nq['tables_json'] === '') api_json_out(['ok' => false, 'error' => 'متن سؤال خالی است.'], 400);
-        $maxOrd = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), -1) FROM questions WHERE exam_id = " . (int)$examId)->fetchColumn();
-        $pdo->prepare("INSERT INTO questions (exam_id, sort_order, prompt, body_html, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-            ->execute([$examId, $maxOrd + 1, $nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json']]);
-        api_json_out(['ok' => true, 'id' => (string)$pdo->lastInsertId()], 201);
+        try {
+            $maxOrd = (int)$pdo->query("SELECT COALESCE(MAX(sort_order), -1) FROM questions WHERE exam_id = " . (int)$examId)->fetchColumn();
+            $pdo->prepare("INSERT INTO questions (exam_id, sort_order, prompt, body_html, code_block, option_style, option_layout, opt1, opt2, opt3, opt4, score, blank_lines, images_json, image_layout, after_images_text, after_images_position, tables_json, matching_json, answer_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                ->execute([$examId, $maxOrd + 1, $nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json']]);
+            api_json_out(['ok' => true, 'id' => (string)$pdo->lastInsertId()], 201);
+        } catch (Throwable $eQIns) {
+            api_json_out(['ok' => false, 'error' => 'خطا در افزودن سؤال به دیتابیس: ' . $eQIns->getMessage()], 500);
+        }
     }
 
-    if ($sub === 'questions' && $qId > 0 && $method === 'PUT') {
+    if ($sub === 'questions' && $qId > 0 && (($qAction === '' && ($method === 'PUT' || $method === 'PATCH')) || ($qAction === 'update' && ($method === 'POST' || $method === 'PUT')))) {
         $nq = api_normalize_question(api_read_json_body());
-        $pdo->prepare("UPDATE questions SET prompt = ?, body_html = ?, code_block = ?, option_style = ?, option_layout = ?, opt1 = ?, opt2 = ?, opt3 = ?, opt4 = ?, score = ?, blank_lines = ?, images_json = ?, image_layout = ?, after_images_text = ?, after_images_position = ?, tables_json = ?, matching_json = ?, answer_json = ? WHERE id = ? AND exam_id = ?")
-            ->execute([$nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json'], $qId, $examId]);
-        api_json_out(['ok' => true, 'id' => (string)$qId]);
+        try {
+            $pdo->prepare("UPDATE questions SET prompt = ?, body_html = ?, code_block = ?, option_style = ?, option_layout = ?, opt1 = ?, opt2 = ?, opt3 = ?, opt4 = ?, score = ?, blank_lines = ?, images_json = ?, image_layout = ?, after_images_text = ?, after_images_position = ?, tables_json = ?, matching_json = ?, answer_json = ? WHERE id = ? AND exam_id = ?")
+                ->execute([$nq['prompt'], $nq['body_html'], $nq['code_block'], $nq['option_style'], $nq['option_layout'], $nq['opt1'], $nq['opt2'], $nq['opt3'], $nq['opt4'], $nq['score'], $nq['blank_lines'], $nq['images_json'], $nq['image_layout'], $nq['after_images_text'], $nq['after_images_position'], $nq['tables_json'], $nq['matching_json'], $nq['answer_json'], $qId, $examId]);
+            api_json_out(['ok' => true, 'id' => (string)$qId]);
+        } catch (Throwable $eQUpd) {
+            api_json_out(['ok' => false, 'error' => 'خطا در ویرایش سؤال در دیتابیس: ' . $eQUpd->getMessage()], 500);
+        }
     }
 
     if ($sub === 'questions' && $qId > 0 && $method === 'DELETE') {
@@ -1477,7 +1564,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.106.0',
+                'serverVersion' => 'v0.107.0',
             ],
         ]);
     }
@@ -1730,13 +1817,13 @@ if ($route === '/media/upload' && $method === 'POST') {
     if ($dataUrl === '') api_json_out(['ok' => false, 'error' => 'داده تصویر ارسال نشده است.'], 400);
     $mime = 'image/png';
     $b64 = $dataUrl;
-    if (str_contains($dataUrl, ',')) {
+    if (strpos($dataUrl, ',') !== false) {
         [$meta, $b64] = explode(',', $dataUrl, 2);
         if (preg_match('#data:([^;]+);#', $meta, $mm)) $mime = $mm[1];
     }
     $bytes = base64_decode($b64, true);
     if ($bytes === false || strlen($bytes) === 0) api_json_out(['ok' => false, 'error' => 'فرمت تصویر نامعتبر است.'], 400);
-    $ext = str_contains($mime, 'jpeg') || str_contains($mime, 'jpg') ? 'jpg' : 'png';
+    $ext = (strpos($mime, 'jpeg') !== false || strpos($mime, 'jpg') !== false) ? 'jpg' : 'png';
     $uDir = __DIR__ . '/uploads';
     if (!is_dir($uDir)) @mkdir($uDir, 0755, true);
     $storedName = 'img_' . $uid . '_' . time() . '_' . bin2hex(random_bytes(3)) . '.' . $ext;

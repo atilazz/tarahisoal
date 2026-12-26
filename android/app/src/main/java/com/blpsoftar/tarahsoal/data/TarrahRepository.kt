@@ -330,9 +330,15 @@ class TarrahRepository(
 
     suspend fun updateQuestion(examId: String, q: QuestionItem): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
-            val res = api().updateQuestion(examId, q.id, q)
-            if (res.isSuccessful && res.body()?.ok == true) Unit
-            else throw IllegalStateException(res.body()?.error ?: parseError(res, "ویرایش سوال ناموفق بود"))
+            val putRes = runCatching { api().updateQuestion(examId, q.id, q) }.getOrNull()
+            if (putRes != null && putRes.isSuccessful && putRes.body()?.ok == true) return@runCatching Unit
+            val postRes = runCatching { api().updateQuestionPost(examId, q.id, q) }.getOrNull()
+            if (postRes != null && postRes.isSuccessful && postRes.body()?.ok == true) return@runCatching Unit
+            val failRes = postRes ?: putRes
+            if (failRes != null) {
+                throw IllegalStateException(failRes.body()?.error ?: parseError(failRes, "ویرایش سوال ناموفق بود"))
+            }
+            throw IllegalStateException("خطا در ارتباط با سرور هنگام ویرایش سوال")
         }
     }
 
@@ -500,7 +506,7 @@ class TarrahRepository(
                 }
             }
             if (lastCode == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.106.0 را جایگزین کنید.")
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.107.0 را جایگزین کنید.")
             }
             if (lastCode == 403 || lastCode == 401) {
                 throw IllegalStateException(lastDetail.ifBlank { "عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید." })

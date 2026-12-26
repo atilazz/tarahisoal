@@ -27,7 +27,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.106.0';
+const API_VERSION = 'v0.107.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OFFICIAL_ANDROID_APP_ID = 'com.blpsoftar.tarahsoal';
@@ -125,7 +125,7 @@ function ensureAppSecurityTables(db: Database.Database): void {
 function loadAppSecurityConfig(db: Database.Database): AppSecurityConfig {
   const cfg: AppSecurityConfig = {
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 106,
+    latestAndroidVersionCode: 107,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
