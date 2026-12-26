@@ -500,7 +500,7 @@ class TarrahRepository(
                 }
             }
             if (lastCode == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.104.0 را جایگزین کنید.")
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.106.0 را جایگزین کنید.")
             }
             if (lastCode == 403 || lastCode == 401) {
                 throw IllegalStateException(lastDetail.ifBlank { "عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید." })

@@ -1,7 +1,26 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Bell, Copy, KeyRound, Loader2, RefreshCw, Save, Send, ShieldCheck, Smartphone } from 'lucide-react';
+import {
+  Activity,
+  Bell,
+  CheckCircle2,
+  Cloud,
+  Copy,
+  Download,
+  KeyRound,
+  Loader2,
+  RefreshCw,
+  Save,
+  Send,
+  ShieldCheck,
+  Smartphone,
+  XCircle,
+} from 'lucide-react';
 import { apiJson } from '../utils/authClient';
 import { toPersianDigits } from '../utils/mixedTextHelpers';
+import { CLOUDFLARE_WORKER_SOURCE, downloadCloudflareWorkerScript } from '../utils/cloudflareWorkerTemplate';
+import { TELEGRAM_SERVERLESS_SOURCE, downloadTelegramServerlessScript } from '../utils/telegramServerlessTemplate';
+
+type PushDeliveryMode = 'auto' | 'direct' | 'worker' | 'telegram';
 
 interface AppConfigState {
   minAndroidVersionCode: number;
@@ -13,9 +32,36 @@ interface AppConfigState {
   onlyOfficialAppId: boolean;
   hasAppSignatureSecret: boolean;
   fcmEnabled: boolean;
+  fcmDeliveryMode: PushDeliveryMode;
+  fcmWorkerUrl: string;
+  hasFcmWorkerSecret: boolean;
   fcmProjectId: string;
   hasFcmServerKey: boolean;
+  telegramRelayEnabled: boolean;
+  telegramChatId: string;
   registeredDevices: number;
+}
+
+interface ChannelsTestResult {
+  ok: boolean;
+  direct: { reachable: boolean; status: number; latencyMs: number; error: string };
+  worker: {
+    configured: boolean;
+    ok: boolean;
+    latencyMs: number;
+    fcmV1Ready: boolean;
+    fcmLegacyReady: boolean;
+    telegramReady: boolean;
+    error: string;
+  };
+  telegram: { enabled: boolean; hasChatId: boolean; workerReady: boolean };
+}
+
+interface SendChannelResults {
+  direct: { attempted: boolean; ok: boolean; sent: number; latencyMs: number; error: string };
+  worker: { attempted: boolean; ok: boolean; sent: number; batches: number; latencyMs: number; error: string };
+  telegram: { attempted: boolean; ok: boolean; sent: number; error: string };
+  inApp: { ok: boolean };
 }
 
 interface AppNotificationRow {
@@ -36,7 +82,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 104,
+    latestAndroidVersionCode: 106,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -44,12 +90,21 @@ export const AdminMobileAppPanel: React.FC = () => {
     onlyOfficialAppId: false,
     hasAppSignatureSecret: false,
     fcmEnabled: false,
+    fcmDeliveryMode: 'auto',
+    fcmWorkerUrl: '',
+    hasFcmWorkerSecret: false,
     fcmProjectId: '',
     hasFcmServerKey: false,
+    telegramRelayEnabled: false,
+    telegramChatId: '',
     registeredDevices: 0,
   });
   const [newSecret, setNewSecret] = useState('');
+  const [newWorkerSecret, setNewWorkerSecret] = useState('');
   const [newFcmKey, setNewFcmKey] = useState('');
+  const [testingChannels, setTestingChannels] = useState(false);
+  const [channelsTest, setChannelsTest] = useState<ChannelsTestResult | null>(null);
+  const [lastSendReport, setLastSendReport] = useState<SendChannelResults | null>(null);
 
   const [notifTitle, setNotifTitle] = useState('');
   const [notifBody, setNotifBody] = useState('');
@@ -91,21 +146,60 @@ export const AdminMobileAppPanel: React.FC = () => {
     setNewSecret(hex);
   };
 
+  const generateWorkerSecret = () => {
+    const arr = new Uint8Array(24);
+    window.crypto.getRandomValues(arr);
+    const hex = Array.from(arr)
+      .map((b) => b.toString(16).padStart(2, '0'))
+      .join('');
+    setNewWorkerSecret(hex);
+  };
+
+  const handleTestAllChannels = async () => {
+    setTestingChannels(true);
+    setChannelsTest(null);
+    try {
+      const res = await apiJson<ChannelsTestResult>('/api/admin/app-config/test-channels', {
+        method: 'POST',
+        body: JSON.stringify({
+          fcmWorkerUrl: cfg.fcmWorkerUrl.trim(),
+          fcmWorkerSecret: newWorkerSecret.trim(),
+        }),
+      });
+      setChannelsTest(res);
+      const summary: string[] = [];
+      summary.push(res.direct.reachable ? 'گوگل مستقیم باز است' : 'گوگل مستقیم محدود/بسته است');
+      if (res.worker.configured) {
+        summary.push(res.worker.ok ? 'کلودفلر ورکر آنلاین' : 'کلودفلر ورکر خطا داد');
+      }
+      showToast(res.direct.reachable || res.worker.ok ? 'ok' : 'err', summary.join(' • '));
+    } catch (e) {
+      showToast('err', e instanceof Error ? e.message : 'خطا در تست مسیرهای ارسال');
+    } finally {
+      setTestingChannels(false);
+    }
+  };
+
   const handleSaveConfig = async () => {
     setSaving(true);
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 104,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 106,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),
         requireAppSignature: cfg.requireAppSignature,
         onlyOfficialAppId: cfg.onlyOfficialAppId,
         fcmEnabled: cfg.fcmEnabled,
+        fcmDeliveryMode: cfg.fcmDeliveryMode,
+        fcmWorkerUrl: cfg.fcmWorkerUrl.trim(),
         fcmProjectId: cfg.fcmProjectId.trim(),
+        telegramRelayEnabled: cfg.telegramRelayEnabled,
+        telegramChatId: cfg.telegramChatId.trim(),
       };
       if (newSecret.trim()) payload.appSignatureSecret = newSecret.trim();
+      if (newWorkerSecret.trim()) payload.fcmWorkerSecret = newWorkerSecret.trim();
       if (newFcmKey.trim()) payload.fcmLegacyServerKey = newFcmKey.trim();
 
       await apiJson('/api/admin/app-config', {
@@ -113,8 +207,9 @@ export const AdminMobileAppPanel: React.FC = () => {
         body: JSON.stringify(payload),
       });
       setNewSecret('');
+      setNewWorkerSecret('');
       setNewFcmKey('');
-      showToast('ok', 'تنظیمات نسخه، امنیت API و پوش نوتیفیکیشن ذخیره شد.');
+      showToast('ok', 'تنظیمات نسخه، امنیت API و مسیرهای ارسال اعلان ذخیره شد.');
       await loadAll();
     } catch (e) {
       showToast('err', e instanceof Error ? e.message : 'خطا در ذخیره تنظیمات');
@@ -129,8 +224,16 @@ export const AdminMobileAppPanel: React.FC = () => {
       return;
     }
     setSending(true);
+    setLastSendReport(null);
     try {
-      const res = await apiJson<{ ok: boolean; fcmSent?: number }>('/api/admin/notifications/send', {
+      const res = await apiJson<{
+        ok: boolean;
+        fcmSent?: number;
+        telegramSent?: number;
+        deliveryMode?: string;
+        relayError?: string;
+        channelResults?: SendChannelResults;
+      }>('/api/admin/notifications/send', {
         method: 'POST',
         body: JSON.stringify({
           title: notifTitle.trim(),
@@ -139,16 +242,17 @@ export const AdminMobileAppPanel: React.FC = () => {
           linkUrl: notifLink.trim(),
         }),
       });
+      if (res?.channelResults) setLastSendReport(res.channelResults);
       setNotifTitle('');
       setNotifBody('');
       setNotifLink('');
       const fcmCount = res?.fcmSent ?? 0;
-      showToast(
-        'ok',
-        fcmCount > 0
-          ? `اعلان ثبت شد و به ${toPersianDigits(String(fcmCount))} دستگاه از طریق FCM ارسال گردید.`
-          : 'اعلان در سرور ثبت شد و بلافاصله در زنگوله اعلان‌های اپلیکیشن نمایش داده می‌شود.'
-      );
+      const tgCount = res?.telegramSent ?? 0;
+      const parts: string[] = ['اعلان در سرور ثبت شد'];
+      if (fcmCount > 0) parts.push(`FCM: ${toPersianDigits(String(fcmCount))} دستگاه`);
+      if (tgCount > 0) parts.push('تلگرام ارسال شد');
+      if (res?.relayError) parts.push(`هشدار: ${res.relayError}`);
+      showToast(res?.relayError && fcmCount === 0 && tgCount === 0 ? 'err' : 'ok', parts.join(' • '));
       await loadAll();
     } catch (e) {
       showToast('err', e instanceof Error ? e.message : 'خطا در ارسال اعلان');
@@ -336,42 +440,265 @@ export const AdminMobileAppPanel: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. Push Notification Settings */}
+      {/* 3. Push Notification Settings (All 3 Channels + Live Probe) */}
       <section className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 space-y-4">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
               <Bell className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-[var(--ui-text)]">تنظیمات پوش نوتیفیکیشن (Firebase FCM)</h3>
+              <h3 className="font-bold text-sm text-[var(--ui-text)]">مدیریت ۳ مسیر ارسال اعلان (مستقیم + کلودفلر ورکر + تلگرام سرورلس)</h3>
               <p className="text-xs text-[var(--ui-text-muted)]">
-                تعداد دستگاه‌های ثبت‌شده: <strong>{toPersianDigits(String(cfg.registeredDevices))}</strong>
+                دستگاه‌های ثبت‌شده FCM: <strong>{toPersianDigits(String(cfg.registeredDevices))}</strong>
+                {' • '}
+                دسته‌بندی ۴۰تایی و تایم‌اوت کوتاه بدون هنگ سرور
               </p>
             </div>
           </div>
-          <button
-            type="button"
-            disabled={saving}
-            onClick={handleSaveConfig}
-            className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-60"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
-            ذخیره همه تنظیمات
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={testingChannels}
+              onClick={handleTestAllChannels}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 px-3 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer"
+            >
+              {testingChannels ? <Loader2 className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" />}
+              تست زنده همه مسیرها
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={handleSaveConfig}
+              className="inline-flex items-center gap-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white px-4 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer"
+            >
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Save className="w-4 h-4" />}
+              ذخیره همه تنظیمات
+            </button>
+          </div>
         </div>
 
-        <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-          <input
-            type="checkbox"
-            checked={cfg.fcmEnabled}
-            onChange={(e) => setCfg({ ...cfg, fcmEnabled: e.target.checked })}
-            className="w-4 h-4 accent-amber-600"
-          />
-          فعال‌سازی ارسال پوش نوتیفیکیشن اینترنتی (FCM)
-        </label>
+        {/* Live 3-Channel Diagnostic Cards */}
+        {channelsTest && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+            <div
+              className={`rounded-xl border p-3 ${
+                channelsTest.direct.reachable
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              <div className="font-bold flex items-center gap-1.5">
+                {channelsTest.direct.reachable ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
+                ۱. اتصال مستقیم Google FCM
+              </div>
+              <div className="mt-1 opacity-90 text-[11px]">
+                {channelsTest.direct.reachable
+                  ? `باز و در دسترس (${toPersianDigits(String(channelsTest.direct.latencyMs))}ms • HTTP ${channelsTest.direct.status})`
+                  : channelsTest.direct.error || 'مسدود یا تایم‌اوت'}
+              </div>
+            </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div
+              className={`rounded-xl border p-3 ${
+                channelsTest.worker.ok
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : channelsTest.worker.configured
+                    ? 'bg-rose-50 border-rose-200 text-rose-900'
+                    : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              <div className="font-bold flex items-center gap-1.5">
+                {channelsTest.worker.ok ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Cloud className="w-4 h-4 opacity-70" />
+                )}
+                ۲. رله Cloudflare Worker
+              </div>
+              <div className="mt-1 opacity-90 text-[11px]">
+                {channelsTest.worker.ok
+                  ? `آنلاین (${toPersianDigits(String(channelsTest.worker.latencyMs))}ms) • FCM v1: ${channelsTest.worker.fcmV1Ready ? 'بله' : 'خیر'}`
+                  : channelsTest.worker.error || 'تنظیم نشده'}
+              </div>
+            </div>
+
+            <div
+              className={`rounded-xl border p-3 ${
+                channelsTest.telegram.workerReady
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-slate-50 border-slate-200 text-slate-700'
+              }`}
+            >
+              <div className="font-bold flex items-center gap-1.5">
+                {channelsTest.telegram.workerReady ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                ) : (
+                  <Send className="w-4 h-4 opacity-70" />
+                )}
+                ۳. تلگرام / Serverless Bot
+              </div>
+              <div className="mt-1 opacity-90 text-[11px]">
+                {channelsTest.telegram.workerReady
+                  ? 'آماده ارسال همزمان از ورکر'
+                  : 'قابل استفاده با فایل آماده Telegram Serverless'}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 4 Delivery Modes */}
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+          {(
+            [
+              ['auto', 'خودکار (پیشنهادی)', 'مستقیم ← ورکر ۴۰تایی ← تلگرام'],
+              ['direct', 'فقط مستقیم Google', 'مناسب سرور بدون تحریم'],
+              ['worker', 'فقط Cloudflare Worker', 'مناسب سرور ایران (بسته ۴۰تایی)'],
+              ['telegram', 'فقط تلگرام', 'ارسال به کانال/گروه از ورکر'],
+            ] as Array<[PushDeliveryMode, string, string]>
+          ).map(([mode, title, sub]) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setCfg({ ...cfg, fcmDeliveryMode: mode })}
+              className={`p-2.5 rounded-xl border text-right text-xs transition-colors cursor-pointer ${
+                cfg.fcmDeliveryMode === mode
+                  ? 'border-sky-500 bg-sky-50 text-sky-900 font-bold'
+                  : 'border-[var(--ui-border)] bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)]'
+              }`}
+            >
+              <div>{title}</div>
+              <div className="text-[10px] font-normal opacity-80 mt-0.5">{sub}</div>
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-wrap gap-x-6 gap-y-2">
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.fcmEnabled}
+              onChange={(e) => setCfg({ ...cfg, fcmEnabled: e.target.checked })}
+              className="w-4 h-4 accent-amber-600"
+            />
+            ارسال پوش نوتیفیکیشن اپلیکیشن (FCM)
+          </label>
+          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+            <input
+              type="checkbox"
+              checked={cfg.telegramRelayEnabled}
+              onChange={(e) => setCfg({ ...cfg, telegramRelayEnabled: e.target.checked })}
+              className="w-4 h-4 accent-sky-600"
+            />
+            انتشار همزمان در کانال/گروه تلگرام
+          </label>
+        </div>
+
+        {/* Ready-to-use scripts for Option 2 (Cloudflare Worker) & Option 3 (Telegram Serverless) */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-sky-900">مسیر ۲: کد آماده Cloudflare Worker</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(CLOUDFLARE_WORKER_SOURCE);
+                    showToast('ok', 'کد Cloudflare Worker کپی شد.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> کپی
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadCloudflareWorkerScript}
+                  className="inline-flex items-center gap-1 rounded-lg border border-sky-300 bg-white px-2 py-1 text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" /> دانلود
+                </button>
+              </div>
+            </div>
+            <input
+              type="url"
+              dir="ltr"
+              value={cfg.fcmWorkerUrl}
+              onChange={(e) => setCfg({ ...cfg, fcmWorkerUrl: e.target.value })}
+              placeholder="https://tarahsoal-push-relay.YOUR-SUBDOMAIN.workers.dev/send"
+              className="w-full rounded-lg border border-[var(--ui-border)] bg-white px-2.5 py-1.5 text-xs font-mono"
+            />
+            <div className="flex gap-1.5">
+              <input
+                type="text"
+                dir="ltr"
+                value={newWorkerSecret}
+                onChange={(e) => setNewWorkerSecret(e.target.value)}
+                placeholder={cfg.hasFcmWorkerSecret ? 'کلید مشترک ذخیره شده (برای تغییر وارد کنید)' : 'کلید مشترک WORKER_RELAY_SECRET'}
+                className="flex-1 rounded-lg border border-[var(--ui-border)] bg-white px-2.5 py-1.5 text-xs font-mono"
+              />
+              <button
+                type="button"
+                onClick={generateWorkerSecret}
+                className="px-2.5 rounded-lg border border-sky-300 bg-white text-[11px] font-semibold text-sky-800 hover:bg-sky-100 cursor-pointer"
+                title="تولید کلید تصادفی"
+              >
+                <KeyRound className="w-3.5 h-3.5" />
+              </button>
+              {newWorkerSecret && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(newWorkerSecret);
+                    showToast('ok', 'کلید ورکر کپی شد.');
+                  }}
+                  className="px-2.5 rounded-lg border border-[var(--ui-border)] bg-white hover:bg-slate-50 cursor-pointer"
+                  title="کپی کلید"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-indigo-900">مسیر ۳: ربات Telegram Serverless</span>
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard?.writeText(TELEGRAM_SERVERLESS_SOURCE);
+                    showToast('ok', 'کد آماده Telegram Serverless کپی شد.');
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                >
+                  <Copy className="w-3 h-3" /> کپی
+                </button>
+                <button
+                  type="button"
+                  onClick={downloadTelegramServerlessScript}
+                  className="inline-flex items-center gap-1 rounded-lg border border-indigo-300 bg-white px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100 cursor-pointer"
+                >
+                  <Download className="w-3 h-3" /> دانلود
+                </button>
+              </div>
+            </div>
+            <input
+              type="text"
+              dir="ltr"
+              value={cfg.telegramChatId}
+              onChange={(e) => setCfg({ ...cfg, telegramChatId: e.target.value })}
+              placeholder="@tarahsoal_channel یا -100123456789"
+              className="w-full rounded-lg border border-[var(--ui-border)] bg-white px-2.5 py-1.5 text-xs font-mono"
+            />
+            <p className="text-[11px] text-indigo-900/80 leading-relaxed">
+              کد بالا مستقیم روی زیرساخت تلگرام اجرا می‌شود و با دستور <code dir="ltr">/push عنوان | متن</code> بدون تحریم به FCM و کانال تلگرام ارسال می‌کند.
+            </p>
+          </div>
+        </div>
+
+        {/* Direct FCM credentials (used by Option 1 & Auto-Fallback) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
           <label className="space-y-1 text-xs">
             <span className="font-medium text-[var(--ui-text-muted)]">شناسه پروژه Firebase (اختیاری)</span>
             <input
@@ -380,20 +707,20 @@ export const AdminMobileAppPanel: React.FC = () => {
               value={cfg.fcmProjectId}
               onChange={(e) => setCfg({ ...cfg, fcmProjectId: e.target.value })}
               placeholder="tarrah-soal-app"
-              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
+              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-xs font-mono"
             />
           </label>
           <label className="space-y-1 text-xs">
             <span className="font-medium text-[var(--ui-text-muted)]">
-              کلید سرور FCM {cfg.hasFcmServerKey ? '(ذخیره شده)' : '(اختیاری)'}
+              کلید مستقیم سرور FCM {cfg.hasFcmServerKey ? '(ذخیره شده)' : '(اختیاری — برای مسیر ۱)'}
             </span>
             <input
               type="password"
               dir="ltr"
               value={newFcmKey}
               onChange={(e) => setNewFcmKey(e.target.value)}
-              placeholder={cfg.hasFcmServerKey ? 'برای جایگزینی وارد کنید...' : 'کلید سرور FCM'}
-              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
+              placeholder={cfg.hasFcmServerKey ? 'برای جایگزینی وارد کنید...' : 'کلید سرور FCM مستقیم'}
+              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-xs font-mono"
             />
           </label>
         </div>
@@ -444,6 +771,70 @@ export const AdminMobileAppPanel: React.FC = () => {
             ارسال اعلان به اپ
           </button>
         </div>
+
+        {/* Per-channel live delivery confirmation report */}
+        {lastSendReport && (
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
+            <div className="rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 p-2.5">
+              <div className="font-bold">زنگوله و پس‌زمینه اپ</div>
+              <div className="mt-0.5">ثبت و آماده دریافت ✅</div>
+            </div>
+            <div
+              className={`rounded-lg border p-2.5 ${
+                lastSendReport.direct.ok
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : lastSendReport.direct.attempted
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              <div className="font-bold">مستقیم Google FCM</div>
+              <div className="mt-0.5">
+                {lastSendReport.direct.ok
+                  ? `موفق (${toPersianDigits(String(lastSendReport.direct.sent))} دستگاه)`
+                  : lastSendReport.direct.attempted
+                    ? lastSendReport.direct.error || 'خطا'
+                    : 'استفاده نشد'}
+              </div>
+            </div>
+            <div
+              className={`rounded-lg border p-2.5 ${
+                lastSendReport.worker.ok
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : lastSendReport.worker.attempted
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              <div className="font-bold">Cloudflare Worker</div>
+              <div className="mt-0.5">
+                {lastSendReport.worker.ok
+                  ? `موفق (${toPersianDigits(String(lastSendReport.worker.batches))} بسته • ${toPersianDigits(String(lastSendReport.worker.sent))} دستگاه)`
+                  : lastSendReport.worker.attempted
+                    ? lastSendReport.worker.error || 'خطا'
+                    : 'استفاده نشد'}
+              </div>
+            </div>
+            <div
+              className={`rounded-lg border p-2.5 ${
+                lastSendReport.telegram.ok
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                  : lastSendReport.telegram.attempted
+                    ? 'border-rose-200 bg-rose-50 text-rose-900'
+                    : 'border-slate-200 bg-slate-50 text-slate-600'
+              }`}
+            >
+              <div className="font-bold">کانال/ربات تلگرام</div>
+              <div className="mt-0.5">
+                {lastSendReport.telegram.ok
+                  ? 'ارسال شد ✅'
+                  : lastSendReport.telegram.attempted
+                    ? lastSendReport.telegram.error || 'خطا'
+                    : 'استفاده نشد'}
+              </div>
+            </div>
+          </div>
+        )}
 
         {history.length > 0 && (
           <div className="pt-3 border-t border-[var(--ui-border)] space-y-2">

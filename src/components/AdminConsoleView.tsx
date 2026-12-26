@@ -619,7 +619,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.104.0)'}
+              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.106.0)'}
             </span>
           </button>
 
@@ -646,7 +646,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.104.0)'}
+              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.106.0)'}
             </span>
           </button>
 

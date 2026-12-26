@@ -1,0 +1,356 @@
+/**
+ * TarahSoal Push Notification Relay — Cloudflare Worker
+ * ----------------------------------------------------
+ * Bridges an Iranian host (PHP / Node) to:
+ *   1. Firebase Cloud Messaging (FCM HTTP v1 via Service Account JSON — recommended)
+ *   2. Firebase Cloud Messaging Legacy HTTP API (optional fallback)
+ *   3. Telegram Bot API (optional channel/group/admin broadcast)
+ *
+ * Required Cloudflare Worker Secrets (Settings -> Variables and Secrets):
+ *   - WORKER_RELAY_SECRET       : Strong random secret matching Admin Panel "کلید مشترک ورکر"
+ *
+ * Optional Secrets depending on which channels you enable:
+ *   - FCM_SERVICE_ACCOUNT_JSON  : Full JSON downloaded from Firebase -> Project settings -> Service accounts
+ *   - FCM_SERVER_KEY            : Optional legacy FCM server key (deprecated by Google)
+ *   - TELEGRAM_BOT_TOKEN        : Token from @BotFather (if you want Telegram forwarding)
+ *   - TELEGRAM_CHAT_ID          : Default @channelusername or numeric chat ID
+ */
+
+let cachedAccessToken = '';
+let cachedTokenExpiry = 0;
+
+function jsonResponse(data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function constantTimeEqual(a, b) {
+  const sA = String(a || '');
+  const sB = String(b || '');
+  const len = Math.max(sA.length, sB.length);
+  let diff = sA.length ^ sB.length;
+  for (let i = 0; i < len; i++) {
+    diff |= (sA.charCodeAt(i) || 0) ^ (sB.charCodeAt(i) || 0);
+  }
+  return diff === 0;
+}
+
+function base64UrlEncode(input) {
+  const bytes = input instanceof Uint8Array ? input : new TextEncoder().encode(input);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) {
+    bin += String.fromCharCode(bytes[i]);
+  }
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function pemToArrayBuffer(pem) {
+  const clean = String(pem || '')
+    .replace(/-----BEGIN [^-]+-----/g, '')
+    .replace(/-----END [^-]+-----/g, '')
+    .replace(/\s+/g, '');
+  const bin = atob(clean);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) {
+    bytes[i] = bin.charCodeAt(i);
+  }
+  return bytes.buffer;
+}
+
+async function getFcmV1AccessToken(serviceAccount) {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (cachedAccessToken && cachedTokenExpiry > nowSec + 60) {
+    return cachedAccessToken;
+  }
+
+  const header = base64UrlEncode(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const claim = base64UrlEncode(
+    JSON.stringify({
+      iss: serviceAccount.client_email,
+      scope: 'https://www.googleapis.com/auth/firebase.messaging',
+      aud: serviceAccount.token_uri || 'https://oauth2.googleapis.com/token',
+      iat: nowSec,
+      exp: nowSec + 3600,
+    })
+  );
+  const signingInput = `${header}.${claim}`;
+
+  const cryptoKey = await crypto.subtle.importKey(
+    'pkcs8',
+    pemToArrayBuffer(serviceAccount.private_key),
+    { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+    false,
+    ['sign']
+  );
+
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    cryptoKey,
+    new TextEncoder().encode(signingInput)
+  );
+  const jwt = `${signingInput}.${base64UrlEncode(new Uint8Array(signature))}`;
+
+  const tokenResp = await fetch(serviceAccount.token_uri || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+      assertion: jwt,
+    }),
+  });
+
+  if (!tokenResp.ok) {
+    const errText = await tokenResp.text();
+    throw new Error(`OAuth token error (${tokenResp.status}): ${errText.slice(0, 200)}`);
+  }
+
+  const tokenJson = await tokenResp.json();
+  cachedAccessToken = tokenJson.access_token;
+  cachedTokenExpiry = nowSec + Number(tokenJson.expires_in || 3600);
+  return cachedAccessToken;
+}
+
+function safeHttpsUrl(url) {
+  const s = String(url || '').trim();
+  return /^https?:\/\//i.test(s) ? s.slice(0, 500) : '';
+}
+
+function parseServiceAccount(env) {
+  if (!env.FCM_SERVICE_ACCOUNT_JSON) return null;
+  try {
+    const obj = JSON.parse(env.FCM_SERVICE_ACCOUNT_JSON);
+    if (obj && obj.project_id && obj.client_email && obj.private_key) {
+      return obj;
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl }) {
+  const accessToken = await getFcmV1AccessToken(serviceAccount);
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(
+    serviceAccount.project_id
+  )}/messages:send`;
+
+  let sent = 0;
+  let failed = 0;
+  const errors = [];
+
+  // Process in gentle chunks to stay responsive on large lists
+  const list = tokens.slice(0, 500);
+  for (let i = 0; i < list.length; i += 20) {
+    const batch = list.slice(i, i + 20);
+    const results = await Promise.all(
+      batch.map(async (token) => {
+        try {
+          const resp = await fetch(endpoint, {
+            method: 'POST',
+            headers: {
+              Authorization: `Bearer ${accessToken}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              message: {
+                token,
+                notification: { title, body },
+                data: linkUrl ? { linkUrl } : {},
+                android: {
+                  priority: 'HIGH',
+                  notification: {
+                    channel_id: 'tarahsoal_announcements',
+                    sound: 'default',
+                  },
+                },
+              },
+            }),
+          });
+          if (resp.ok) return { ok: true };
+          const text = await resp.text();
+          return { ok: false, status: resp.status, detail: text.slice(0, 120) };
+        } catch (err) {
+          return { ok: false, detail: String(err?.message || err).slice(0, 120) };
+        }
+      })
+    );
+    for (const r of results) {
+      if (r.ok) sent++;
+      else {
+        failed++;
+        if (errors.length < 5) errors.push(r.detail || `HTTP ${r.status}`);
+      }
+    }
+  }
+  return { sent, failed, mode: 'fcm_v1', errors };
+}
+
+async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl }) {
+  const list = tokens.slice(0, 500);
+  const resp = await fetch('https://fcm.googleapis.com/fcm/send', {
+    method: 'POST',
+    headers: {
+      Authorization: `key=${serverKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      registration_ids: list,
+      notification: { title, body },
+      data: linkUrl ? { linkUrl } : {},
+      priority: 'high',
+    }),
+  });
+  if (!resp.ok) {
+    const text = await resp.text();
+    return { sent: 0, failed: list.length, mode: 'fcm_legacy', errors: [text.slice(0, 160)] };
+  }
+  const data = await resp.json().catch(() => ({}));
+  return {
+    sent: Number(data.success ?? list.length),
+    failed: Number(data.failure ?? 0),
+    mode: 'fcm_legacy',
+    errors: [],
+  };
+}
+
+async function sendViaTelegram(env, { chatId, title, body, linkUrl }) {
+  const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
+  const target = String(chatId || env.TELEGRAM_CHAT_ID || '').trim();
+  if (!token || !target) return { sent: 0, error: '' };
+
+  let text = `🔔 ${title}\n\n${body}`;
+  if (linkUrl) {
+    text += `\n\n🔗 ${linkUrl}`;
+  }
+
+  const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      chat_id: target,
+      text: text.slice(0, 4000),
+      disable_web_page_preview: false,
+    }),
+  });
+
+  if (!resp.ok) {
+    const errText = await resp.text();
+    return { sent: 0, error: `Telegram ${resp.status}: ${errText.slice(0, 150)}` };
+  }
+  return { sent: 1, error: '' };
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    const path = url.pathname.replace(/\/+$/, '') || '/';
+
+    const requiredSecret = String(env.WORKER_RELAY_SECRET || '').trim();
+    if (!requiredSecret) {
+      return jsonResponse({ ok: false, error: 'WORKER_RELAY_SECRET is not configured on Worker.' }, 500);
+    }
+
+    const providedSecret = request.headers.get('X-Worker-Secret') || '';
+    if (!constantTimeEqual(providedSecret, requiredSecret)) {
+      return jsonResponse({ ok: false, error: 'Unauthorized relay request.' }, 401);
+    }
+
+    const sa = parseServiceAccount(env);
+    const fcmV1Ready = Boolean(sa);
+    const fcmLegacyReady = Boolean(String(env.FCM_SERVER_KEY || '').trim());
+    const telegramReady = Boolean(String(env.TELEGRAM_BOT_TOKEN || '').trim());
+
+    if (request.method === 'GET' && (path === '/health' || path === '/')) {
+      return jsonResponse({
+        ok: true,
+        service: 'tarahsoal-push-relay',
+        fcmV1Ready,
+        fcmLegacyReady,
+        telegramReady,
+        hasDefaultTelegramChatId: Boolean(String(env.TELEGRAM_CHAT_ID || '').trim()),
+      });
+    }
+
+    if (request.method === 'POST' && (path === '/send' || path === '/')) {
+      let payload;
+      try {
+        payload = await request.json();
+      } catch {
+        return jsonResponse({ ok: false, error: 'Invalid JSON body.' }, 400);
+      }
+
+      const title = String(payload?.title || '').trim().slice(0, 180);
+      const body = String(payload?.body || '').trim().slice(0, 1500);
+      const linkUrl = safeHttpsUrl(payload?.linkUrl);
+      const tokens = Array.isArray(payload?.tokens)
+        ? payload.tokens.map((t) => String(t || '').trim()).filter(Boolean)
+        : [];
+      const sendTelegram = Boolean(payload?.telegram?.enabled);
+      const telegramChatId = String(payload?.telegram?.chatId || '').trim();
+
+      if (!title || !body) {
+        return jsonResponse({ ok: false, error: 'title and body are required.' }, 400);
+      }
+
+      let fcmResult = { sent: 0, failed: 0, mode: 'none', errors: [] };
+      if (tokens.length > 0) {
+        try {
+          if (sa) {
+            fcmResult = await sendViaFcmV1(sa, { tokens, title, body, linkUrl });
+          } else if (fcmLegacyReady) {
+            fcmResult = await sendViaFcmLegacy(String(env.FCM_SERVER_KEY).trim(), {
+              tokens,
+              title,
+              body,
+              linkUrl,
+            });
+          } else {
+            fcmResult = {
+              sent: 0,
+              failed: 0,
+              mode: 'unconfigured',
+              errors: ['No FCM credentials set in Worker secrets.'],
+            };
+          }
+        } catch (err) {
+          fcmResult = {
+            sent: 0,
+            failed: tokens.length,
+            mode: 'error',
+            errors: [String(err?.message || err).slice(0, 180)],
+          };
+        }
+      }
+
+      let telegramSent = 0;
+      let telegramError = '';
+      if (sendTelegram && telegramReady) {
+        const tgRes = await sendViaTelegram(env, {
+          chatId: telegramChatId,
+          title,
+          body,
+          linkUrl,
+        });
+        telegramSent = tgRes.sent;
+        telegramError = tgRes.error;
+      }
+
+      return jsonResponse({
+        ok: true,
+        sent: fcmResult.sent,
+        failed: fcmResult.failed,
+        mode: fcmResult.mode,
+        errors: fcmResult.errors,
+        telegramSent,
+        telegramError,
+      });
+    }
+
+    return jsonResponse({ ok: false, error: 'Not found.' }, 404);
+  },
+};

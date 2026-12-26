@@ -10,6 +10,44 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.106.0',
+    date: '1405/10/05',
+    titleFa: 'سه مسیر ارسال نوتیفیکیشن (مستقیم گوگل، کلودفلر ورکر دسته‌ای، بات سرورلس تلگرام)، تست زنده و ارسال جایگزین خودکار',
+    titleEn: '3-Channel Push Delivery (Direct FCM, Chunked Cloudflare Worker, Telegram Serverless Bot), Live Probe & Auto-Fallback',
+    itemsFa: [
+      'افزودن تست زنده و همزمان هر سه مسیر (اتصال مستقیم Google FCM، رله Cloudflare Worker و بات Telegram Serverless) در پنل مدیر وب با دکمه «تست زنده همه مسیرها» و کارت‌های وضعیت جداگانه',
+      'به‌روزرسانی ارسال Cloudflare Worker با دسته‌بندی ۴۰تایی توکن‌ها برای عبور ایمن از محدودیت ۵۰ درخواست خروجی در هر اجرای رایگان کلودفلر',
+      'افزودن قالب آماده بات Telegram Serverless (فایل telegram/serverless-fcm-bot.js) با دیتابیس داخلی مشترکین، پشتیبانی از ارسال به کانال و دستور /push برای ارسال FCM v1 از زیرساخت تلگرام با کپی و دانلود یک‌کلیکی',
+      'افزودن حالت ارسال هوشمند «جایگزین خودکار» (Auto-Fallback) با تایم‌اوت‌های کوتاه ضد-هنگی (۵ تا ۸ ثانیه)، ذخیره اولیه در دیتابیس برای تحویل تضمینی در اندروید و گزارش تایید ۴کارتی برای هر کانال',
+    ],
+    itemsEn: [
+      'Added simultaneous live reachability probe for all 3 channels (Direct Google FCM, Cloudflare Worker, Telegram Serverless) with dedicated status cards in Web Admin Panel',
+      'Upgraded Cloudflare Worker delivery with 40-token batching to stay safely below the 50-subrequest per-invocation free-tier limit',
+      'Added ready-to-deploy Telegram Serverless bot template (telegram/serverless-fcm-bot.js) with built-in SQLite subscribers, channel broadcasts, and /push FCM v1 relay with 1-click copy/download',
+      'Added Auto-Fallback cascade delivery with short non-blocking timeouts (5s–8s), DB-first persistence for direct Android delivery, and a 4-card per-channel confirmation report',
+    ],
+    tags: ['web', 'android', 'ui'],
+  },
+  {
+    version: '0.105.0',
+    date: '1405/10/05',
+    titleFa: 'رله رایگان کلودفلر ورکر برای FCM/تلگرام (سرور ایران)، اعلان پس‌زمینه مستقیم اندروید و رفع خطای بیلد',
+    titleEn: 'Cloudflare Worker FCM/Telegram Relay for Iran Servers, Direct Android WorkManager Notifications & Build Fix',
+    itemsFa: [
+      'افزودن رله آماده و رایگان Cloudflare Worker (فایل cloudflare/fcm-worker.js) با پشتیبانی از FCM HTTP v1، کلید قدیمی FCM و ارسال همزمان به کانال/گروه تلگرام برای عبور از تحریم سرورهای ایران',
+      'افزودن تنظیمات کامل رله کلودفلر ورکر، تست زنده اتصال، کپی/دانلود یک‌کلیکی کد ورکر و انتخاب کانال تلگرام در تب «اپلیکیشن و نوتیفیکیشن» پنل مدیر وب',
+      'افزودن سرویس پس‌زمینه مستقیم اندروید (WorkManager) با مجوز اعلان اندروید ۱۳+ تا حتی بدون Firebase و VPN اعلان‌ها مستقیماً از سرور ایران در نوار بالای گوشی نمایش داده شوند',
+      'رفع خطای کامپایل اندروید (compileReleaseKotlin) در فراخوانی برچسب‌های EduTagBadge نوار بالای ویرایشگر آزمون',
+    ],
+    itemsEn: [
+      'Added zero-dependency Cloudflare Worker relay (cloudflare/fcm-worker.js) supporting FCM HTTP v1, legacy fallback, and optional Telegram Bot forwarding for Iranian servers',
+      'Added Worker URL/secret controls, live health test button, one-click script copy/download, and optional Telegram forwarding in Web Admin Panel',
+      'Added direct Android WorkManager background notification polling with Android 13+ POST_NOTIFICATIONS support (works without Firebase or VPN)',
+      'Fixed Android compileReleaseKotlin error on EduTagBadge named arguments in ExamEditorScreen top bar',
+    ],
+    tags: ['android', 'web', 'ci', 'ui'],
+  },
+  {
     version: '0.104.0',
     date: '1405/10/05',
     titleFa: 'رفع ذخیره سربرگ و سینک A4، خروجی PDF سمت سرور، امنیت API اختصاصی اپ، به‌روزرسانی اجباری و نوتیفیکیشن',

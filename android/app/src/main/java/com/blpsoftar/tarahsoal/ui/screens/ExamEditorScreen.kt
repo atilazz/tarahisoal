@@ -411,13 +411,25 @@ fun ExamEditorScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             if (gradeTag.isNotBlank()) {
-                                EduTagBadge(label = "پایه $gradeTag", color = EduColors.PrimaryBlue)
+                                EduTagBadge(
+                                    text = "پایه $gradeTag",
+                                    containerColor = EduColors.PrimaryBlue.copy(alpha = 0.14f),
+                                    contentColor = EduColors.PrimaryBlue
+                                )
                             }
                             if (trackTag.isNotBlank()) {
-                                EduTagBadge(label = trackTag, color = Color(0xFF7C3AED))
+                                EduTagBadge(
+                                    text = trackTag,
+                                    containerColor = Color(0xFF7C3AED).copy(alpha = 0.14f),
+                                    contentColor = Color(0xFF7C3AED)
+                                )
                             }
                             if (termTag.isNotBlank()) {
-                                EduTagBadge(label = termTag, color = Color(0xFFD97706))
+                                EduTagBadge(
+                                    text = termTag,
+                                    containerColor = Color(0xFFD97706).copy(alpha = 0.14f),
+                                    contentColor = Color(0xFFD97706)
+                                )
                             }
                             if (gradeTag.isBlank() && trackTag.isBlank() && termTag.isBlank()) {
                                 Text(
@@ -427,9 +439,21 @@ fun ExamEditorScreen(
                                 )
                             }
                             when {
-                                savingOrder || savingHeader -> EduTagBadge(label = "در حال ذخیره...", color = EduColors.PrimaryBlue)
-                                hasUnsavedHeader -> EduTagBadge(label = "سربرگ ذخیره‌نشده", color = EduColors.Terracotta)
-                                fromCache -> EduTagBadge(label = "آفلاین", color = EduColors.Terracotta)
+                                savingOrder || savingHeader -> EduTagBadge(
+                                    text = "در حال ذخیره...",
+                                    containerColor = EduColors.PrimaryBlue.copy(alpha = 0.14f),
+                                    contentColor = EduColors.PrimaryBlue
+                                )
+                                hasUnsavedHeader -> EduTagBadge(
+                                    text = "سربرگ ذخیره‌نشده",
+                                    containerColor = EduColors.Terracotta.copy(alpha = 0.14f),
+                                    contentColor = EduColors.Terracotta
+                                )
+                                fromCache -> EduTagBadge(
+                                    text = "آفلاین",
+                                    containerColor = EduColors.Terracotta.copy(alpha = 0.14f),
+                                    contentColor = EduColors.Terracotta
+                                )
                             }
                         }
                     }

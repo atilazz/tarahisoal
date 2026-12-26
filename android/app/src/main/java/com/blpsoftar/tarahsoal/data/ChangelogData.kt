@@ -3,6 +3,38 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.106.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "ارسال سه‌مسیره نوتیفیکیشن، تست زنده مسیرها، بات سرورلس تلگرام و گزارش تایید",
+            titleEn = "3-channel push delivery, live connectivity probe, Telegram Serverless bot & delivery report",
+            itemsFa = listOf(
+                "افزودن تست زنده اتصال هر سه مسیر ارسال نوتیفیکیشن (مستقیم گوگل FCM، رله کلودفلر ورکر و بات سرورلس تلگرام) در پنل وب",
+                "دسته‌بندی ۴۰تایی ارسال روی رله کلودفلر ورکر برای رعایت سقف ۵۰ درخواست در نسخه رایگان و جلوگیری از افت پیام",
+                "افزودن حالت جایگزین خودکار (Auto-Fallback) با تایم‌اوت کوتاه ضد-هنگی و نمایش گزارش تایید لحظه‌ای به تفکیک هر کانال"
+            ),
+            itemsEn = listOf(
+                "Added live connectivity probe across Direct FCM, Cloudflare Worker, and Telegram Serverless in the Web Admin Panel",
+                "Added 40-token batching for Cloudflare Worker free-tier subrequest limits",
+                "Added Auto-Fallback cascade with short non-blocking timeouts and per-channel confirmation reports"
+            )
+        ),
+        ChangelogEntry(
+            version = "0.105.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "رله کلودفلر ورکر (FCM و تلگرام)، نوتیفیکیشن پس‌زمینه مستقیم و رفع خطای بیلد",
+            titleEn = "Cloudflare Worker relay (FCM/Telegram), direct background notifications & build fix",
+            itemsFa = listOf(
+                "رفع خطای کامپایل نسخه قبل روی برچسب‌های EduTagBadge در نوار بالای ویرایشگر آزمون",
+                "افزودن سرویس پس‌زمینه مستقیم WorkManager و مجوز POST_NOTIFICATIONS برای دریافت اعلان‌ها مستقیم از سرور ایران در نوار بالای گوشی حتی بدون Firebase",
+                "هماهنگی کامل با رله رایگان Cloudflare Worker برای ارسال FCM HTTP v1 و پیام همزمان به کانال تلگرام از سرورهای ایران"
+            ),
+            itemsEn = listOf(
+                "Fixed Gradle compileReleaseKotlin error on EduTagBadge arguments in ExamEditorScreen top bar",
+                "Added direct WorkManager background polling and POST_NOTIFICATIONS permission so announcements appear in Android status tray without Firebase",
+                "Integrated Cloudflare Worker relay for FCM HTTP v1 and optional Telegram forwarding from Iranian servers"
+            )
+        ),
+        ChangelogEntry(
             version = "0.104.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "ذخیره سربرگ و سینک A4، PDF سمت سرور، برچسب‌های پایه/دوره، رفرش، دراپ‌داون نوع سوال، امنیت API و نوتیفیکیشن",

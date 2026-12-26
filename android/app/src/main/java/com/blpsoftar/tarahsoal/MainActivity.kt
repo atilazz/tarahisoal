@@ -1,15 +1,21 @@
 package com.blpsoftar.tarahsoal
 
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -110,6 +116,7 @@ import com.blpsoftar.tarahsoal.data.AppLanguage
 import com.blpsoftar.tarahsoal.data.AppNotificationItem
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.notifications.NotificationPollingWorker
 import androidx.compose.runtime.LaunchedEffect
 import com.blpsoftar.tarahsoal.ui.components.AnimatedGradientSurface
 import com.blpsoftar.tarahsoal.ui.components.ImageAuthHolder
@@ -230,6 +237,11 @@ private fun PureNativeShell(
     var notifications by remember { mutableStateOf<List<AppNotificationItem>>(emptyList()) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
 
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+        onResult = {}
+    )
+
     LaunchedEffect(activeExamId) {
         onStatusBarDarkIconsChange(activeExamId != null)
     }
@@ -237,7 +249,20 @@ private fun PureNativeShell(
     LaunchedEffect(session.baseUrl, session.isLoggedIn) {
         repository.pingHealth()
         if (session.isLoggedIn) {
-            repository.fetchNotifications().onSuccess { list -> notifications = list }
+            NotificationPollingWorker.schedule(context)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val granted = ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS
+                ) == PackageManager.PERMISSION_GRANTED
+                if (!granted) {
+                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            }
+            repository.fetchNotifications().onSuccess { list ->
+                notifications = list
+                NotificationPollingWorker.markSeenFromForeground(context, list)
+            }
         }
     }
 
@@ -498,7 +523,10 @@ private fun PureNativeShell(
                                 onClick = {
                                     showNotificationsDialog = true
                                     scope.launch {
-                                        repository.fetchNotifications().onSuccess { notifications = it }
+                                        repository.fetchNotifications().onSuccess {
+                                            notifications = it
+                                            NotificationPollingWorker.markSeenFromForeground(context, it)
+                                        }
                                     }
                                 }
                             ) {
