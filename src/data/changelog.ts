@@ -10,6 +10,31 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.104.0',
+    date: '1405/10/05',
+    titleFa: 'رفع ذخیره سربرگ و سینک A4، خروجی PDF سمت سرور، امنیت API اختصاصی اپ، به‌روزرسانی اجباری و نوتیفیکیشن',
+    titleEn: 'Header Save & A4 Sync Fix, Server-Side PDF Export, App-Only API Security, Force Update & Push Notifications',
+    itemsFa: [
+      'رفع کامل مشکل ذخیره‌نشدن سربرگ در سرور و همگام‌نشدن پیش‌نمایش برگه A4 با بررسی دقیق پاسخ سرور، مسیر جایگزین POST، باطل‌سازی کش WebView و پیش‌نمایش زنده',
+      'انتقال کامل تولید فایل PDF (آزمون، کلید و برگ پاسخ) به سمت سرور تا اپلیکیشن اندروید فقط فایل آماده را به‌سرعت دانلود کند و دیگر هنگ نکند',
+      'جایگزینی عبارت «ذخیره‌شده روی سرور» در نوار بالای ویرایشگر آزمون اندروید با برچسب‌های فشرده پایه، دوره و نوع آزمون/نوبت',
+      'افزودن دکمه بازخوانی (Refresh) داخل نوار بالای ویرایشگر آزمون برای تازه‌سازی فوری سوالات، سربرگ و برگه A4 بدون خروج از آزمون',
+      'تبدیل انتخابگر نوع سوال به منوی بازشو (تشریحی / چهارگزینه‌ای / درست و نادرست) با زیرمنوی برچسب گزینه‌ها (الف/ب/ج/د یا A/B/C/D) و (درست/نادرست یا True/False)',
+      'افزودن لایه امنیتی محدودسازی API به اپلیکیشن رسمی (شناسه اپ، امضای HMAC-SHA256 اختیاری و پنجره زمانی ۵ دقیقه‌ای ضدتکرار) به همراه کنترل حداقل نسخه و به‌روزرسانی اجباری (HTTP 426)',
+      'افزودن تب جدید «اپلیکیشن و نوتیفیکیشن» در پنل مدیر وب برای مدیریت حداقل نسخه اندروید، قفل آپدیت اجباری، کلید امنیتی API، تنظیمات FCM و ارسال پیام/نوتیفیکیشن به کاربران اپ',
+    ],
+    itemsEn: [
+      'Fixed exam header persistence and live A4 preview sync with strict server ok checks, POST update fallback, WebView cache busting, and revision-based reloads',
+      'Moved PDF generation (exam, answer key, student sheet) to the server so Android downloads the generated PDF directly without hanging',
+      'Replaced the Saved on server subtitle in Android Exam Editor top bar with compact Grade, Track, and Term tags',
+      'Added an in-editor Refresh button to reload questions, header, and A4 preview without leaving the exam',
+      'Converted question type selection to dropdowns (Descriptive / MCQ / True-False) with label style sub-dropdowns (Persian vs English)',
+      'Added official app API guard (App ID, optional HMAC-SHA256 signature with 5-minute anti-replay window) and HTTP 426 Force Update version gating',
+      'Added Mobile App & Notifications tab in Web Admin Panel to manage minimum Android version, force-update lock, API security, FCM config, and push broadcasts',
+    ],
+    tags: ['android', 'web', 'editor', 'ui'],
+  },
+  {
     version: '0.103.0',
     date: '1405/10/05',
     titleFa: 'خروجی مستقیم PDF از A4، سربرگ پیش‌نویس با دکمه ذخیره شناور، لودینگ مکعبی، لیزی لود و ۳ تم جدید اندروید',

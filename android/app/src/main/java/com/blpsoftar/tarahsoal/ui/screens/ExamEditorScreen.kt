@@ -2,11 +2,6 @@ package com.blpsoftar.tarahsoal.ui.screens
 
 import android.content.Context
 import android.net.Uri
-import android.print.PrintAttributes
-import android.print.PrintManager
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -59,6 +54,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.PictureAsPdf
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Save
 import androidx.compose.material.icons.rounded.TableChart
 import androidx.compose.material.icons.rounded.TableView
@@ -217,6 +213,7 @@ fun ExamEditorScreen(
     var loading by remember { mutableStateOf(true) }
     var savingHeader by remember { mutableStateOf(false) }
     var hasUnsavedHeader by remember { mutableStateOf(false) }
+    var previewRevision by remember { mutableIntStateOf(0) }
     var errorMsg by remember { mutableStateOf<String?>(null) }
 
     var editingQuestion by remember { mutableStateOf<QuestionItem?>(null) }
@@ -231,7 +228,7 @@ fun ExamEditorScreen(
         if (uri != null) pendingCropUri = uri
     }
 
-    fun load() {
+    fun load(showRefreshToast: Boolean = false) {
         loading = true
         errorMsg = null
         scope.launch {
@@ -240,6 +237,14 @@ fun ExamEditorScreen(
             fromCache = res.fromCache
             if (res.data != null) {
                 exam = res.data
+                hasUnsavedHeader = false
+                previewRevision++
+                if (showRefreshToast) {
+                    snackbar.showSnackbar(
+                        if (res.fromCache) "ارتباط با سرور برقرار نشد؛ نسخه کش نمایش داده شد"
+                        else "سوالات و سربرگ از سرور تازه‌سازی شدند"
+                    )
+                }
             } else {
                 errorMsg = res.error ?: "آزمون یافت نشد"
             }
@@ -258,9 +263,11 @@ fun ExamEditorScreen(
             "en", "english", "latin" -> "english"
             else -> "auto"
         }
+        val normalizedTpl = next.header.headerTemplate.ifBlank { "classic" }
         val fixedHeader = next.header.copy(
             digitMode = normalizedDigitMode,
-            headerTemplate = next.header.headerTemplate.ifBlank { "classic" }
+            headerTemplate = normalizedTpl,
+            showHeader = if (normalizedTpl == "none") false else next.header.showHeader
         )
         scope.launch {
             val res = repository.updateExam(
@@ -268,10 +275,13 @@ fun ExamEditorScreen(
                 UpdateExamBody(title = next.title, header = fixedHeader, isPublic = next.isPublic)
             )
             savingHeader = false
-            res.onSuccess {
+            res.onSuccess { serverHeader ->
                 hasUnsavedHeader = false
-                exam = next.copy(header = fixedHeader)
-                repository.cacheExamLocally(next.copy(header = fixedHeader))
+                val finalHeader = serverHeader ?: fixedHeader
+                val synced = next.copy(header = finalHeader)
+                exam = synced
+                repository.cacheExamLocally(synced)
+                previewRevision++
                 if (!silentOk) snackbar.showSnackbar("تغییرات سربرگ با موفقیت در سرور ذخیره شد")
             }.onFailure { err ->
                 hasUnsavedHeader = true
@@ -389,20 +399,45 @@ fun ExamEditorScreen(
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
-                        val (statusTxt, statusClr) = when {
-                            savingOrder -> "در حال ذخیره ترتیب سوالات..." to EduColors.PrimaryBlue
-                            savingHeader -> "در حال همگام‌سازی..." to EduColors.PrimaryBlue
-                            hasUnsavedHeader -> "تغییرات ذخیره‌نشده" to EduColors.Terracotta
-                            fromCache -> "حالت آفلاین (کش محلی)" to EduColors.Terracotta
-                            else -> "ذخیره‌شده روی سرور" to EduColors.MintAccent
-                        }
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            if (fromCache) Icon(Icons.Rounded.CloudOff, null, modifier = Modifier.size(11.dp), tint = statusClr)
-                            Text(statusTxt, style = MaterialTheme.typography.labelSmall, color = statusClr)
+                        val hMeta = exam?.header
+                        val gradeTag = hMeta?.examGrade?.ifBlank { hMeta.gradeLevel }.orEmpty()
+                        val trackTag = hMeta?.examTrack.orEmpty()
+                        val termTag = hMeta?.examTerm.orEmpty()
+                        Row(
+                            modifier = Modifier
+                                .horizontalScroll(rememberScrollState())
+                                .padding(top = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (gradeTag.isNotBlank()) {
+                                EduTagBadge(label = "پایه $gradeTag", color = EduColors.PrimaryBlue)
+                            }
+                            if (trackTag.isNotBlank()) {
+                                EduTagBadge(label = trackTag, color = Color(0xFF7C3AED))
+                            }
+                            if (termTag.isNotBlank()) {
+                                EduTagBadge(label = termTag, color = Color(0xFFD97706))
+                            }
+                            if (gradeTag.isBlank() && trackTag.isBlank() && termTag.isBlank()) {
+                                Text(
+                                    "بدون برچسب پایه/دوره",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            when {
+                                savingOrder || savingHeader -> EduTagBadge(label = "در حال ذخیره...", color = EduColors.PrimaryBlue)
+                                hasUnsavedHeader -> EduTagBadge(label = "سربرگ ذخیره‌نشده", color = EduColors.Terracotta)
+                                fromCache -> EduTagBadge(label = "آفلاین", color = EduColors.Terracotta)
+                            }
                         }
                     }
                 },
                 actions = {
+                    IconButton(onClick = { load(showRefreshToast = true) }, enabled = !loading && !savingHeader) {
+                        Icon(Icons.Rounded.Refresh, contentDescription = "تازه‌سازی از سرور")
+                    }
                     exam?.let { cur ->
                         IconButton(onClick = { saveExamMeta(cur) }, enabled = !savingHeader) {
                             if (savingHeader) BuildingCubeLoader(cubeSize = 22.dp)
@@ -461,7 +496,12 @@ fun ExamEditorScreen(
                     },
                     onSave = { saveExamMeta(it) },
                     onTemplateQuickSelect = { tplId ->
-                        exam = exam!!.copy(header = exam!!.header.copy(headerTemplate = tplId))
+                        exam = exam!!.copy(
+                            header = exam!!.header.copy(
+                                headerTemplate = tplId,
+                                showHeader = tplId != "none"
+                            )
+                        )
                         hasUnsavedHeader = true
                     },
                     onPickLogo = {
@@ -503,6 +543,7 @@ fun ExamEditorScreen(
                     baseUrl = session.baseUrl,
                     repository = repository,
                     hasUnsavedChanges = hasUnsavedHeader,
+                    previewRevision = previewRevision,
                     modifier = Modifier.padding(10.dp)
                 )
                 tab == 3 -> ExamExportsTab(
@@ -1554,16 +1595,41 @@ private fun QuestionEditorFullScreen(
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(s.questionType, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                    Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(
-                            "none" to s.typeDescriptive,
-                            "abcd_fa" to s.typeMcq,
-                            "abcd_en" to "A/B/C/D",
-                            "tf_fa" to s.typeTrueFalse,
-                            "tf_en" to "True/False"
-                        ).forEach { (style, label) ->
-                            FilterChip(selected = optionStyle == style, onClick = { optionStyle = style }, label = { Text(label) })
+                    val primaryTypeLabel = when (optionStyle) {
+                        "abcd_fa", "abcd_en" -> "چهارگزینه‌ای"
+                        "tf_fa", "tf_en" -> "درست و نادرست"
+                        else -> "تشریحی"
+                    }
+                    TarahDropdownField(
+                        label = "نوع سوال",
+                        value = primaryTypeLabel,
+                        options = listOf("تشریحی", "چهارگزینه‌ای", "درست و نادرست"),
+                        onSelect = { chosen ->
+                            optionStyle = when (chosen) {
+                                "چهارگزینه‌ای" -> if (optionStyle == "abcd_en") "abcd_en" else "abcd_fa"
+                                "درست و نادرست" -> if (optionStyle == "tf_en") "tf_en" else "tf_fa"
+                                else -> "none"
+                            }
                         }
+                    )
+                    if (optionStyle == "abcd_fa" || optionStyle == "abcd_en") {
+                        TarahDropdownField(
+                            label = "نوع نمایش گزینه‌ها",
+                            value = if (optionStyle == "abcd_en") "A / B / C / D (انگلیسی)" else "الف / ب / ج / د (فارسی)",
+                            options = listOf("الف / ب / ج / د (فارسی)", "A / B / C / D (انگلیسی)"),
+                            onSelect = { chosen ->
+                                optionStyle = if (chosen.startsWith("A / B")) "abcd_en" else "abcd_fa"
+                            }
+                        )
+                    } else if (optionStyle == "tf_fa" || optionStyle == "tf_en") {
+                        TarahDropdownField(
+                            label = "عنوان گزینه‌های درست و نادرست",
+                            value = if (optionStyle == "tf_en") "True / False (انگلیسی)" else "درست / نادرست (فارسی)",
+                            options = listOf("درست / نادرست (فارسی)", "True / False (انگلیسی)"),
+                            onSelect = { chosen ->
+                                optionStyle = if (chosen.startsWith("True")) "tf_en" else "tf_fa"
+                            }
+                        )
                     }
                     if (optionStyle == "abcd_fa" || optionStyle == "abcd_en") {
                         Row(modifier = Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -1626,8 +1692,8 @@ private fun QuestionEditorFullScreen(
                         }
                     } else if (optionStyle.startsWith("tf")) {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            FilterChip(selected = correctOpt == 0, onClick = { correctOpt = 0 }, label = { Text(if (optionStyle == "tf_fa") "صحیح" else "True") })
-                            FilterChip(selected = correctOpt == 1, onClick = { correctOpt = 1 }, label = { Text(if (optionStyle == "tf_fa") "غلط" else "False") })
+                            FilterChip(selected = correctOpt == 0, onClick = { correctOpt = 0 }, label = { Text(if (optionStyle == "tf_fa") "درست" else "True") })
+                            FilterChip(selected = correctOpt == 1, onClick = { correctOpt = 1 }, label = { Text(if (optionStyle == "tf_fa") "نادرست" else "False") })
                         }
                     }
                 }
@@ -1862,14 +1928,11 @@ private fun ExamExportsTab(
     val scope = rememberCoroutineScope()
     var busyFmt by remember { mutableStateOf<String?>(null) }
 
-    // Keep reference alive so WebView is not GC'd before PrintManager takes over
-    var printWebViewHolder by remember { mutableStateOf<WebView?>(null) }
-
     val isAdmin = session.user?.isSuperAdmin == true
     val exports = buildList {
-        add(Triple("pdf", "خروجی مستقیم PDF برگه آزمون (A4 سرور)", "application/pdf"))
-        add(Triple("answer_pdf", "خروجی مستقیم PDF پاسخ‌نامه کلید (A4)", "application/pdf"))
-        add(Triple("sheet_pdf", "خروجی مستقیم PDF برگ پاسخ دانش‌آموز (A4)", "application/pdf"))
+        add(Triple("pdf", "دانلود مستقیم PDF برگه آزمون (تهیه روی سرور)", "application/pdf"))
+        add(Triple("answer_pdf", "دانلود مستقیم PDF پاسخ‌نامه کلید (تهیه روی سرور)", "application/pdf"))
+        add(Triple("sheet_pdf", "دانلود مستقیم PDF برگ پاسخ دانش‌آموز (تهیه روی سرور)", "application/pdf"))
         add(Triple("docx", "خروجی Word استاندارد (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
         add(Triple("doc", "خروجی Word قدیمی (.doc)", "application/msword"))
         add(Triple("excel", "خروجی اکسل (CSV / UTF-8)", "text/csv"))
@@ -1878,62 +1941,6 @@ private fun ExamExportsTab(
         if (isAdmin) add(Triple("answer_html", "پاسخ‌نامه کلید HTML", "text/html"))
         add(Triple("sheet_docx", "برگ پاسخ دانش‌آموز Word (.docx)", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"))
         if (isAdmin) add(Triple("sheet_html", "برگ پاسخ دانش‌آموز HTML", "text/html"))
-    }
-
-    fun launchServerPdfPrint(fmt: String, previewMode: Int, jobSuffix: String) {
-        busyFmt = fmt
-        scope.launch {
-            val res = repository.fetchExamPreviewHtml(exam.id, previewMode)
-            res.onSuccess { html ->
-                val webBase = ApiConfig.webRootUrl(session.baseUrl)
-                val safeTitle = exam.title.ifBlank { "exam_${exam.id}" }.replace(Regex("[\\\\/:*?\"<>|]"), "_")
-                val jobName = "${safeTitle}_$jobSuffix"
-                val wv = WebView(context).apply {
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = false
-                        allowFileAccess = false
-                        allowContentAccess = false
-                        useWideViewPort = true
-                        loadWithOverviewMode = true
-                        mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        cacheMode = WebSettings.LOAD_DEFAULT
-                    }
-                    webViewClient = object : WebViewClient() {
-                        private var started = false
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (started || view == null) return
-                            started = true
-                            view.postDelayed({
-                                busyFmt = null
-                                runCatching {
-                                    val pm = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
-                                    if (pm == null) {
-                                        onMessage("سرویس چاپ PDF روی این دستگاه در دسترس نیست", null, null)
-                                        return@runCatching
-                                    }
-                                    val adapter = view.createPrintDocumentAdapter(jobName)
-                                    val attrs = PrintAttributes.Builder()
-                                        .setMediaSize(PrintAttributes.MediaSize.ISO_A4)
-                                        .setColorMode(PrintAttributes.COLOR_MODE_COLOR)
-                                        .setResolution(PrintAttributes.Resolution("pdf", "PDF", 300, 300))
-                                        .setMinMargins(PrintAttributes.Margins.NO_MARGINS)
-                                        .build()
-                                    pm.print(jobName, adapter, attrs)
-                                }.onFailure { err ->
-                                    onMessage(err.message ?: "خطا در آماده‌سازی چاپ PDF", null, null)
-                                }
-                            }, 550L)
-                        }
-                    }
-                }
-                printWebViewHolder = wv
-                wv.loadDataWithBaseURL(webBase, html, "text/html", "UTF-8", null)
-            }.onFailure { err ->
-                busyFmt = null
-                onMessage(err.message ?: "خطا در دریافت برگه A4 از سرور برای PDF", null, null)
-            }
-        }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
@@ -1951,7 +1958,7 @@ private fun ExamExportsTab(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(s.exportCenterTitle, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
-                            "خروجی‌های PDF مستقیماً از برگه A4 سرور روی گوشی تولید می‌شوند؛ سایر فایل‌ها در پوشه ${session.storageTarget.folderPath} ذخیره می‌گردند.",
+                            "همه فایل‌ها از جمله PDF روی سرور ساخته شده و مستقیماً در پوشه ${session.storageTarget.folderPath} دانلود و ذخیره می‌شوند.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -1985,28 +1992,21 @@ private fun ExamExportsTab(
                         color = if (isPdf) Color(0xFFDC2626).copy(alpha = 0.35f) else MaterialTheme.colorScheme.outlineVariant
                     ),
                     modifier = Modifier.fillMaxWidth().clickable(enabled = busyFmt == null) {
-                        when (fmt) {
-                            "pdf" -> launchServerPdfPrint(fmt, 0, "A4")
-                            "answer_pdf" -> launchServerPdfPrint(fmt, 1, "AnswerKey_A4")
-                            "sheet_pdf" -> launchServerPdfPrint(fmt, 2, "StudentSheet_A4")
-                            else -> {
-                                busyFmt = fmt
-                                scope.launch {
-                                    val bytesResult = if (fmt == "json") {
-                                        Result.success(repository.toJson(exam).toByteArray(Charsets.UTF_8))
-                                    } else {
-                                        repository.downloadExamExport(exam.id, fmt)
-                                    }
-                                    busyFmt = null
-                                    bytesResult.onSuccess { bytes ->
-                                        val fileName = "exam_${exam.id}_${fmt}_${System.currentTimeMillis() / 1000}.$ext"
-                                        FileStorageHelper.saveBytes(context, fileName, mime, bytes, session.storageTarget)
-                                            .onSuccess { saved -> onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime) }
-                                            .onFailure { onMessage(it.message ?: "خطا در ذخیره فایل", null, null) }
-                                    }.onFailure { err ->
-                                        onMessage(err.message ?: "خطا در دریافت خروجی از سرور", null, null)
-                                    }
-                                }
+                        busyFmt = fmt
+                        scope.launch {
+                            val bytesResult = if (fmt == "json") {
+                                Result.success(repository.toJson(exam).toByteArray(Charsets.UTF_8))
+                            } else {
+                                repository.downloadExamExport(exam.id, fmt)
+                            }
+                            busyFmt = null
+                            bytesResult.onSuccess { bytes ->
+                                val fileName = "exam_${exam.id}_${fmt}_${System.currentTimeMillis() / 1000}.$ext"
+                                FileStorageHelper.saveBytes(context, fileName, mime, bytes, session.storageTarget)
+                                    .onSuccess { saved -> onMessage("${s.savedToFolder} ${saved.displayPath}", saved.uri, mime) }
+                                    .onFailure { onMessage(it.message ?: "خطا در ذخیره فایل", null, null) }
+                            }.onFailure { err ->
+                                onMessage(err.message ?: "خطا در تهیه و دانلود خروجی از سرور", null, null)
                             }
                         }
                     }
@@ -2025,7 +2025,7 @@ private fun ExamExportsTab(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = if (isPdf) "ذخیره مستقیم PDF از برگه دقیق A4 سرور" else ".$ext • ${session.storageTarget.folderPath}",
+                                text = if (isPdf) "تهیه سریع روی سرور و دانلود مستقیم .pdf" else ".$ext • ${session.storageTarget.folderPath}",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -2036,7 +2036,7 @@ private fun ExamExportsTab(
             }
         }
 
-        if (busyFmt?.endsWith("pdf") == true) {
+        if (busyFmt != null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -2044,7 +2044,7 @@ private fun ExamExportsTab(
                 contentAlignment = Alignment.Center
             ) {
                 BuildingCubeLoader(
-                    label = "در حال آماده‌سازی فایل PDF برگه A4...",
+                    label = if (busyFmt?.endsWith("pdf") == true) "در حال ساخت و دانلود فایل PDF از سرور..." else "در حال دریافت فایل از سرور...",
                     cubeSize = 86.dp,
                     textColor = MaterialTheme.colorScheme.onSurface
                 )

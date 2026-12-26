@@ -1,6 +1,8 @@
 package com.blpsoftar.tarahsoal
 
+import android.content.Intent
 import android.graphics.Color as AndroidColor
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -49,16 +51,25 @@ import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.LibraryBooks
 import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Web
 import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
@@ -96,6 +107,7 @@ import androidx.compose.ui.unit.dp
 import com.blpsoftar.tarahsoal.config.ApiConfig
 import com.blpsoftar.tarahsoal.config.AppSection
 import com.blpsoftar.tarahsoal.data.AppLanguage
+import com.blpsoftar.tarahsoal.data.AppNotificationItem
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import androidx.compose.runtime.LaunchedEffect
@@ -214,9 +226,19 @@ private fun PureNativeShell(
     var activeExamId by remember { mutableStateOf<String?>(null) }
     val backStack = remember { mutableStateListOf<AppSection>() }
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
+    val forceUpdatePolicy by repository.forceUpdatePolicy.collectAsState()
+    var notifications by remember { mutableStateOf<List<AppNotificationItem>>(emptyList()) }
+    var showNotificationsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(activeExamId) {
         onStatusBarDarkIconsChange(activeExamId != null)
+    }
+
+    LaunchedEffect(session.baseUrl, session.isLoggedIn) {
+        repository.pingHealth()
+        if (session.isLoggedIn) {
+            repository.fetchNotifications().onSuccess { list -> notifications = list }
+        }
     }
 
     fun navigateTo(target: AppSection) {
@@ -470,6 +492,29 @@ private fun PureNativeShell(
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
+                        },
+                        actions = {
+                            IconButton(
+                                onClick = {
+                                    showNotificationsDialog = true
+                                    scope.launch {
+                                        repository.fetchNotifications().onSuccess { notifications = it }
+                                    }
+                                }
+                            ) {
+                                Box {
+                                    Icon(Icons.Rounded.Notifications, contentDescription = "اعلان‌ها", tint = Color.White)
+                                    if (notifications.isNotEmpty()) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .align(Alignment.TopEnd)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFFACC15))
+                                        )
+                                    }
+                                }
+                            }
                         }
                     )
                 }
@@ -570,5 +615,73 @@ private fun PureNativeShell(
                 }
             }
         }
+    }
+
+    if (showNotificationsDialog) {
+        AlertDialog(
+            onDismissRequest = { showNotificationsDialog = false },
+            icon = { Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.primary) },
+            title = { Text("اعلان‌های طراح سوال", fontWeight = FontWeight.Bold) },
+            text = {
+                if (notifications.isEmpty()) {
+                    Text("در حال حاضر اعلان جدیدی وجود ندارد.", style = MaterialTheme.typography.bodyMedium)
+                } else {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(notifications) { item ->
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                    Text(item.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                    if (item.linkUrl.startsWith("http://") || item.linkUrl.startsWith("https://")) {
+                                        TextButton(
+                                            onClick = {
+                                                runCatching {
+                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.linkUrl)))
+                                                }
+                                            }
+                                        ) { Text("مشاهده لینک") }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showNotificationsDialog = false }) { Text("بستن") }
+            }
+        )
+    }
+
+    forceUpdatePolicy?.let { pol ->
+        AlertDialog(
+            onDismissRequest = { /* Blocking force update dialog */ },
+            icon = { Icon(Icons.Rounded.SystemUpdate, null, tint = EduColors.Terracotta) },
+            title = { Text("به‌روزرسانی اجباری اپلیکیشن", fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    pol.androidUpdateMessage.ifBlank {
+                        "نسخه فعلی اپلیکیشن قدیمی است. لطفاً برای ادامه کار جدیدترین نسخه را نصب کنید."
+                    },
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val url = pol.androidUpdateUrl.trim()
+                        if (url.startsWith("http://") || url.startsWith("https://")) {
+                            runCatching {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                            }
+                        }
+                    }
+                ) { Text("دانلود نسخه جدید") }
+            }
+        )
     }
 }

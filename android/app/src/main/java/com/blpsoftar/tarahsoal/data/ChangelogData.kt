@@ -3,6 +3,28 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.104.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "ذخیره سربرگ و سینک A4، PDF سمت سرور، برچسب‌های پایه/دوره، رفرش، دراپ‌داون نوع سوال، امنیت API و نوتیفیکیشن",
+            titleEn = "Header save & A4 sync, server-side PDF, top bar tags, refresh button, question dropdowns, API security & notifications",
+            itemsFa = listOf(
+                "رفع کامل ذخیره‌نشدن سربرگ در سرور و همگام‌نشدن تب A4 با اعتبارسنجی دقیق پاسخ، مسیر پشتیبان POST و باطل‌سازی کش پیش‌نمایش",
+                "انتقال تولید فایل PDF آزمون، پاسخ‌نامه و برگ پاسخ به سرور و دانلود مستقیم در اپلیکیشن اندروید بدون معطلی",
+                "جایگزینی متن «ذخیره‌شده روی سرور» در بالای ویرایشگر آزمون با برچسب‌های پایه، دوره و نوبت آزمون",
+                "افزودن دکمه بازخوانی (Refresh) داخل نوار بالای ویرایشگر آزمون برای تازه‌سازی سوالات و سربرگ بدون خروج",
+                "تبدیل انتخاب نوع سوال به منوی بازشو (تشریحی / چهارگزینه‌ای / درست و نادرست) با زیرمنوی برچسب‌های فارسی و انگلیسی",
+                "پشتیبانی از امنیت اتصال اختصاصی اپ (شناسه اپ و امضای HMAC-SHA256 اختیاری)، پنجره دیالوگ به‌روزرسانی اجباری (HTTP 426) و صندوق نوتیفیکیشن‌ها در نوار بالا"
+            ),
+            itemsEn = listOf(
+                "Fixed header save persistence and live A4 sync with strict response checks, POST fallback, and WebView cache busting",
+                "Moved PDF generation for Exam, Answer Key, and Student Sheet to the server for instant direct download on Android",
+                "Replaced Saved on server subtitle in Exam Editor top bar with compact Grade, Track, and Term tags",
+                "Added in-editor Refresh button to reload questions, header, and A4 preview without leaving the screen",
+                "Converted question type selector to dropdowns (Descriptive / MCQ / True-False) with Persian and English label style sub-dropdowns",
+                "Added official app headers with optional HMAC-SHA256 signing, blocking Force Update dialog (HTTP 426), and top-bar Notifications inbox"
+            )
+        ),
+        ChangelogEntry(
             version = "0.103.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "خروجی PDF مستقیم A4، ذخیره شناور و پیش‌نمایش زنده سربرگ، لودینگ مکعبی، لیزی لود و ۳ تم جدید",

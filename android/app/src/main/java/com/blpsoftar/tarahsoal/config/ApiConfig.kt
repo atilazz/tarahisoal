@@ -21,10 +21,12 @@ enum class AppSection(val key: String, val isAdminOnly: Boolean = false) {
 }
 
 object ApiConfig {
-    const val APP_VERSION = "0.103.0"
-    const val VERSION_CODE = 103
+    const val APP_VERSION = "0.104.0"
+    const val VERSION_CODE = 104
     const val PACKAGE_ID = "com.blpsoftar.tarahsoal"
     const val STORAGE_FOLDER_NAME = "tarahsaol"
+    // Optional HMAC secret matching server admin panel "App API Security" setting
+    const val APP_SIGNATURE_SECRET = ""
 
     const val DEFAULT_BASE_URL = "https://ts.azmoongram.ir/api.php/v1/"
 

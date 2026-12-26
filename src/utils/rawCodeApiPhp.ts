@@ -15,7 +15,7 @@ if ($reqOrigin !== '' && preg_match('#^https?://#i', $reqOrigin)) {
     header('Vary: Origin');
 }
 header('Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS');
-header('Access-Control-Allow-Headers: Authorization, Content-Type, Accept');
+header('Access-Control-Allow-Headers: Authorization, Content-Type, Accept, X-Client-Platform, X-Client-Version, X-App-Id, X-App-Version-Code, X-App-Timestamp, X-App-Signature, X-HTTP-Method-Override');
 if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'OPTIONS') {
     http_response_code(204);
     exit;
@@ -54,6 +54,224 @@ function api_ensure_tokens_table(PDO $pdo, string $driver): void {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS app_config_kv (
+            config_key VARCHAR(100) PRIMARY KEY,
+            config_value TEXT,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS device_push_tokens (
+            id {$autoInc},
+            user_id INT NOT NULL,
+            push_token VARCHAR(512) NOT NULL UNIQUE,
+            platform VARCHAR(40) NOT NULL DEFAULT 'android',
+            app_version_code INT NOT NULL DEFAULT 0,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    ");
+    $pdo->exec("
+        CREATE TABLE IF NOT EXISTS app_notifications (
+            id {$autoInc},
+            title VARCHAR(200) NOT NULL,
+            body TEXT NOT NULL,
+            target_role VARCHAR(40) NOT NULL DEFAULT 'all',
+            link_url VARCHAR(500) NOT NULL DEFAULT '',
+            fcm_sent INT NOT NULL DEFAULT 0,
+            created_by INT DEFAULT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )
+    ");
+}
+
+function api_ensure_exam_columns(PDO $pdo): void {
+    static $checked = false;
+    if ($checked) return;
+    $checked = true;
+    $needed = [
+        'exam_grade' => "ALTER TABLE exams ADD COLUMN exam_grade VARCHAR(60) NOT NULL DEFAULT ''",
+        'exam_term' => "ALTER TABLE exams ADD COLUMN exam_term VARCHAR(60) NOT NULL DEFAULT ''",
+        'exam_track' => "ALTER TABLE exams ADD COLUMN exam_track VARCHAR(60) NOT NULL DEFAULT ''",
+        'show_header' => "ALTER TABLE exams ADD COLUMN show_header TINYINT NOT NULL DEFAULT 1",
+        'show_grader_row' => "ALTER TABLE exams ADD COLUMN show_grader_row TINYINT NOT NULL DEFAULT 1",
+        'grader_row_mode' => "ALTER TABLE exams ADD COLUMN grader_row_mode VARCHAR(20) NOT NULL DEFAULT 'double'",
+        'header_repeat_mode' => "ALTER TABLE exams ADD COLUMN header_repeat_mode VARCHAR(20) NOT NULL DEFAULT 'first'",
+        'repeat_header_odd_pages' => "ALTER TABLE exams ADD COLUMN repeat_header_odd_pages TINYINT NOT NULL DEFAULT 0",
+        'question_line_spacing' => "ALTER TABLE exams ADD COLUMN question_line_spacing VARCHAR(12) NOT NULL DEFAULT '0'",
+        'option_line_spacing' => "ALTER TABLE exams ADD COLUMN option_line_spacing VARCHAR(12) NOT NULL DEFAULT '0'",
+        'code_line_spacing' => "ALTER TABLE exams ADD COLUMN code_line_spacing VARCHAR(12) NOT NULL DEFAULT '0'",
+        'logo_data_url' => "ALTER TABLE exams ADD COLUMN logo_data_url MEDIUMTEXT",
+        'logo_brand_title' => "ALTER TABLE exams ADD COLUMN logo_brand_title VARCHAR(255) NOT NULL DEFAULT ''",
+        'logo_brand_subtitle' => "ALTER TABLE exams ADD COLUMN logo_brand_subtitle VARCHAR(255) NOT NULL DEFAULT ''",
+        'exam_badge_text' => "ALTER TABLE exams ADD COLUMN exam_badge_text VARCHAR(255) NOT NULL DEFAULT ''",
+        'header_notice_text' => "ALTER TABLE exams ADD COLUMN header_notice_text TEXT",
+        'exam_instruction' => "ALTER TABLE exams ADD COLUMN exam_instruction TEXT",
+    ];
+    foreach ($needed as $col => $sql) {
+        try {
+            $pdo->query("SELECT {$col} FROM exams LIMIT 1");
+        } catch (Throwable $e) {
+            try { $pdo->exec($sql); } catch (Throwable $e2) {}
+        }
+    }
+}
+
+function api_get_header_value(string $name): string {
+    $serverKey = 'HTTP_' . strtoupper(str_replace('-', '_', $name));
+    if (!empty($_SERVER[$serverKey])) {
+        return trim((string)$_SERVER[$serverKey]);
+    }
+    if (function_exists('getallheaders')) {
+        foreach (getallheaders() as $k => $v) {
+            if (strtolower((string)$k) === strtolower($name)) {
+                return trim((string)$v);
+            }
+        }
+    }
+    return '';
+}
+
+function api_load_app_config(PDO $pdo): array {
+    $defaults = [
+        'minAndroidVersionCode' => 1,
+        'latestAndroidVersionCode' => 104,
+        'forceUpdateEnabled' => false,
+        'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
+        'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
+        'requireAppSignature' => false,
+        'onlyOfficialAppId' => false,
+        'appSignatureSecret' => '',
+        'fcmEnabled' => false,
+        'fcmLegacyServerKey' => '',
+        'fcmProjectId' => '',
+    ];
+    try {
+        $rows = $pdo->query("SELECT config_key, config_value FROM app_config_kv")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $r) {
+            $k = (string)$r['config_key'];
+            $v = (string)($r['config_value'] ?? '');
+            if (!array_key_exists($k, $defaults)) continue;
+            if (is_bool($defaults[$k])) $defaults[$k] = ($v === '1' || strtolower($v) === 'true');
+            elseif (is_int($defaults[$k])) $defaults[$k] = (int)$v;
+            else $defaults[$k] = $v;
+        }
+    } catch (Throwable $e) {}
+    return $defaults;
+}
+
+function api_save_app_config_key(PDO $pdo, string $key, string $val, string $driver): void {
+    if ($driver === 'mysql') {
+        $st = $pdo->prepare("INSERT INTO app_config_kv (config_key, config_value, updated_at) VALUES (?, ?, NOW()) ON DUPLICATE KEY UPDATE config_value = VALUES(config_value), updated_at = NOW()");
+        $st->execute([$key, $val]);
+    } else {
+        $st = $pdo->prepare("INSERT INTO app_config_kv (config_key, config_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(config_key) DO UPDATE SET config_value = excluded.config_value, updated_at = CURRENT_TIMESTAMP");
+        $st->execute([$key, $val]);
+    }
+}
+
+function api_serialize_header_from_row(array $exam): array {
+    return [
+        'courseName' => (string)($exam['course_name'] ?? ''),
+        'gradeLevel' => (string)($exam['grade_level'] ?? ''),
+        'examGrade' => (string)($exam['exam_grade'] ?? ''),
+        'examTerm' => (string)($exam['exam_term'] ?? ''),
+        'examTrack' => (string)($exam['exam_track'] ?? ''),
+        'teacherName' => (string)($exam['teacher_name'] ?? ''),
+        'examDate' => (string)($exam['exam_date'] ?? ''),
+        'startTime' => (string)($exam['start_time'] ?? ''),
+        'duration' => (string)($exam['duration'] ?? ''),
+        'headerTemplate' => (string)($exam['header_template'] ?? 'classic'),
+        'showHeader' => !isset($exam['show_header']) || (int)$exam['show_header'] === 1,
+        'headerRepeatMode' => (string)($exam['header_repeat_mode'] ?? 'first'),
+        'graderRowMode' => (string)($exam['grader_row_mode'] ?? 'double'),
+        'examInstruction' => (string)($exam['exam_instruction'] ?? ''),
+        'provinceOffice' => (string)($exam['province_office'] ?? ''),
+        'districtOffice' => (string)($exam['district_office'] ?? ''),
+        'schoolAndShift' => (string)($exam['school_and_shift'] ?? ''),
+        'examTitleAndYear' => (string)($exam['exam_title_and_year'] ?? ''),
+        'className' => (string)($exam['class_name'] ?? ''),
+        'fieldOfStudy' => (string)($exam['field_of_study'] ?? ''),
+        'examShift' => (string)($exam['exam_shift'] ?? ''),
+        'questionDesigner' => (string)($exam['question_designer'] ?? ''),
+        'answerSheetText' => (string)($exam['answer_sheet_text'] ?? ''),
+        'gradingDate' => (string)($exam['grading_date'] ?? ''),
+        'stampText' => (string)($exam['stamp_text'] ?? ''),
+        'footerMessage' => (string)($exam['footer_message'] ?? ''),
+        'questionsColumnTitle' => (string)($exam['questions_column_title'] ?? 'سوالات'),
+        'persianFont' => (string)($exam['persian_font'] ?? 'B Mitra'),
+        'englishFont' => (string)($exam['english_font'] ?? 'Courier New'),
+        'examDensity' => (string)($exam['exam_density'] ?? 'normal'),
+        'digitMode' => (string)($exam['digit_mode'] ?? 'auto'),
+        'questionLineSpacing' => (float)($exam['question_line_spacing'] ?? 0),
+        'optionLineSpacing' => (float)($exam['option_line_spacing'] ?? 0),
+        'codeLineSpacing' => (float)($exam['code_line_spacing'] ?? 0),
+        'logoDataUrl' => (string)($exam['logo_data_url'] ?? ''),
+        'logoBrandTitle' => (string)($exam['logo_brand_title'] ?? ''),
+        'logoBrandSubtitle' => (string)($exam['logo_brand_subtitle'] ?? ''),
+        'examBadgeText' => (string)($exam['exam_badge_text'] ?? ''),
+        'headerNoticeText' => (string)($exam['header_notice_text'] ?? ''),
+    ];
+}
+
+function api_generate_minimal_pdf(string $title, array $lines): string {
+    // Pure-PHP zero-dependency PDF 1.4 generator (safe ASCII-transliterated fallback when mPDF/Dompdf are absent)
+    $pdfEscape = function(string $s): string {
+        $s = str_replace(["\\", "(", ")", "\\r", "\\n"], ["\\\\", "\\(", "\\)", " ", " "], $s);
+        return $s;
+    };
+    $safeLines = [];
+    $safeLines[] = 'Tarrah Soal A4 Export - ' . date('Y-m-d H:i');
+    $safeLines[] = 'Title: ' . (preg_match('/^[\\x20-\\x7E]+$/', $title) ? $title : 'Exam Sheet');
+    $safeLines[] = str_repeat('-', 70);
+    foreach ($lines as $ln) {
+        $clean = trim(strip_tags((string)$ln));
+        if ($clean === '') continue;
+        $ascii = @iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $clean);
+        if (!is_string($ascii) || trim($ascii) === '') continue;
+        foreach (str_split($ascii, 88) as $chunk) {
+            $safeLines[] = $chunk;
+        }
+    }
+    $perPage = 44;
+    $pages = array_chunk($safeLines, $perPage);
+    if (empty($pages)) $pages = [['Tarrah Soal Export']];
+
+    $objects = [];
+    $pageIds = [];
+    $nextId = 4; // 1=Catalog, 2=Pages, 3=Font
+    foreach ($pages as $pgLines) {
+        $content = "BT /F1 10 Tf 40 800 Td 15 TL\\n";
+        foreach ($pgLines as $line) {
+            $content .= '(' . $pdfEscape($line) . ") Tj T*\\n";
+        }
+        $content .= "ET";
+        $contentId = $nextId++;
+        $pageId = $nextId++;
+        $objects[$contentId] = "<< /Length " . strlen($content) . " >>\\nstream\\n" . $content . "\\nendstream";
+        $objects[$pageId] = "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents {$contentId} 0 R >>";
+        $pageIds[] = $pageId . ' 0 R';
+    }
+    $objects[1] = "<< /Type /Catalog /Pages 2 0 R >>";
+    $objects[2] = "<< /Type /Pages /Kids [ " . implode(' ', $pageIds) . " ] /Count " . count($pageIds) . " >>";
+    $objects[3] = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>";
+    ksort($objects);
+
+    $pdf = "%PDF-1.4\\n";
+    $offsets = [0 => 0];
+    foreach ($objects as $id => $body) {
+        $offsets[$id] = strlen($pdf);
+        $pdf .= "{$id} 0 obj\\n{$body}\\nendobj\\n";
+    }
+    $xrefPos = strlen($pdf);
+    $count = count($objects) + 1;
+    $pdf .= "xref\\n0 {$count}\\n";
+    $pdf .= "0000000000 65535 f \\n";
+    for ($i = 1; $i < $count; $i++) {
+        $pdf .= sprintf("%010d 00000 n \\n", $offsets[$i] ?? 0);
+    }
+    $pdf .= "trailer\\n<< /Size {$count} /Root 1 0 R >>\\nstartxref\\n{$xrefPos}\\n%%EOF";
+    return $pdf;
 }
 
 function api_issue_token(PDO $pdo, int $userId): array {
@@ -201,9 +419,20 @@ function api_normalize_question(array $raw): array {
     ];
 }
 
-api_ensure_tokens_table($pdo, isset($DB_DRIVER) ? (string)$DB_DRIVER : 'sqlite');
+$dbDriver = isset($DB_DRIVER) ? (string)$DB_DRIVER : 'sqlite';
+api_ensure_tokens_table($pdo, $dbDriver);
+api_ensure_exam_columns($pdo);
+$appCfg = api_load_app_config($pdo);
 
 $method = strtoupper((string)($_SERVER['REQUEST_METHOD'] ?? 'GET'));
+$overrideMethod = strtoupper(api_get_header_value('X-HTTP-Method-Override'));
+if ($method === 'POST' && in_array($overrideMethod, ['PUT', 'PATCH', 'DELETE'], true)) {
+    $method = $overrideMethod;
+} elseif ($method === 'POST' && !empty($_GET['_method'])) {
+    $qm = strtoupper((string)$_GET['_method']);
+    if (in_array($qm, ['PUT', 'PATCH', 'DELETE'], true)) $method = $qm;
+}
+
 $route = '';
 if (!empty($_GET['route'])) {
     $route = (string)$_GET['route'];
@@ -225,14 +454,55 @@ if (strpos($route, '/v1/') === 0) {
     $route = '/';
 }
 
-// 1. Health
+// Version gate + optional official-app HMAC guard (skips /health and admin web endpoints)
+$clientPlatform = strtolower(api_get_header_value('X-Client-Platform'));
+$clientVersionCode = (int)api_get_header_value('X-App-Version-Code');
+$clientAppId = api_get_header_value('X-App-Id');
+$isPublicExportGet = ($method === 'GET' && preg_match('#^/exams/\\d+/export/[a-z_]+$#', $route));
+if ($route !== '/health' && $route !== '/' && !$isPublicExportGet) {
+    if (!empty($appCfg['forceUpdateEnabled']) && $clientPlatform === 'android-native' && (int)$appCfg['minAndroidVersionCode'] > 0 && $clientVersionCode < (int)$appCfg['minAndroidVersionCode']) {
+        api_json_out([
+            'ok' => false,
+            'code' => 'UPDATE_REQUIRED',
+            'minVersionCode' => (int)$appCfg['minAndroidVersionCode'],
+            'latestVersionCode' => (int)$appCfg['latestAndroidVersionCode'],
+            'updateUrl' => (string)$appCfg['androidUpdateUrl'],
+            'error' => (string)$appCfg['androidUpdateMessage'],
+        ], 426);
+    }
+    if (!empty($appCfg['onlyOfficialAppId']) && $clientPlatform === 'android-native' && $clientAppId !== 'com.blpsoftar.tarahsoal') {
+        api_json_out(['ok' => false, 'code' => 'UNAUTHORIZED_APP', 'error' => 'دسترسی فقط از طریق اپلیکیشن رسمی طراح سوال مجاز است.'], 403);
+    }
+    if (!empty($appCfg['requireAppSignature']) && !empty($appCfg['appSignatureSecret']) && $clientPlatform === 'android-native') {
+        $ts = api_get_header_value('X-App-Timestamp');
+        $sig = api_get_header_value('X-App-Signature');
+        $tsNum = (int)$ts;
+        if ($ts === '' || $sig === '' || abs(time() - $tsNum) > 300) {
+            api_json_out(['ok' => false, 'code' => 'INVALID_SIGNATURE', 'error' => 'امضای امنیتی درخواست نامعتبر یا منقضی است.'], 403);
+        }
+        $expected = hash_hmac('sha256', $method . '|' . $route . '|' . $ts, (string)$appCfg['appSignatureSecret']);
+        if (!hash_equals($expected, strtolower($sig))) {
+            api_json_out(['ok' => false, 'code' => 'INVALID_SIGNATURE', 'error' => 'امضای امنیتی اپلیکیشن تایید نشد.'], 403);
+        }
+    }
+}
+
+// 1. Health (+ safe public app version policy)
 if ($method === 'GET' && ($route === '/health' || $route === '/')) {
     api_json_out([
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.103.0',
+        'appVersion' => 'v0.104.0',
         'serverTime' => date('c'),
+        'appPolicy' => [
+            'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
+            'latestAndroidVersionCode' => (int)$appCfg['latestAndroidVersionCode'],
+            'forceUpdateEnabled' => !empty($appCfg['forceUpdateEnabled']),
+            'androidUpdateUrl' => (string)$appCfg['androidUpdateUrl'],
+            'androidUpdateMessage' => (string)$appCfg['androidUpdateMessage'],
+            'requireAppSignature' => !empty($appCfg['requireAppSignature']),
+        ],
     ]);
 }
 
@@ -370,6 +640,24 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.104.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'رفع ذخیره سربرگ و سینک A4، PDF سمت سرور، امنیت API، به‌روزرسانی اجباری و نوتیفیکیشن',
+                'titleEn' => 'Header save & A4 sync, server-side PDF, API security, force update & push notifications',
+                'itemsFa' => [
+                    'رفع مشکل ذخیره‌نشدن سربرگ و افزودن مسیر پشتیبان POST و PATCH برای هاست‌های محدودکننده PUT',
+                    'افزودن تولید و دانلود مستقیم PDF آزمون، پاسخ‌نامه و برگ پاسخ سمت سرور',
+                    'افزودن امنیت اختصاصی اپلیکیشن (شناسه اپ، امضای HMAC-SHA256 اختیاری و پنجره ۵ دقیقه‌ای ضدتکرار)',
+                    'افزودن کنترل حداقل نسخه و قفل به‌روزرسانی اجباری (HTTP 426) و ارسال/دریافت نوتیفیکیشن‌های اپ',
+                ],
+                'itemsEn' => [
+                    'Fixed header save persistence and added POST/PATCH update fallbacks for hosts blocking PUT',
+                    'Added server-side PDF export for exam, answer key, and student sheet',
+                    'Added official app API guard (App ID, optional HMAC-SHA256 with 5-min anti-replay window)',
+                    'Added minimum version force-update gating (HTTP 426) and app notification broadcasts',
+                ],
+            ],
             [
                 'version' => '0.103.0',
                 'date' => '1405/10/05',
@@ -774,8 +1062,8 @@ if ($method === 'POST' && preg_match('#^/public-bank/(\\d+)/clone$#', $route, $m
     api_json_out(['ok' => true, 'id' => (string)$newId, 'questionCount' => count($qs)], 201);
 }
 
-// Single Exam & Questions (+ Exports)
-if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
+// Single Exam & Questions (+ Exports + POST /update fallback for hosts blocking PUT)
+if (preg_match('#^/exams/(\\d+)(?:/(update|questions|reorder-questions|import-json|export/[a-z_]+)(?:/(\\d+))?)?$#', $route, $m)) {
     $examId = (int)$m[1];
     $sub = $m[2] ?? '';
     $qId = isset($m[3]) ? (int)$m[3] : 0;
@@ -816,47 +1104,7 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|expo
             'exam' => [
                 'id' => (string)$exam['id'],
                 'title' => (string)$exam['title'],
-                'header' => [
-                    'courseName' => (string)($exam['course_name'] ?? ''),
-                    'gradeLevel' => (string)($exam['grade_level'] ?? ''),
-                    'examGrade' => (string)($exam['exam_grade'] ?? ''),
-                    'examTerm' => (string)($exam['exam_term'] ?? ''),
-                    'examTrack' => (string)($exam['exam_track'] ?? ''),
-                    'teacherName' => (string)($exam['teacher_name'] ?? ''),
-                    'examDate' => (string)($exam['exam_date'] ?? ''),
-                    'startTime' => (string)($exam['start_time'] ?? ''),
-                    'duration' => (string)($exam['duration'] ?? ''),
-                    'headerTemplate' => (string)($exam['header_template'] ?? 'classic'),
-                    'showHeader' => !isset($exam['show_header']) || (int)$exam['show_header'] === 1,
-                    'headerRepeatMode' => (string)($exam['header_repeat_mode'] ?? 'first'),
-                    'graderRowMode' => (string)($exam['grader_row_mode'] ?? 'double'),
-                    'examInstruction' => (string)($exam['exam_instruction'] ?? ''),
-                    'provinceOffice' => (string)($exam['province_office'] ?? ''),
-                    'districtOffice' => (string)($exam['district_office'] ?? ''),
-                    'schoolAndShift' => (string)($exam['school_and_shift'] ?? ''),
-                    'examTitleAndYear' => (string)($exam['exam_title_and_year'] ?? ''),
-                    'className' => (string)($exam['class_name'] ?? ''),
-                    'fieldOfStudy' => (string)($exam['field_of_study'] ?? ''),
-                    'examShift' => (string)($exam['exam_shift'] ?? ''),
-                    'questionDesigner' => (string)($exam['question_designer'] ?? ''),
-                    'answerSheetText' => (string)($exam['answer_sheet_text'] ?? ''),
-                    'gradingDate' => (string)($exam['grading_date'] ?? ''),
-                    'stampText' => (string)($exam['stamp_text'] ?? ''),
-                    'footerMessage' => (string)($exam['footer_message'] ?? ''),
-                    'questionsColumnTitle' => (string)($exam['questions_column_title'] ?? 'سوالات'),
-                    'persianFont' => (string)($exam['persian_font'] ?? 'B Mitra'),
-                    'englishFont' => (string)($exam['english_font'] ?? 'Courier New'),
-                    'examDensity' => (string)($exam['exam_density'] ?? 'normal'),
-                    'digitMode' => (string)($exam['digit_mode'] ?? 'auto'),
-                    'questionLineSpacing' => (float)($exam['question_line_spacing'] ?? 0),
-                    'optionLineSpacing' => (float)($exam['option_line_spacing'] ?? 0),
-                    'codeLineSpacing' => (float)($exam['code_line_spacing'] ?? 0),
-                    'logoDataUrl' => (string)($exam['logo_data_url'] ?? ''),
-                    'logoBrandTitle' => (string)($exam['logo_brand_title'] ?? ''),
-                    'logoBrandSubtitle' => (string)($exam['logo_brand_subtitle'] ?? ''),
-                    'examBadgeText' => (string)($exam['exam_badge_text'] ?? ''),
-                    'headerNoticeText' => (string)($exam['header_notice_text'] ?? ''),
-                ],
+                'header' => api_serialize_header_from_row($exam),
                 'isPublic' => ((int)($exam['is_public'] ?? 0) === 1),
                 'questions' => $qs,
             ],
@@ -904,6 +1152,66 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|expo
             echo json_encode(['format' => 'school-exam-v1', 'title' => (string)$exam['title'], 'questions' => $rows2], JSON_UNESCAPED_UNICODE | JSON_PRETTY_PRINT);
             exit;
         }
+        if ($fmt === 'pdf' || $fmt === 'answer_pdf' || $fmt === 'sheet_pdf') {
+            $htmlScript = $fmt === 'answer_pdf' ? 'export_answer_html.php' : ($fmt === 'sheet_pdf' ? 'export_sheet_html.php' : 'export_html.php');
+            $renderedHtml = '';
+            if (file_exists(__DIR__ . '/' . $htmlScript)) {
+                if (session_status() !== PHP_SESSION_ACTIVE) { @session_start(); }
+                $_SESSION['tarrah_user_id'] = (int)$authUser['id'];
+                $_SESSION['user_id'] = (int)$authUser['id'];
+                $GLOBALS['__API_AUTH_USER__'] = $authUser;
+                $_GET['exam_id'] = $examId;
+                $_GET['inline'] = '1';
+                ob_start();
+                require __DIR__ . '/' . $htmlScript;
+                $renderedHtml = (string)ob_get_clean();
+            }
+            $pdfBytes = '';
+            $autoload = __DIR__ . '/vendor/autoload.php';
+            if (file_exists($autoload)) {
+                @require_once $autoload;
+                if ($renderedHtml !== '' && class_exists('\\\\Mpdf\\\\Mpdf')) {
+                    try {
+                        $mpdf = new \\Mpdf\\Mpdf(['mode' => 'utf-8', 'format' => 'A4', 'autoScriptToLang' => true, 'autoLangToFont' => true]);
+                        $mpdf->SetDirectionality('rtl');
+                        $mpdf->WriteHTML($renderedHtml);
+                        $pdfBytes = (string)$mpdf->Output('', 'S');
+                    } catch (Throwable $ePdf) {}
+                } elseif ($renderedHtml !== '' && class_exists('\\\\Dompdf\\\\Dompdf')) {
+                    try {
+                        $dp = new \\Dompdf\\Dompdf(['isRemoteEnabled' => false, 'defaultFont' => 'DejaVu Sans']);
+                        $dp->loadHtml($renderedHtml, 'UTF-8');
+                        $dp->setPaper('A4', 'portrait');
+                        $dp->render();
+                        $pdfBytes = (string)$dp->output();
+                    } catch (Throwable $ePdf2) {}
+                }
+            }
+            if ($pdfBytes === '') {
+                $lines = [];
+                $lines[] = 'Course: ' . (string)($exam['course_name'] ?? '');
+                $lines[] = 'Grade: ' . (string)($exam['exam_grade'] ?? ($exam['grade_level'] ?? ''));
+                $lines[] = 'Teacher: ' . (string)($exam['teacher_name'] ?? '');
+                $lines[] = 'Duration: ' . (string)($exam['duration'] ?? '');
+                $lines[] = '';
+                foreach ($rows2 as $idxPdf => $rqPdf) {
+                    $lines[] = 'Q' . ($idxPdf + 1) . ' [' . ($rqPdf['score'] ?? '1') . ']: ' . (string)($rqPdf['prompt'] ?? '');
+                    if (!empty($rqPdf['code_block'])) $lines[] = '   ' . (string)$rqPdf['code_block'];
+                    foreach (['opt1', 'opt2', 'opt3', 'opt4'] as $okIdx => $okCol) {
+                        if (!empty($rqPdf[$okCol])) $lines[] = '   (' . ($okIdx + 1) . ') ' . (string)$rqPdf[$okCol];
+                    }
+                }
+                $pdfBytes = api_generate_minimal_pdf((string)($exam['title'] ?? 'Exam'), $lines);
+            }
+            while (ob_get_level() > 0) { @ob_end_clean(); }
+            if (function_exists('header_remove')) { @header_remove('Content-Type'); }
+            header('Content-Type: application/pdf');
+            header('Cache-Control: no-store, no-cache, must-revalidate');
+            header("Content-Disposition: attachment; filename=\\"" . $safeTitle . ".pdf\\"; filename*=UTF-8''" . rawurlencode($safeTitle . '.pdf'));
+            header('Content-Length: ' . strlen($pdfBytes));
+            echo $pdfBytes;
+            exit;
+        }
         // Delegate Word/HTML/Answer Key/Student Sheet exports via internal PHP session bridge
         $scriptMap = [
             'docx' => 'export_word.php',
@@ -923,6 +1231,8 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|expo
             if ($fmt === 'doc') $_GET['format'] = 'doc';
             while (ob_get_level() > 0) { @ob_end_clean(); }
             if (function_exists('header_remove')) { @header_remove('Content-Type'); }
+            header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+            header('Pragma: no-cache');
             require __DIR__ . '/' . $scriptMap[$fmt];
             exit;
         }
@@ -931,65 +1241,87 @@ if (preg_match('#^/exams/(\\d+)(?:/(questions|reorder-questions|import-json|expo
 
     if (!$isOwner) api_json_out(['ok' => false, 'error' => 'شما مجوز تغییر این آزمون را ندارید.'], 403);
 
-    if ($sub === '' && $method === 'PUT') {
+    if (($sub === '' && ($method === 'PUT' || $method === 'PATCH')) || ($sub === 'update' && ($method === 'POST' || $method === 'PUT'))) {
         $body = api_read_json_body();
         $h = is_array($body['header'] ?? null) ? $body['header'] : [];
         $nextTitle = trim((string)($body['title'] ?? $exam['title']));
         if ($nextTitle === '') $nextTitle = (string)$exam['title'];
+        $allowedTpls = function_exists('get_allowed_header_templates')
+            ? get_allowed_header_templates()
+            : ['none', 'classic', 'highschool', 'logo_exam', 'formal_double_frame', 'classic_circle_num', 'modern_rounded_card', 'academic_double_rule', 'formal_side_student', 'minimal_dashed_box', 'timeline_modern'];
+        $rawTpl = trim((string)($h['headerTemplate'] ?? ($exam['header_template'] ?? 'classic')));
+        $headerTpl = in_array($rawTpl, $allowedTpls, true) ? $rawTpl : 'classic';
+        $showHeaderVal = ($headerTpl === 'none') ? 0 : (array_key_exists('showHeader', $h) ? (!empty($h['showHeader']) ? 1 : 0) : (int)($exam['show_header'] ?? 1));
         $density = in_array((string)($h['examDensity'] ?? ($exam['exam_density'] ?? 'normal')), ['compact', 'normal', 'spacious'], true) ? (string)($h['examDensity'] ?? ($exam['exam_density'] ?? 'normal')) : 'normal';
         $dMode = in_array((string)($h['digitMode'] ?? ($exam['digit_mode'] ?? 'auto')), ['auto', 'persian', 'english'], true) ? (string)($h['digitMode'] ?? ($exam['digit_mode'] ?? 'auto')) : 'auto';
         $repeatMode = in_array((string)($h['headerRepeatMode'] ?? ($exam['header_repeat_mode'] ?? 'first')), ['first', 'odd', 'all', 'none'], true) ? (string)($h['headerRepeatMode'] ?? ($exam['header_repeat_mode'] ?? 'first')) : 'first';
+        $repeatOddVal = ($repeatMode === 'odd') ? 1 : 0;
         $graderMode = in_array((string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')), ['none', 'single', 'double'], true) ? (string)($h['graderRowMode'] ?? ($exam['grader_row_mode'] ?? 'double')) : 'double';
+        $showGraderVal = ($graderMode !== 'none') ? 1 : 0;
         $logoUrl = array_key_exists('logoDataUrl', $h) ? (string)$h['logoDataUrl'] : (string)($exam['logo_data_url'] ?? '');
         $exGrade = array_key_exists('examGrade', $h) ? tarrah_normalize_exam_grade($h['examGrade']) : (array_key_exists('examGrade', $body) ? tarrah_normalize_exam_grade($body['examGrade']) : (string)($exam['exam_grade'] ?? ''));
         $exTerm = array_key_exists('examTerm', $h) ? tarrah_normalize_exam_term($h['examTerm']) : (array_key_exists('examTerm', $body) ? tarrah_normalize_exam_term($body['examTerm']) : (string)($exam['exam_term'] ?? ''));
         $exTrack = array_key_exists('examTrack', $h) ? tarrah_normalize_exam_track($h['examTrack']) : (array_key_exists('examTrack', $body) ? tarrah_normalize_exam_track($body['examTrack']) : (string)($exam['exam_track'] ?? ''));
-        $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, header_repeat_mode = ?, grader_row_mode = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_data_url = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
-            ->execute([
-                $nextTitle,
-                (string)($h['courseName'] ?? ($exam['course_name'] ?? '')),
-                (string)($h['gradeLevel'] ?? ($exam['grade_level'] ?? '')),
-                $exGrade,
-                $exTerm,
-                $exTrack,
-                (string)($h['teacherName'] ?? ($exam['teacher_name'] ?? '')),
-                (string)($h['examDate'] ?? ($exam['exam_date'] ?? '')),
-                (string)($h['startTime'] ?? ($exam['start_time'] ?? '')),
-                (string)($h['duration'] ?? ($exam['duration'] ?? '')),
-                (string)($h['headerTemplate'] ?? ($exam['header_template'] ?? 'classic')),
-                array_key_exists('showHeader', $h) ? (!empty($h['showHeader']) ? 1 : 0) : (int)($exam['show_header'] ?? 1),
-                $repeatMode,
-                $graderMode,
-                (string)($h['examInstruction'] ?? ($exam['exam_instruction'] ?? '')),
-                (string)($h['provinceOffice'] ?? ($exam['province_office'] ?? '')),
-                (string)($h['districtOffice'] ?? ($exam['district_office'] ?? '')),
-                (string)($h['schoolAndShift'] ?? ($exam['school_and_shift'] ?? '')),
-                (string)($h['examTitleAndYear'] ?? ($exam['exam_title_and_year'] ?? '')),
-                (string)($h['className'] ?? ($exam['class_name'] ?? '')),
-                (string)($h['fieldOfStudy'] ?? ($exam['field_of_study'] ?? '')),
-                (string)($h['examShift'] ?? ($exam['exam_shift'] ?? '')),
-                (string)($h['questionDesigner'] ?? ($exam['question_designer'] ?? '')),
-                (string)($h['answerSheetText'] ?? ($exam['answer_sheet_text'] ?? '')),
-                (string)($h['gradingDate'] ?? ($exam['grading_date'] ?? '')),
-                (string)($h['stampText'] ?? ($exam['stamp_text'] ?? '')),
-                (string)($h['footerMessage'] ?? ($exam['footer_message'] ?? '')),
-                (string)($h['questionsColumnTitle'] ?? ($exam['questions_column_title'] ?? 'سوالات')),
-                (string)($h['persianFont'] ?? ($exam['persian_font'] ?? 'B Mitra')),
-                (string)($h['englishFont'] ?? ($exam['english_font'] ?? 'Courier New')),
-                $density,
-                $dMode,
-                (float)($h['questionLineSpacing'] ?? ($exam['question_line_spacing'] ?? 0)),
-                (float)($h['optionLineSpacing'] ?? ($exam['option_line_spacing'] ?? 0)),
-                (float)($h['codeLineSpacing'] ?? ($exam['code_line_spacing'] ?? 0)),
-                array_key_exists('isPublic', $body) ? (!empty($body['isPublic']) ? 1 : 0) : (int)($exam['is_public'] ?? 0),
-                $logoUrl,
-                (string)($h['logoBrandTitle'] ?? ($exam['logo_brand_title'] ?? '')),
-                (string)($h['logoBrandSubtitle'] ?? ($exam['logo_brand_subtitle'] ?? '')),
-                (string)($h['examBadgeText'] ?? ($exam['exam_badge_text'] ?? '')),
-                (string)($h['headerNoticeText'] ?? ($exam['header_notice_text'] ?? '')),
-                $examId,
-            ]);
-        api_json_out(['ok' => true, 'id' => (string)$examId, 'title' => $nextTitle]);
+        try {
+            $pdo->prepare("UPDATE exams SET title = ?, course_name = ?, grade_level = ?, exam_grade = ?, exam_term = ?, exam_track = ?, teacher_name = ?, exam_date = ?, start_time = ?, duration = ?, header_template = ?, show_header = ?, header_repeat_mode = ?, repeat_header_odd_pages = ?, grader_row_mode = ?, show_grader_row = ?, exam_instruction = ?, province_office = ?, district_office = ?, school_and_shift = ?, exam_title_and_year = ?, class_name = ?, field_of_study = ?, exam_shift = ?, question_designer = ?, answer_sheet_text = ?, grading_date = ?, stamp_text = ?, footer_message = ?, questions_column_title = ?, persian_font = ?, english_font = ?, exam_density = ?, digit_mode = ?, question_line_spacing = ?, option_line_spacing = ?, code_line_spacing = ?, is_public = ?, logo_data_url = ?, logo_brand_title = ?, logo_brand_subtitle = ?, exam_badge_text = ?, header_notice_text = ? WHERE id = ?")
+                ->execute([
+                    $nextTitle,
+                    (string)($h['courseName'] ?? ($exam['course_name'] ?? '')),
+                    (string)($h['gradeLevel'] ?? ($exam['grade_level'] ?? '')),
+                    $exGrade,
+                    $exTerm,
+                    $exTrack,
+                    (string)($h['teacherName'] ?? ($exam['teacher_name'] ?? '')),
+                    (string)($h['examDate'] ?? ($exam['exam_date'] ?? '')),
+                    (string)($h['startTime'] ?? ($exam['start_time'] ?? '')),
+                    (string)($h['duration'] ?? ($exam['duration'] ?? '')),
+                    $headerTpl,
+                    $showHeaderVal,
+                    $repeatMode,
+                    $repeatOddVal,
+                    $graderMode,
+                    $showGraderVal,
+                    (string)($h['examInstruction'] ?? ($exam['exam_instruction'] ?? '')),
+                    (string)($h['provinceOffice'] ?? ($exam['province_office'] ?? '')),
+                    (string)($h['districtOffice'] ?? ($exam['district_office'] ?? '')),
+                    (string)($h['schoolAndShift'] ?? ($exam['school_and_shift'] ?? '')),
+                    (string)($h['examTitleAndYear'] ?? ($exam['exam_title_and_year'] ?? '')),
+                    (string)($h['className'] ?? ($exam['class_name'] ?? '')),
+                    (string)($h['fieldOfStudy'] ?? ($exam['field_of_study'] ?? '')),
+                    (string)($h['examShift'] ?? ($exam['exam_shift'] ?? '')),
+                    (string)($h['questionDesigner'] ?? ($exam['question_designer'] ?? '')),
+                    (string)($h['answerSheetText'] ?? ($exam['answer_sheet_text'] ?? '')),
+                    (string)($h['gradingDate'] ?? ($exam['grading_date'] ?? '')),
+                    (string)($h['stampText'] ?? ($exam['stamp_text'] ?? '')),
+                    (string)($h['footerMessage'] ?? ($exam['footer_message'] ?? '')),
+                    (string)($h['questionsColumnTitle'] ?? ($exam['questions_column_title'] ?? 'سوالات')),
+                    (string)($h['persianFont'] ?? ($exam['persian_font'] ?? 'B Mitra')),
+                    (string)($h['englishFont'] ?? ($exam['english_font'] ?? 'Courier New')),
+                    $density,
+                    $dMode,
+                    (float)($h['questionLineSpacing'] ?? ($exam['question_line_spacing'] ?? 0)),
+                    (float)($h['optionLineSpacing'] ?? ($exam['option_line_spacing'] ?? 0)),
+                    (float)($h['codeLineSpacing'] ?? ($exam['code_line_spacing'] ?? 0)),
+                    array_key_exists('isPublic', $body) ? (!empty($body['isPublic']) ? 1 : 0) : (int)($exam['is_public'] ?? 0),
+                    $logoUrl,
+                    (string)($h['logoBrandTitle'] ?? ($exam['logo_brand_title'] ?? '')),
+                    (string)($h['logoBrandSubtitle'] ?? ($exam['logo_brand_subtitle'] ?? '')),
+                    (string)($h['examBadgeText'] ?? ($exam['exam_badge_text'] ?? '')),
+                    (string)($h['headerNoticeText'] ?? ($exam['header_notice_text'] ?? '')),
+                    $examId,
+                ]);
+        } catch (Throwable $eUpd) {
+            api_json_out(['ok' => false, 'error' => 'خطا در ذخیره سربرگ در دیتابیس: ' . $eUpd->getMessage()], 500);
+        }
+        $stFresh = $pdo->prepare("SELECT * FROM exams WHERE id = ? LIMIT 1");
+        $stFresh->execute([$examId]);
+        $freshExam = $stFresh->fetch(PDO::FETCH_ASSOC) ?: $exam;
+        api_json_out([
+            'ok' => true,
+            'id' => (string)$examId,
+            'title' => (string)($freshExam['title'] ?? $nextTitle),
+            'header' => api_serialize_header_from_row($freshExam),
+        ]);
     }
 
     if ($sub === '' && $method === 'DELETE') {
@@ -1095,7 +1427,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.103.0',
+                'serverVersion' => 'v0.104.0',
             ],
         ]);
     }
@@ -1513,6 +1845,132 @@ if (preg_match('#^/shares/(\\d+)$#', $route, $m) && $method === 'DELETE') {
         $pdo->prepare("DELETE FROM exam_shares WHERE id = ? AND (owner_user_id = ? OR shared_with_user_id = ?)")->execute([(int)$m[1], $uid, $uid]);
     } catch (Throwable $e) {}
     api_json_out(['ok' => true, 'deleted' => true]);
+}
+
+// Device push token registration & user notifications
+if ($route === '/devices/register-token' && $method === 'POST') {
+    $body = api_read_json_body();
+    $tok = trim((string)($body['token'] ?? ''));
+    $plat = trim((string)($body['platform'] ?? 'android'));
+    $verCode = (int)($body['appVersionCode'] ?? 0);
+    if ($tok === '' || strlen($tok) < 10) {
+        api_json_out(['ok' => false, 'error' => 'توکن دستگاه نامعتبر است.'], 400);
+    }
+    if ($dbDriver === 'mysql') {
+        $pdo->prepare("INSERT INTO device_push_tokens (user_id, push_token, platform, app_version_code, updated_at) VALUES (?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), app_version_code = VALUES(app_version_code), updated_at = NOW()")
+            ->execute([$uid, $tok, $plat, $verCode]);
+    } else {
+        $pdo->prepare("INSERT INTO device_push_tokens (user_id, push_token, platform, app_version_code, updated_at) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP) ON CONFLICT(push_token) DO UPDATE SET user_id = excluded.user_id, app_version_code = excluded.app_version_code, updated_at = CURRENT_TIMESTAMP")
+            ->execute([$uid, $tok, $plat, $verCode]);
+    }
+    api_json_out(['ok' => true, 'registered' => true]);
+}
+
+if ($route === '/notifications' && $method === 'GET') {
+    $roleFilter = $isAdmin ? "('all', 'teacher', 'admin')" : "('all', 'teacher')";
+    $rowsN = $pdo->query("SELECT id, title, body, target_role, link_url, created_at FROM app_notifications WHERE target_role IN {$roleFilter} ORDER BY id DESC LIMIT 30")->fetchAll(PDO::FETCH_ASSOC);
+    $outN = [];
+    foreach ($rowsN as $rn) {
+        $outN[] = [
+            'id' => (string)$rn['id'],
+            'title' => (string)$rn['title'],
+            'body' => (string)$rn['body'],
+            'targetRole' => (string)$rn['target_role'],
+            'linkUrl' => (string)($rn['link_url'] ?? ''),
+            'createdAt' => (string)($rn['created_at'] ?? ''),
+        ];
+    }
+    api_json_out(['ok' => true, 'notifications' => $outN]);
+}
+
+// Admin Mobile App Config & Push Broadcast
+if ($route === '/admin/app-config' && $isAdmin) {
+    if ($method === 'GET') {
+        $deviceCount = 0;
+        try { $deviceCount = (int)$pdo->query("SELECT COUNT(*) FROM device_push_tokens")->fetchColumn(); } catch (Throwable $e) {}
+        api_json_out([
+            'ok' => true,
+            'config' => [
+                'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
+                'latestAndroidVersionCode' => (int)$appCfg['latestAndroidVersionCode'],
+                'forceUpdateEnabled' => !empty($appCfg['forceUpdateEnabled']),
+                'androidUpdateUrl' => (string)$appCfg['androidUpdateUrl'],
+                'androidUpdateMessage' => (string)$appCfg['androidUpdateMessage'],
+                'requireAppSignature' => !empty($appCfg['requireAppSignature']),
+                'onlyOfficialAppId' => !empty($appCfg['onlyOfficialAppId']),
+                'hasAppSignatureSecret' => trim((string)$appCfg['appSignatureSecret']) !== '',
+                'fcmEnabled' => !empty($appCfg['fcmEnabled']),
+                'fcmProjectId' => (string)$appCfg['fcmProjectId'],
+                'hasFcmServerKey' => trim((string)$appCfg['fcmLegacyServerKey']) !== '',
+                'registeredDevices' => $deviceCount,
+            ],
+        ]);
+    }
+    if ($method === 'PUT' || $method === 'POST') {
+        $b = api_read_json_body();
+        if (isset($b['minAndroidVersionCode'])) api_save_app_config_key($pdo, 'minAndroidVersionCode', (string)max(0, (int)$b['minAndroidVersionCode']), $dbDriver);
+        if (isset($b['latestAndroidVersionCode'])) api_save_app_config_key($pdo, 'latestAndroidVersionCode', (string)max(1, (int)$b['latestAndroidVersionCode']), $dbDriver);
+        if (array_key_exists('forceUpdateEnabled', $b)) api_save_app_config_key($pdo, 'forceUpdateEnabled', !empty($b['forceUpdateEnabled']) ? '1' : '0', $dbDriver);
+        if (isset($b['androidUpdateUrl'])) api_save_app_config_key($pdo, 'androidUpdateUrl', trim((string)$b['androidUpdateUrl']), $dbDriver);
+        if (isset($b['androidUpdateMessage'])) api_save_app_config_key($pdo, 'androidUpdateMessage', trim((string)$b['androidUpdateMessage']), $dbDriver);
+        if (array_key_exists('requireAppSignature', $b)) api_save_app_config_key($pdo, 'requireAppSignature', !empty($b['requireAppSignature']) ? '1' : '0', $dbDriver);
+        if (array_key_exists('onlyOfficialAppId', $b)) api_save_app_config_key($pdo, 'onlyOfficialAppId', !empty($b['onlyOfficialAppId']) ? '1' : '0', $dbDriver);
+        if (isset($b['appSignatureSecret']) && trim((string)$b['appSignatureSecret']) !== '') api_save_app_config_key($pdo, 'appSignatureSecret', trim((string)$b['appSignatureSecret']), $dbDriver);
+        if (array_key_exists('fcmEnabled', $b)) api_save_app_config_key($pdo, 'fcmEnabled', !empty($b['fcmEnabled']) ? '1' : '0', $dbDriver);
+        if (isset($b['fcmProjectId'])) api_save_app_config_key($pdo, 'fcmProjectId', trim((string)$b['fcmProjectId']), $dbDriver);
+        if (isset($b['fcmLegacyServerKey']) && trim((string)$b['fcmLegacyServerKey']) !== '') api_save_app_config_key($pdo, 'fcmLegacyServerKey', trim((string)$b['fcmLegacyServerKey']), $dbDriver);
+        api_json_out(['ok' => true, 'saved' => true]);
+    }
+}
+
+if ($route === '/admin/notifications' && $method === 'GET' && $isAdmin) {
+    $rowsN = $pdo->query("SELECT * FROM app_notifications ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $itemsN = [];
+    foreach ($rowsN as $rn) {
+        $itemsN[] = [
+            'id' => (string)$rn['id'],
+            'title' => (string)$rn['title'],
+            'body' => (string)$rn['body'],
+            'targetRole' => (string)$rn['target_role'],
+            'linkUrl' => (string)($rn['link_url'] ?? ''),
+            'fcmSent' => (int)($rn['fcm_sent'] ?? 0),
+            'createdAt' => (string)($rn['created_at'] ?? ''),
+        ];
+    }
+    api_json_out(['ok' => true, 'notifications' => $itemsN]);
+}
+
+if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
+    $b = api_read_json_body();
+    $nt = trim((string)($b['title'] ?? ''));
+    $nb = trim((string)($b['body'] ?? ''));
+    $nr = in_array((string)($b['targetRole'] ?? 'all'), ['all', 'teacher', 'admin'], true) ? (string)$b['targetRole'] : 'all';
+    $nl = trim((string)($b['linkUrl'] ?? ''));
+    if ($nl !== '' && !preg_match('#^https?://#i', $nl)) $nl = '';
+    if ($nt === '' || $nb === '') api_json_out(['ok' => false, 'error' => 'عنوان و متن پیام الزامی است.'], 400);
+    $sentCount = 0;
+    if (!empty($appCfg['fcmEnabled']) && !empty($appCfg['fcmLegacyServerKey'])) {
+        $tokens = $pdo->query("SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+        if (!empty($tokens) && function_exists('curl_init')) {
+            $ch = curl_init('https://fcm.googleapis.com/fcm/send');
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+            curl_setopt($ch, CURLOPT_HTTPHEADER, ['Authorization: key=' . (string)$appCfg['fcmLegacyServerKey'], 'Content-Type: application/json']);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+                'registration_ids' => array_values($tokens),
+                'notification' => ['title' => $nt, 'body' => $nb],
+                'data' => ['linkUrl' => $nl],
+            ], JSON_UNESCAPED_UNICODE));
+            $resp = @curl_exec($ch);
+            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+            curl_close($ch);
+            if ($code >= 200 && $code < 300 && $resp) { $sentCount = count($tokens); }
+        }
+    }
+    $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by) VALUES (?, ?, ?, ?, ?, ?)")
+        ->execute([$nt, $nb, $nr, $nl, $sentCount, $uid]);
+    api_json_out(['ok' => true, 'id' => (string)$pdo->lastInsertId(), 'fcmSent' => $sentCount], 201);
 }
 
 api_json_out(['ok' => false, 'error' => 'مسیر API یافت نشد: ' . $route], 404);

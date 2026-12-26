@@ -5,12 +5,22 @@ import com.google.gson.JsonElement
 // ---------------------------------------------------------------------------
 // Core Auth & User
 // ---------------------------------------------------------------------------
+data class AppPolicy(
+    val minAndroidVersionCode: Int = 1,
+    val latestAndroidVersionCode: Int = 104,
+    val forceUpdateEnabled: Boolean = false,
+    val androidUpdateUrl: String = "",
+    val androidUpdateMessage: String = "",
+    val requireAppSignature: Boolean = false
+)
+
 data class HealthResponse(
     val ok: Boolean = false,
     val service: String? = null,
     val apiVersion: String? = null,
     val appVersion: String? = null,
-    val serverTime: String? = null
+    val serverTime: String? = null,
+    val appPolicy: AppPolicy? = null
 )
 
 data class AuthUser(
@@ -348,10 +358,38 @@ data class ExamDetail(
 data class ExamDetailResponse(val ok: Boolean = false, val exam: ExamDetail? = null, val error: String? = null)
 data class CreateExamBody(val title: String, val header: ExamHeader = ExamHeader())
 data class UpdateExamBody(val title: String? = null, val header: ExamHeader? = null, val isPublic: Boolean? = null)
-data class IdResponse(val ok: Boolean = false, val id: String = "", val title: String? = null, val questionCount: Int? = null, val error: String? = null)
+data class IdResponse(
+    val ok: Boolean = false,
+    val id: String = "",
+    val title: String? = null,
+    val header: ExamHeader? = null,
+    val questionCount: Int? = null,
+    val error: String? = null
+)
 data class ImportJsonBody(val questions: List<JsonElement>)
 data class ReorderQuestionsBody(val questionIds: List<String>)
 data class ImportJsonResponse(val ok: Boolean = false, val importedCount: Int = 0, val error: String? = null)
+
+data class AppNotificationItem(
+    val id: String = "",
+    val title: String = "",
+    val body: String = "",
+    val targetRole: String = "all",
+    val linkUrl: String = "",
+    val createdAt: String = ""
+)
+
+data class NotificationsResponse(
+    val ok: Boolean = false,
+    val notifications: List<AppNotificationItem> = emptyList(),
+    val error: String? = null
+)
+
+data class RegisterPushTokenBody(
+    val token: String,
+    val platform: String = "android",
+    val appVersionCode: Int = 104
+)
 
 // ---------------------------------------------------------------------------
 // Media Library
@@ -426,7 +464,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.103.0"
+    val serverVersion: String = "v0.104.0"
 )
 data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 

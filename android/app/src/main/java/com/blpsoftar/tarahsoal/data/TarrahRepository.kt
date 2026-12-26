@@ -8,6 +8,9 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
@@ -16,6 +19,8 @@ import retrofit2.Response
 import retrofit2.Retrofit
 import retrofit2.converter.gson.GsonConverterFactory
 import java.util.concurrent.TimeUnit
+import javax.crypto.Mac
+import javax.crypto.spec.SecretKeySpec
 
 data class CachedResult<T>(
     val data: T,
@@ -37,17 +42,59 @@ class TarrahRepository(
     @Volatile
     private var cachedService: TarrahApiService? = null
 
+    private val _forceUpdatePolicy = MutableStateFlow<AppPolicy?>(null)
+    val forceUpdatePolicy: StateFlow<AppPolicy?> = _forceUpdatePolicy.asStateFlow()
+
+    private fun computeAppSignature(method: String, encodedPath: String, timestamp: String): String {
+        val secret = ApiConfig.APP_SIGNATURE_SECRET
+        if (secret.isBlank()) return ""
+        return runCatching {
+            var route = encodedPath
+            val v1Idx = route.indexOf("/v1/")
+            if (v1Idx >= 0) route = route.substring(v1Idx + 3)
+            if (!route.startsWith("/")) route = "/$route"
+            val mac = Mac.getInstance("HmacSHA256")
+            mac.init(SecretKeySpec(secret.toByteArray(Charsets.UTF_8), "HmacSHA256"))
+            val raw = mac.doFinal("${method.uppercase()}|$route|$timestamp".toByteArray(Charsets.UTF_8))
+            raw.joinToString("") { "%02x".format(it) }
+        }.getOrDefault("")
+    }
+
     private fun buildClient(): OkHttpClient {
         val authInterceptor = Interceptor { chain ->
-            val requestBuilder = chain.request().newBuilder()
+            val orig = chain.request()
+            val ts = (System.currentTimeMillis() / 1000L).toString()
+            val requestBuilder = orig.newBuilder()
                 .addHeader("Accept", "application/json")
                 .addHeader("X-Client-Platform", "android-native")
                 .addHeader("X-Client-Version", ApiConfig.APP_VERSION)
+                .addHeader("X-App-Id", ApiConfig.PACKAGE_ID)
+                .addHeader("X-App-Version-Code", ApiConfig.VERSION_CODE.toString())
+                .addHeader("X-App-Timestamp", ts)
+            val sig = computeAppSignature(orig.method, orig.url.encodedPath, ts)
+            if (sig.isNotBlank()) {
+                requestBuilder.addHeader("X-App-Signature", sig)
+            }
             val tok = cachedToken
             if (tok.isNotBlank()) {
                 requestBuilder.addHeader("Authorization", "Bearer $tok")
             }
-            chain.proceed(requestBuilder.build())
+            val resp = chain.proceed(requestBuilder.build())
+            if (resp.code == 426) {
+                runCatching {
+                    val raw = resp.peekBody(4096).string()
+                    val obj = gson.fromJson(raw, JsonObject::class.java)
+                    _forceUpdatePolicy.value = AppPolicy(
+                        minAndroidVersionCode = obj.get("minVersionCode")?.asInt ?: (ApiConfig.VERSION_CODE + 1),
+                        latestAndroidVersionCode = obj.get("latestVersionCode")?.asInt ?: (ApiConfig.VERSION_CODE + 1),
+                        forceUpdateEnabled = true,
+                        androidUpdateUrl = obj.get("updateUrl")?.asString.orEmpty(),
+                        androidUpdateMessage = obj.get("error")?.asString.orEmpty()
+                            .ifBlank { "نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً به‌روزرسانی کنید." }
+                    )
+                }
+            }
+            resp
         }
 
         val logger = HttpLoggingInterceptor().apply {
@@ -56,7 +103,7 @@ class TarrahRepository(
 
         return OkHttpClient.Builder()
             .connectTimeout(20, TimeUnit.SECONDS)
-            .readTimeout(45, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
             .writeTimeout(45, TimeUnit.SECONDS)
             .addInterceptor(authInterceptor)
             .addInterceptor(logger)
@@ -94,8 +141,34 @@ class TarrahRepository(
     suspend fun pingHealth(): Result<HealthResponse> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().health()
-            if (res.isSuccessful && res.body() != null) res.body()!!
-            else throw IllegalStateException(parseError(res, "خطا در اتصال به سرور"))
+            if (res.isSuccessful && res.body() != null) {
+                val body = res.body()!!
+                val pol = body.appPolicy
+                if (pol != null && pol.forceUpdateEnabled && pol.minAndroidVersionCode > ApiConfig.VERSION_CODE) {
+                    _forceUpdatePolicy.value = pol
+                } else if (pol != null && !pol.forceUpdateEnabled) {
+                    _forceUpdatePolicy.value = null
+                }
+                body
+            } else throw IllegalStateException(parseError(res, "خطا در اتصال به سرور"))
+        }
+    }
+
+    suspend fun fetchNotifications(): Result<List<AppNotificationItem>> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().getNotifications()
+            if (res.isSuccessful && res.body()?.ok == true) res.body()?.notifications ?: emptyList()
+            else emptyList()
+        }
+    }
+
+    suspend fun registerPushToken(token: String): Result<Unit> = withContext(Dispatchers.IO) {
+        runCatching {
+            val res = api().registerPushToken(
+                RegisterPushTokenBody(token = token, platform = "android", appVersionCode = ApiConfig.VERSION_CODE)
+            )
+            if (res.isSuccessful && res.body()?.ok == true) Unit
+            else throw IllegalStateException(parseError(res, "ثبت توکن اعلان ناموفق بود"))
         }
     }
 
@@ -220,11 +293,22 @@ class TarrahRepository(
         }
     }
 
-    suspend fun updateExam(id: String, body: UpdateExamBody): Result<Unit> = withContext(Dispatchers.IO) {
+    suspend fun updateExam(id: String, body: UpdateExamBody): Result<ExamHeader?> = withContext(Dispatchers.IO) {
         runCatching {
-            val res = api().updateExam(id, body)
-            if (res.isSuccessful && res.body()?.ok != false) Unit
-            else throw IllegalStateException(res.body()?.error ?: parseError(res, "ذخیره آزمون ناموفق بود"))
+            // Try standard PUT first; if shared hosting blocks PUT/drops body, fall back to POST /exams/{id}/update
+            val putRes = runCatching { api().updateExam(id, body) }.getOrNull()
+            if (putRes != null && putRes.isSuccessful && putRes.body()?.ok == true) {
+                return@runCatching putRes.body()?.header
+            }
+            val postRes = runCatching { api().updateExamPost(id, body) }.getOrNull()
+            if (postRes != null && postRes.isSuccessful && postRes.body()?.ok == true) {
+                return@runCatching postRes.body()?.header
+            }
+            val failRes = postRes ?: putRes
+            if (failRes != null) {
+                throw IllegalStateException(failRes.body()?.error ?: parseError(failRes, "ذخیره سربرگ در سرور تایید نشد"))
+            }
+            throw IllegalStateException("خطا در ارتباط با سرور هنگام ذخیره سربرگ")
         }
     }
 
@@ -239,7 +323,7 @@ class TarrahRepository(
     suspend fun addQuestion(examId: String, q: QuestionItem): Result<String> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().addQuestion(examId, q)
-            if (res.isSuccessful && res.body()?.ok != false) res.body()?.id.orEmpty()
+            if (res.isSuccessful && res.body()?.ok == true) res.body()?.id.orEmpty()
             else throw IllegalStateException(res.body()?.error ?: parseError(res, "افزودن سوال ناموفق بود"))
         }
     }
@@ -247,7 +331,7 @@ class TarrahRepository(
     suspend fun updateQuestion(examId: String, q: QuestionItem): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().updateQuestion(examId, q.id, q)
-            if (res.isSuccessful && res.body()?.ok != false) Unit
+            if (res.isSuccessful && res.body()?.ok == true) Unit
             else throw IllegalStateException(res.body()?.error ?: parseError(res, "ویرایش سوال ناموفق بود"))
         }
     }
@@ -263,7 +347,7 @@ class TarrahRepository(
     suspend fun reorderQuestions(examId: String, questionIds: List<String>): Result<Unit> = withContext(Dispatchers.IO) {
         runCatching {
             val res = api().reorderQuestions(examId, ReorderQuestionsBody(questionIds))
-            if (res.isSuccessful && res.body()?.ok != false) Unit
+            if (res.isSuccessful && res.body()?.ok == true) Unit
             else throw IllegalStateException(res.body()?.error ?: parseError(res, "ذخیره ترتیب سوالات ناموفق بود"))
         }
     }
@@ -278,7 +362,7 @@ class TarrahRepository(
                 else -> throw IllegalArgumentException("JSON باید یک آرایه از سوالات یا آبجکت دارای فیلد questions باشد.")
             }
             val res = api().importJson(examId, ImportJsonBody(list))
-            if (res.isSuccessful && res.body()?.ok != false) res.body()?.importedCount ?: 0
+            if (res.isSuccessful && res.body()?.ok == true) res.body()?.importedCount ?: 0
             else throw IllegalStateException(res.body()?.error ?: parseError(res, "ورود JSON ناموفق بود"))
         }
     }
@@ -296,10 +380,11 @@ class TarrahRepository(
                 2 -> "sheet_html" to "export_sheet_html.php"
                 else -> "html" to "export_html.php"
             }
+            val bust = System.currentTimeMillis()
             val urls = listOf(
-                "${root}api.php?route=/v1/exams/$examId/export/$fmt&inline=1&token=$encTok",
-                "${root}$script?exam_id=$examId&inline=1&token=$encTok",
-                "${state.baseUrl}exams/$examId/export/$fmt?inline=1&token=$encTok"
+                "${root}api.php?route=/v1/exams/$examId/export/$fmt&inline=1&token=$encTok&_t=$bust",
+                "${root}$script?exam_id=$examId&inline=1&token=$encTok&_t=$bust",
+                "${state.baseUrl}exams/$examId/export/$fmt?inline=1&token=$encTok&_t=$bust"
             )
             val client = buildClient()
             var lastCode = 0
@@ -309,6 +394,8 @@ class TarrahRepository(
                     .url(u)
                     .get()
                     .header("Accept", "text/html,application/xhtml+xml,*/*")
+                    .header("Cache-Control", "no-cache, no-store")
+                    .header("Pragma", "no-cache")
                     .apply { if (tok.isNotBlank()) addHeader("Authorization", "Bearer $tok") }
                     .build()
                 var matchedHtml: String? = null
@@ -413,7 +500,7 @@ class TarrahRepository(
                 }
             }
             if (lastCode == 404) {
-                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.103.0 را جایگزین کنید.")
+                throw IllegalStateException("مسیر خروجی در سرور یافت نشد (404). لطفاً فایل‌های سرور نسخه v0.104.0 را جایگزین کنید.")
             }
             if (lastCode == 403 || lastCode == 401) {
                 throw IllegalStateException(lastDetail.ifBlank { "عدم دسترسی یا انقضای نشست (HTTP $lastCode). لطفاً خارج شده و مجدد وارد شوید." })

@@ -14,6 +14,7 @@ import {
 import { PRESET_SARBARG } from '../data/examBuilderPresets.ts';
 import { DEFAULT_LANDING_SETTINGS, normalizeLandingSettings } from '../types/landingSettings.ts';
 import { APP_CHANGELOG } from '../data/changelog.ts';
+import { jsPDF } from 'jspdf';
 
 function sanitizeAzmoonHtml(raw: string): string {
   return String(raw || '')
@@ -26,9 +27,183 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.103.0';
+const API_VERSION = 'v0.104.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
+const OFFICIAL_ANDROID_APP_ID = 'com.blpsoftar.tarahsoal';
+
+interface AppSecurityConfig {
+  minAndroidVersionCode: number;
+  latestAndroidVersionCode: number;
+  forceUpdateEnabled: boolean;
+  androidUpdateUrl: string;
+  androidUpdateMessage: string;
+  requireAppSignature: boolean;
+  onlyOfficialAppId: boolean;
+  appSignatureSecret: string;
+  fcmEnabled: boolean;
+  fcmLegacyServerKey: string;
+  fcmProjectId: string;
+}
+
+function ensureAppSecurityTables(db: Database.Database): void {
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS app_config_kv (
+      config_key TEXT PRIMARY KEY,
+      config_value TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS device_push_tokens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id TEXT NOT NULL,
+      push_token TEXT NOT NULL UNIQUE,
+      platform TEXT NOT NULL DEFAULT 'android',
+      app_version_code INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL DEFAULT ''
+    );
+    CREATE TABLE IF NOT EXISTS app_notifications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      target_role TEXT NOT NULL DEFAULT 'all',
+      link_url TEXT NOT NULL DEFAULT '',
+      fcm_sent INTEGER NOT NULL DEFAULT 0,
+      created_by TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ''
+    );
+  `);
+}
+
+function loadAppSecurityConfig(db: Database.Database): AppSecurityConfig {
+  const cfg: AppSecurityConfig = {
+    minAndroidVersionCode: 1,
+    latestAndroidVersionCode: 104,
+    forceUpdateEnabled: false,
+    androidUpdateUrl: 'https://ts.azmoongram.ir/',
+    androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
+    requireAppSignature: false,
+    onlyOfficialAppId: false,
+    appSignatureSecret: String(process.env.APP_API_SECRET || '').trim(),
+    fcmEnabled: false,
+    fcmLegacyServerKey: String(process.env.FCM_SERVER_KEY || '').trim(),
+    fcmProjectId: String(process.env.FCM_PROJECT_ID || '').trim(),
+  };
+  try {
+    const rows = db.prepare('SELECT config_key, config_value FROM app_config_kv').all() as Array<{
+      config_key: string;
+      config_value: string;
+    }>;
+    for (const r of rows) {
+      const k = r.config_key;
+      const v = String(r.config_value ?? '');
+      if (k === 'minAndroidVersionCode') cfg.minAndroidVersionCode = Math.max(0, Number(v) || 0);
+      else if (k === 'latestAndroidVersionCode') cfg.latestAndroidVersionCode = Math.max(1, Number(v) || 1);
+      else if (k === 'forceUpdateEnabled') cfg.forceUpdateEnabled = v === '1' || v === 'true';
+      else if (k === 'androidUpdateUrl') cfg.androidUpdateUrl = v;
+      else if (k === 'androidUpdateMessage') cfg.androidUpdateMessage = v;
+      else if (k === 'requireAppSignature') cfg.requireAppSignature = v === '1' || v === 'true';
+      else if (k === 'onlyOfficialAppId') cfg.onlyOfficialAppId = v === '1' || v === 'true';
+      else if (k === 'appSignatureSecret' && v && !process.env.APP_API_SECRET) cfg.appSignatureSecret = v;
+      else if (k === 'fcmEnabled') cfg.fcmEnabled = v === '1' || v === 'true';
+      else if (k === 'fcmLegacyServerKey' && v && !process.env.FCM_SERVER_KEY) cfg.fcmLegacyServerKey = v;
+      else if (k === 'fcmProjectId' && v) cfg.fcmProjectId = v;
+    }
+  } catch {
+    // ignore if table not ready
+  }
+  return cfg;
+}
+
+function saveAppConfigKey(db: Database.Database, key: string, value: string): void {
+  db.prepare(
+    `INSERT INTO app_config_kv (config_key, config_value, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(config_key) DO UPDATE SET config_value = excluded.config_value, updated_at = excluded.updated_at`
+  ).run(key, value, new Date().toISOString());
+}
+
+function parseCookieSid(req: Request): string {
+  const header = String(req.headers.cookie || '');
+  if (!header) return '';
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx <= 0) continue;
+    const k = part.slice(0, idx).trim();
+    if (k === 'tarrah_sid') {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim());
+      } catch {
+        return '';
+      }
+    }
+  }
+  return '';
+}
+
+function buildExamPdfBuffer(exam: Record<string, unknown>, questions: Array<Record<string, unknown>>, modeLabel: string): Buffer {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const safeAscii = (raw: unknown): string =>
+    String(raw ?? '')
+      .replace(/\[\[TABLE[\s\S]*?\]\]/g, '[TABLE]')
+      .replace(/\{\{IMG:[^}]+\}\}/g, '[IMAGE]')
+      .replace(/[^\x20-\x7E]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  let y = 18;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(`Tarrah Soal - ${modeLabel}`, 14, y);
+  y += 7;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  const titleStr = safeAscii(exam.title) || `Exam #${String(exam.id || '')}`;
+  doc.text(`Exam: ${titleStr}`, 14, y);
+  y += 5;
+  doc.text(`Generated: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`, 14, y);
+  y += 4;
+  doc.line(14, y, 196, y);
+  y += 7;
+
+  questions.forEach((q, idx) => {
+    if (y > 274) {
+      doc.addPage();
+      y = 18;
+    }
+    const score = String(q.score ?? '1');
+    const prompt = safeAscii(q.prompt) || '(Rich/Persian Question - Use Word/A4 preview for full Persian typography)';
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(`Q${idx + 1} [${score} pts]:`, 14, y);
+    y += 5;
+    doc.setFont('helvetica', 'normal');
+    const wrapped = doc.splitTextToSize(prompt, 178) as string[];
+    for (const line of wrapped) {
+      if (y > 278) {
+        doc.addPage();
+        y = 18;
+      }
+      doc.text(line, 16, y);
+      y += 4.6;
+    }
+    const code = safeAscii(q.code_block);
+    if (code) {
+      const codeLines = doc.splitTextToSize(code, 174) as string[];
+      for (const ln of codeLines) {
+        if (y > 278) {
+          doc.addPage();
+          y = 18;
+        }
+        doc.text(ln, 18, y);
+        y += 4.4;
+      }
+    }
+    y += 4;
+  });
+
+  const arrBuf = doc.output('arraybuffer');
+  return Buffer.from(arrBuf);
+}
 
 function sha256Hex(raw: string): string {
   return crypto.createHash('sha256').update(raw).digest('hex');
@@ -157,6 +332,8 @@ function normalizeQuestionInput(raw: Record<string, unknown>, idx: number) {
 export function registerRestApiV1(app: Express, db: Database.Database): void {
   const router = express.Router();
 
+  ensureAppSecurityTables(db);
+
   // Safe headers for mobile & REST clients (never wildcard origin + credentials)
   router.use((req: Request, res: Response, next: NextFunction) => {
     const origin = req.headers.origin;
@@ -165,10 +342,74 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
       res.setHeader('Vary', 'Origin');
     }
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type, Accept');
+    res.setHeader(
+      'Access-Control-Allow-Headers',
+      'Authorization, Content-Type, Accept, X-Client-Platform, X-Client-Version, X-App-Id, X-App-Version-Code, X-App-Timestamp, X-App-Signature, X-HTTP-Method-Override'
+    );
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;
+    }
+    next();
+  });
+
+  // Version gate (HTTP 426 Upgrade Required) + optional official-app HMAC guard
+  router.use((req: Request, res: Response, next: NextFunction) => {
+    const reqPath = req.path || '/';
+    if (reqPath === '/health' || reqPath === '/' || /^\/exams\/[^/]+\/export\//.test(reqPath)) {
+      next();
+      return;
+    }
+    const cfg = loadAppSecurityConfig(db);
+    const platform = String(req.headers['x-client-platform'] || '').toLowerCase();
+    const versionCode = Number(req.headers['x-app-version-code'] || 0) || 0;
+    const appId = String(req.headers['x-app-id'] || '').trim();
+
+    if (cfg.forceUpdateEnabled && platform === 'android-native' && cfg.minAndroidVersionCode > 0 && versionCode < cfg.minAndroidVersionCode) {
+      res.status(426).json({
+        ok: false,
+        code: 'UPDATE_REQUIRED',
+        minVersionCode: cfg.minAndroidVersionCode,
+        latestVersionCode: cfg.latestAndroidVersionCode,
+        updateUrl: cfg.androidUpdateUrl,
+        error: cfg.androidUpdateMessage,
+      });
+      return;
+    }
+    if (cfg.onlyOfficialAppId && platform === 'android-native' && appId !== OFFICIAL_ANDROID_APP_ID) {
+      res.status(403).json({
+        ok: false,
+        code: 'UNAUTHORIZED_APP',
+        error: 'دسترسی فقط از طریق اپلیکیشن رسمی طراح سوال مجاز است.',
+      });
+      return;
+    }
+    if (cfg.requireAppSignature && cfg.appSignatureSecret && platform === 'android-native') {
+      const ts = String(req.headers['x-app-timestamp'] || '').trim();
+      const sig = String(req.headers['x-app-signature'] || '').trim().toLowerCase();
+      const tsNum = Number(ts);
+      if (!ts || !sig || !Number.isFinite(tsNum) || Math.abs(Math.floor(Date.now() / 1000) - tsNum) > 300) {
+        res.status(403).json({
+          ok: false,
+          code: 'INVALID_SIGNATURE',
+          error: 'امضای امنیتی درخواست نامعتبر یا منقضی شده است.',
+        });
+        return;
+      }
+      const expected = crypto
+        .createHmac('sha256', cfg.appSignatureSecret)
+        .update(`${req.method.toUpperCase()}|${reqPath}|${ts}`)
+        .digest('hex');
+      const a = Buffer.from(expected, 'utf8');
+      const b = Buffer.from(sig, 'utf8');
+      if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+        res.status(403).json({
+          ok: false,
+          code: 'INVALID_SIGNATURE',
+          error: 'امضای امنیتی اپلیکیشن تایید نشد.',
+        });
+        return;
+      }
     }
     next();
   });
@@ -199,14 +440,23 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     next();
   };
 
-  // 1. Health check (also used by Android Settings "Test Server Connection")
+  // 1. Health check (+ safe public app version policy)
   router.get('/health', (_req: Request, res: Response) => {
+    const cfg = loadAppSecurityConfig(db);
     res.json({
       ok: true,
       service: 'tarrah-soal-rest-api',
       apiVersion: 'v1',
       appVersion: API_VERSION,
       serverTime: new Date().toISOString(),
+      appPolicy: {
+        minAndroidVersionCode: cfg.minAndroidVersionCode,
+        latestAndroidVersionCode: cfg.latestAndroidVersionCode,
+        forceUpdateEnabled: cfg.forceUpdateEnabled,
+        androidUpdateUrl: cfg.androidUpdateUrl,
+        androidUpdateMessage: cfg.androidUpdateMessage,
+        requireAppSignature: cfg.requireAppSignature,
+      },
     });
   });
 
@@ -599,7 +849,7 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     });
   });
 
-  router.put('/exams/:id', requireBearer, (req: ApiV1Request, res: Response) => {
+  const handleExamUpdate = (req: ApiV1Request, res: Response) => {
     const user = req.apiUser!;
     const exam = db
       .prepare('SELECT id, title, header_json, owner_user_id FROM exams WHERE id = ? LIMIT 1')
@@ -642,7 +892,11 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     }
 
     res.json({ ok: true, id: exam.id, title: nextTitle, header: nextHeader, updatedAt: now });
-  });
+  };
+
+  router.put('/exams/:id', requireBearer, handleExamUpdate);
+  router.patch('/exams/:id', requireBearer, handleExamUpdate);
+  router.post('/exams/:id/update', requireBearer, handleExamUpdate);
 
   router.delete('/exams/:id', requireBearer, (req: ApiV1Request, res: Response) => {
     const user = req.apiUser!;
@@ -1340,10 +1594,222 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
       res.send('\uFEFF' + lines.join('\r\n'));
       return;
     }
+    if (fmt === 'pdf' || fmt === 'answer_pdf' || fmt === 'sheet_pdf') {
+      const label = fmt === 'answer_pdf' ? 'Answer Key (A4)' : fmt === 'sheet_pdf' ? 'Student Sheet (A4)' : 'Exam Sheet (A4)';
+      const pdfBuf = buildExamPdfBuffer(exam, questions, label);
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}_${fmt}.pdf"`);
+      res.send(pdfBuf);
+      return;
+    }
+
     res.setHeader('Content-Type', 'application/json; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="${safeTitle}.json"`);
     res.send(JSON.stringify({ format: 'school-exam-v1', title: exam.title, questions }, null, 2));
   });
+
+  // Push Notification Token Registration & Feed
+  router.post('/devices/register-token', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const body = (req.body || {}) as { token?: unknown; platform?: unknown; appVersionCode?: unknown };
+    const token = String(body.token || '').trim();
+    if (!token || token.length < 10) {
+      res.status(400).json({ ok: false, error: 'توکن دستگاه نامعتبر است.' });
+      return;
+    }
+    const platform = String(body.platform || 'android').slice(0, 40);
+    const versionCode = Number(body.appVersionCode || 0) || 0;
+    db.prepare(
+      `INSERT INTO device_push_tokens (user_id, push_token, platform, app_version_code, updated_at)
+       VALUES (?, ?, ?, ?, ?)
+       ON CONFLICT(push_token) DO UPDATE SET user_id = excluded.user_id, app_version_code = excluded.app_version_code, updated_at = excluded.updated_at`
+    ).run(user.id, token, platform, versionCode, new Date().toISOString());
+    res.json({ ok: true, registered: true });
+  });
+
+  router.get('/notifications', requireBearer, (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const rows =
+      user.role === 'super_admin'
+        ? (db.prepare(`SELECT id, title, body, target_role, link_url, created_at FROM app_notifications ORDER BY id DESC LIMIT 30`).all() as Array<Record<string, unknown>>)
+        : (db
+            .prepare(`SELECT id, title, body, target_role, link_url, created_at FROM app_notifications WHERE target_role IN ('all', 'teacher') ORDER BY id DESC LIMIT 30`)
+            .all() as Array<Record<string, unknown>>);
+    res.json({
+      ok: true,
+      notifications: rows.map((r) => ({
+        id: String(r.id),
+        title: String(r.title),
+        body: String(r.body),
+        targetRole: String(r.target_role),
+        linkUrl: String(r.link_url || ''),
+        createdAt: String(r.created_at || ''),
+      })),
+    });
+  });
+
+  // Shared helpers for Admin App Config & Push Notifications (Bearer API + Cookie Web Admin)
+  const requireWebOrBearerAdmin = (req: ApiV1Request, res: Response, next: NextFunction) => {
+    let rawToken = extractBearerToken(req);
+    let isCookieAuth = false;
+    if (!rawToken) {
+      rawToken = parseCookieSid(req);
+      isCookieAuth = Boolean(rawToken);
+    }
+    if (!rawToken) {
+      res.status(401).json({ ok: false, error: 'احراز هویت مدیر کل انجام نشده است.' });
+      return;
+    }
+    if (isCookieAuth && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+      const origin = String(req.headers.origin || '');
+      const xrw = String(req.headers['x-requested-with'] || '');
+      if (origin) {
+        try {
+          const originHost = new URL(origin).host;
+          const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '').split(',')[0].trim();
+          if (expectedHost && originHost !== expectedHost && !xrw) {
+            res.status(403).json({ ok: false, error: 'درخواست نامعتبر (CSRF).' });
+            return;
+          }
+        } catch {
+          res.status(403).json({ ok: false, error: 'درخواست نامعتبر.' });
+          return;
+        }
+      }
+    }
+    const tokenHash = sha256Hex(rawToken);
+    const session = db
+      .prepare(
+        `SELECT s.user_id, s.expires_at, u.*
+         FROM user_sessions s JOIN users u ON u.id = s.user_id
+         WHERE s.token_hash = ? LIMIT 1`
+      )
+      .get(tokenHash) as (DbUserRow & { expires_at: string }) | undefined;
+    if (!session || new Date(session.expires_at).getTime() < Date.now()) {
+      res.status(401).json({ ok: false, error: 'نشست منقضی شده است.' });
+      return;
+    }
+    if (session.role !== 'super_admin') {
+      res.status(403).json({ ok: false, error: 'دسترسی ویژه مدیر کل است.' });
+      return;
+    }
+    req.apiUser = session;
+    next();
+  };
+
+  const handleGetAppConfig = (_req: ApiV1Request, res: Response) => {
+    const cfg = loadAppSecurityConfig(db);
+    const row = db.prepare('SELECT COUNT(*) AS cnt FROM device_push_tokens').get() as { cnt: number };
+    res.json({
+      ok: true,
+      config: {
+        minAndroidVersionCode: cfg.minAndroidVersionCode,
+        latestAndroidVersionCode: cfg.latestAndroidVersionCode,
+        forceUpdateEnabled: cfg.forceUpdateEnabled,
+        androidUpdateUrl: cfg.androidUpdateUrl,
+        androidUpdateMessage: cfg.androidUpdateMessage,
+        requireAppSignature: cfg.requireAppSignature,
+        onlyOfficialAppId: cfg.onlyOfficialAppId,
+        hasAppSignatureSecret: Boolean(cfg.appSignatureSecret),
+        fcmEnabled: cfg.fcmEnabled,
+        fcmProjectId: cfg.fcmProjectId,
+        hasFcmServerKey: Boolean(cfg.fcmLegacyServerKey),
+        registeredDevices: row?.cnt ?? 0,
+      },
+    });
+  };
+
+  const handleSaveAppConfig = (req: ApiV1Request, res: Response) => {
+    const b = (req.body || {}) as Record<string, unknown>;
+    if (b.minAndroidVersionCode !== undefined) saveAppConfigKey(db, 'minAndroidVersionCode', String(Math.max(0, Number(b.minAndroidVersionCode) || 0)));
+    if (b.latestAndroidVersionCode !== undefined) saveAppConfigKey(db, 'latestAndroidVersionCode', String(Math.max(1, Number(b.latestAndroidVersionCode) || 1)));
+    if (b.forceUpdateEnabled !== undefined) saveAppConfigKey(db, 'forceUpdateEnabled', b.forceUpdateEnabled ? '1' : '0');
+    if (typeof b.androidUpdateUrl === 'string') saveAppConfigKey(db, 'androidUpdateUrl', b.androidUpdateUrl.trim().slice(0, 500));
+    if (typeof b.androidUpdateMessage === 'string') saveAppConfigKey(db, 'androidUpdateMessage', b.androidUpdateMessage.trim().slice(0, 500));
+    if (b.requireAppSignature !== undefined) saveAppConfigKey(db, 'requireAppSignature', b.requireAppSignature ? '1' : '0');
+    if (b.onlyOfficialAppId !== undefined) saveAppConfigKey(db, 'onlyOfficialAppId', b.onlyOfficialAppId ? '1' : '0');
+    if (typeof b.appSignatureSecret === 'string' && b.appSignatureSecret.trim()) saveAppConfigKey(db, 'appSignatureSecret', b.appSignatureSecret.trim().slice(0, 256));
+    if (b.fcmEnabled !== undefined) saveAppConfigKey(db, 'fcmEnabled', b.fcmEnabled ? '1' : '0');
+    if (typeof b.fcmProjectId === 'string') saveAppConfigKey(db, 'fcmProjectId', b.fcmProjectId.trim().slice(0, 120));
+    if (typeof b.fcmLegacyServerKey === 'string' && b.fcmLegacyServerKey.trim()) saveAppConfigKey(db, 'fcmLegacyServerKey', b.fcmLegacyServerKey.trim().slice(0, 512));
+    res.json({ ok: true, saved: true });
+  };
+
+  const handleGetAdminNotifications = (_req: ApiV1Request, res: Response) => {
+    const rows = db.prepare('SELECT * FROM app_notifications ORDER BY id DESC LIMIT 50').all() as Array<Record<string, unknown>>;
+    res.json({
+      ok: true,
+      notifications: rows.map((r) => ({
+        id: String(r.id),
+        title: String(r.title),
+        body: String(r.body),
+        targetRole: String(r.target_role),
+        linkUrl: String(r.link_url || ''),
+        fcmSent: Number(r.fcm_sent || 0),
+        createdAt: String(r.created_at || ''),
+      })),
+    });
+  };
+
+  const handleSendAdminNotification = async (req: ApiV1Request, res: Response) => {
+    const user = req.apiUser!;
+    const b = (req.body || {}) as Record<string, unknown>;
+    const title = String(b.title || '').trim().slice(0, 180);
+    const body = String(b.body || '').trim().slice(0, 1500);
+    const rawRole = String(b.targetRole || 'all');
+    const targetRole = ['all', 'teacher', 'admin'].includes(rawRole) ? rawRole : 'all';
+    const rawLink = String(b.linkUrl || '').trim();
+    const linkUrl = /^https?:\/\//i.test(rawLink) ? rawLink.slice(0, 500) : '';
+    if (!title || !body) {
+      res.status(400).json({ ok: false, error: 'عنوان و متن اعلان الزامی است.' });
+      return;
+    }
+    let fcmSent = 0;
+    const cfg = loadAppSecurityConfig(db);
+    if (cfg.fcmEnabled && cfg.fcmLegacyServerKey) {
+      const tokens = (db.prepare('SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500').all() as Array<{ push_token: string }>).map(
+        (t) => t.push_token
+      );
+      if (tokens.length > 0) {
+        try {
+          const resp = await fetch('https://fcm.googleapis.com/fcm/send', {
+            method: 'POST',
+            headers: {
+              Authorization: `key=${cfg.fcmLegacyServerKey}`,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+              registration_ids: tokens,
+              notification: { title, body },
+              data: { linkUrl },
+            }),
+          });
+          if (resp.ok) fcmSent = tokens.length;
+        } catch {
+          // keep notification saved in DB for in-app polling delivery
+        }
+      }
+    }
+    const info = db
+      .prepare(
+        `INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`
+      )
+      .run(title, body, targetRole, linkUrl, fcmSent, user.id, new Date().toISOString());
+    res.status(201).json({ ok: true, id: String(info.lastInsertRowid), fcmSent });
+  };
+
+  router.get('/admin/app-config', requireBearer, requireAdmin, handleGetAppConfig);
+  router.put('/admin/app-config', requireBearer, requireAdmin, handleSaveAppConfig);
+  router.get('/admin/notifications', requireBearer, requireAdmin, handleGetAdminNotifications);
+  router.post('/admin/notifications/send', requireBearer, requireAdmin, handleSendAdminNotification);
+
+  // Mirror routes on /api/admin/* for Web Admin Console (cookie or Bearer auth)
+  app.get('/api/admin/app-config', requireWebOrBearerAdmin, handleGetAppConfig);
+  app.put('/api/admin/app-config', requireWebOrBearerAdmin, handleSaveAppConfig);
+  app.get('/api/admin/notifications', requireWebOrBearerAdmin, handleGetAdminNotifications);
+  app.post('/api/admin/notifications/send', requireWebOrBearerAdmin, handleSendAdminNotification);
 
   app.use('/api/v1', router);
 }

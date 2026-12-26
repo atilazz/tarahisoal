@@ -45,8 +45,9 @@ import { ActionIconBtn, DocxIcon, PdfIcon } from './ActionIconBtn';
 import { exportExamRowToDocx, exportExamRowToPdf } from '../utils/examRowExport';
 
 import { AdminBackupPanel } from './AdminBackupPanel';
+import { AdminMobileAppPanel } from './AdminMobileAppPanel';
 
-export type AdminTab = 'users' | 'all-exams' | 'public-banks' | 'landing' | 'backups';
+export type AdminTab = 'users' | 'all-exams' | 'public-banks' | 'landing' | 'backups' | 'mobile-app';
 
 interface AdminConsoleViewProps {
   onOpenExamInBuilder: (examId: string) => void;
@@ -581,6 +582,18 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
             <Archive className="w-3.5 h-3.5" />
             <span>پشتیبان‌گیری و بازیابی</span>
           </button>
+          <button
+            type="button"
+            onClick={() => setTab('mobile-app')}
+            className={`inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer ${
+              tab === 'mobile-app'
+                ? 'bg-[var(--ui-surface)] text-[var(--ui-primary)] shadow-sm'
+                : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'
+            }`}
+          >
+            <Smartphone className="w-3.5 h-3.5" />
+            <span>اپلیکیشن و نوتیفیکیشن</span>
+          </button>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
@@ -606,7 +619,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.103.0)'}
+              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.104.0)'}
             </span>
           </button>
 
@@ -633,7 +646,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.103.0)'}
+              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.104.0)'}
             </span>
           </button>
 
@@ -646,7 +659,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
             <span>تاریخچه تغییرات</span>
           </button>
 
-          {tab !== 'landing' && tab !== 'backups' && (
+          {tab !== 'landing' && tab !== 'backups' && tab !== 'mobile-app' && (
             <div className="relative flex-1 sm:w-64">
               <Search className="w-4 h-4 text-[var(--ui-text-muted)] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -1550,6 +1563,9 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
 
       {/* TAB 5: BACKUP & RESTORE (SUPER ADMIN ONLY) */}
       {tab === 'backups' && <AdminBackupPanel />}
+
+      {/* TAB 6: ANDROID APP VERSION GATE, API SECURITY & PUSH NOTIFICATIONS */}
+      {tab === 'mobile-app' && <AdminMobileAppPanel />}
 
       <ConfirmDialog
         open={Boolean(confirmAction)}

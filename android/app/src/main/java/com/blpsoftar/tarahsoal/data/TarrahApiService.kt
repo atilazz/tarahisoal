@@ -56,6 +56,9 @@ interface TarrahApiService {
     @PUT("exams/{id}")
     suspend fun updateExam(@Path("id") id: String, @Body body: UpdateExamBody): Response<IdResponse>
 
+    @POST("exams/{id}/update")
+    suspend fun updateExamPost(@Path("id") id: String, @Body body: UpdateExamBody): Response<IdResponse>
+
     @DELETE("exams/{id}")
     suspend fun deleteExam(@Path("id") id: String): Response<MessageResponse>
 
@@ -119,6 +122,13 @@ interface TarrahApiService {
 
     @DELETE("shares/{id}")
     suspend fun deleteShare(@Path("id") id: String): Response<MessageResponse>
+
+    // Notifications & Push Token Registration
+    @POST("devices/register-token")
+    suspend fun registerPushToken(@Body body: RegisterPushTokenBody): Response<MessageResponse>
+
+    @GET("notifications")
+    suspend fun getNotifications(): Response<NotificationsResponse>
 
     // Super Admin routes
     @GET("admin/overview")

@@ -97,6 +97,7 @@ fun A4PaperPreview(
     baseUrl: String,
     repository: TarrahRepository? = null,
     hasUnsavedChanges: Boolean = false,
+    previewRevision: Int = 0,
     modifier: Modifier = Modifier
 ) {
     var previewMode by remember { mutableIntStateOf(0) } // 0=exam, 1=answer key, 2=student sheet
@@ -116,7 +117,7 @@ fun A4PaperPreview(
     val templateKey = exam.header.headerTemplate.ifBlank { "classic" }
     val showLiveDraft = hasUnsavedChanges || !useServerView || repository == null
 
-    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick, hasUnsavedChanges) {
+    LaunchedEffect(exam.id, previewMode, useServerView, serverReloadTick, hasUnsavedChanges, previewRevision) {
         if (repository != null && useServerView && !hasUnsavedChanges) {
             serverLoading = true
             serverError = null
@@ -249,6 +250,7 @@ fun A4PaperPreview(
                 ServerExamHtmlZoomView(
                     html = html,
                     baseUrl = ApiConfig.webRootUrl(baseUrl),
+                    revision = previewRevision + serverReloadTick,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
@@ -392,6 +394,7 @@ fun A4PaperPreview(
 private fun ServerExamHtmlZoomView(
     html: String,
     baseUrl: String,
+    revision: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val styledHtml = remember(html) {
@@ -421,13 +424,15 @@ private fun ServerExamHtmlZoomView(
                     loadWithOverviewMode = true
                     setSupportZoom(true)
                     mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                    cacheMode = WebSettings.LOAD_DEFAULT
+                    cacheMode = WebSettings.LOAD_NO_CACHE
                 }
             }
         },
         update = { wv ->
-            if (wv.tag != styledHtml.hashCode()) {
-                wv.tag = styledHtml.hashCode()
+            val renderKey = "${revision}_${styledHtml.hashCode()}"
+            if (wv.tag != renderKey) {
+                wv.tag = renderKey
+                wv.clearCache(false)
                 wv.loadDataWithBaseURL(baseUrl, styledHtml, "text/html", "UTF-8", null)
             }
         }
