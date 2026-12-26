@@ -1,5 +1,7 @@
 -keep class com.blpsoftar.tarahsoal.data.** { *; }
 -keep class com.blpsoftar.tarahsoal.config.** { *; }
+-keep class com.blpsoftar.tarahsoal.notifications.** { *; }
+-keep class com.google.firebase.messaging.** { *; }
 -keepattributes Signature
 -keepattributes *Annotation*
 -keepattributes EnclosingMethod
@@ -7,3 +9,4 @@
 -dontwarn retrofit2.**
 -dontwarn okhttp3.**
 -dontwarn com.google.gson.**
+-dontwarn com.google.firebase.**

@@ -3,6 +3,38 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.109.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "پشتیبانی کامل Firebase FCM از طریق کلودفلر (دریافت اعلان حتی با اپ بسته)",
+            titleEn = "Full Firebase FCM via Cloudflare Worker (Instant closed-app push)",
+            itemsFa = listOf(
+                "افزودن Firebase Cloud Messaging و سرویس TarahMessagingService با خواندن خودکار سکرت Google_Service در بیلد گیت‌هاب",
+                "ثبت خودکار توکن FCM دستگاه در سرور و دریافت اعلان فوری روی کانال با اولویت بالا (صدا و لرزش) حتی وقتی برنامه بسته است",
+                "ارسال دسته‌ای ۴۰تایی از طریق رله Cloudflare Worker بدون تماس مستقیم سرور ایران با گوگل و حفظ WorkManager به‌عنوان پشتیبان"
+            ),
+            itemsEn = listOf(
+                "Integrated Firebase Cloud Messaging & TarahMessagingService with automatic Google_Service secret handling in GitHub Actions",
+                "Auto-synced device FCM tokens and enabled high-priority push notifications (sound/vibration) even when the app is closed",
+                "Relayed 40-token batches through Cloudflare Worker with no direct Google calls from the server and kept WorkManager fallback"
+            )
+        ),
+        ChangelogEntry(
+            version = "0.108.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "حذف Direct FCM، پیش‌فرض Cloudflare Worker + تلگرام و دریافت فوری اعلان روی گوشی",
+            titleEn = "Removed Direct FCM, Cloudflare Worker + Telegram default & instant phone notifications",
+            itemsFa = listOf(
+                "حذف کامل مسیر مستقیم Google FCM و تمرکز روی Cloudflare Worker و ارسال تلگرام از طریق کلودفلر",
+                "افزودن بررسی فوری اعلان هنگام بازگشت به برنامه (ON_RESUME) و هر ۳۰ ثانیه در حالت باز بودن اپلیکیشن بدون نیاز به Firebase",
+                "افزودن اعلان با اولویت بالا (صدا و لرزش)، تفکیک اعلان‌های خوانده‌نشده در آیکون زنگوله و دکمه فعال‌سازی مجوز اعلان در گوشی"
+            ),
+            itemsEn = listOf(
+                "Removed Direct Google FCM completely; standardized on Cloudflare Worker and Telegram via Worker",
+                "Added instant ON_RESUME and 30s foreground notification polling without Firebase dependency",
+                "Added high-priority heads-up alerts with sound/vibration, accurate unread bell badge, and notification permission prompt"
+            )
+        ),
+        ChangelogEntry(
             version = "0.107.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "رفع خطای 500 و حالت آفلاین، ذخیره مطمئن سوال/سربرگ و تب نوتیفیکیشن در پنل PHP",

@@ -27,12 +27,12 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.107.0';
+const API_VERSION = 'v0.109.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OFFICIAL_ANDROID_APP_ID = 'com.blpsoftar.tarahsoal';
 
-type PushDeliveryMode = 'auto' | 'direct' | 'worker' | 'telegram';
+type PushDeliveryMode = 'worker' | 'telegram';
 
 interface AppSecurityConfig {
   minAndroidVersionCode: number;
@@ -43,12 +43,9 @@ interface AppSecurityConfig {
   requireAppSignature: boolean;
   onlyOfficialAppId: boolean;
   appSignatureSecret: string;
-  fcmEnabled: boolean;
   fcmDeliveryMode: PushDeliveryMode;
   fcmWorkerUrl: string;
   fcmWorkerSecret: string;
-  fcmLegacyServerKey: string;
-  fcmProjectId: string;
   telegramRelayEnabled: boolean;
   telegramChatId: string;
 }
@@ -125,20 +122,17 @@ function ensureAppSecurityTables(db: Database.Database): void {
 function loadAppSecurityConfig(db: Database.Database): AppSecurityConfig {
   const cfg: AppSecurityConfig = {
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 107,
+    latestAndroidVersionCode: 109,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
     requireAppSignature: false,
     onlyOfficialAppId: false,
     appSignatureSecret: String(process.env.APP_API_SECRET || '').trim(),
-    fcmEnabled: false,
-    fcmDeliveryMode: 'auto',
+    fcmDeliveryMode: 'worker',
     fcmWorkerUrl: String(process.env.FCM_WORKER_URL || '').trim(),
     fcmWorkerSecret: String(process.env.FCM_WORKER_SECRET || '').trim(),
-    fcmLegacyServerKey: String(process.env.FCM_SERVER_KEY || '').trim(),
-    fcmProjectId: String(process.env.FCM_PROJECT_ID || '').trim(),
-    telegramRelayEnabled: false,
+    telegramRelayEnabled: true,
     telegramChatId: '',
   };
   try {
@@ -157,14 +151,11 @@ function loadAppSecurityConfig(db: Database.Database): AppSecurityConfig {
       else if (k === 'requireAppSignature') cfg.requireAppSignature = v === '1' || v === 'true';
       else if (k === 'onlyOfficialAppId') cfg.onlyOfficialAppId = v === '1' || v === 'true';
       else if (k === 'appSignatureSecret' && v && !process.env.APP_API_SECRET) cfg.appSignatureSecret = v;
-      else if (k === 'fcmEnabled') cfg.fcmEnabled = v === '1' || v === 'true';
       else if (k === 'fcmDeliveryMode') {
-        cfg.fcmDeliveryMode = (['auto', 'direct', 'worker', 'telegram'].includes(v) ? v : 'auto') as PushDeliveryMode;
+        cfg.fcmDeliveryMode = (['worker', 'telegram'].includes(v) ? v : 'worker') as PushDeliveryMode;
       }
       else if (k === 'fcmWorkerUrl' && v && !process.env.FCM_WORKER_URL) cfg.fcmWorkerUrl = v;
       else if (k === 'fcmWorkerSecret' && v && !process.env.FCM_WORKER_SECRET) cfg.fcmWorkerSecret = v;
-      else if (k === 'fcmLegacyServerKey' && v && !process.env.FCM_SERVER_KEY) cfg.fcmLegacyServerKey = v;
-      else if (k === 'fcmProjectId' && v) cfg.fcmProjectId = v;
       else if (k === 'telegramRelayEnabled') cfg.telegramRelayEnabled = v === '1' || v === 'true';
       else if (k === 'telegramChatId' && v) cfg.telegramChatId = v;
     }
@@ -1772,12 +1763,9 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
         requireAppSignature: cfg.requireAppSignature,
         onlyOfficialAppId: cfg.onlyOfficialAppId,
         hasAppSignatureSecret: Boolean(cfg.appSignatureSecret),
-        fcmEnabled: cfg.fcmEnabled,
         fcmDeliveryMode: cfg.fcmDeliveryMode,
         fcmWorkerUrl: cfg.fcmWorkerUrl,
         hasFcmWorkerSecret: Boolean(cfg.fcmWorkerSecret),
-        fcmProjectId: cfg.fcmProjectId,
-        hasFcmServerKey: Boolean(cfg.fcmLegacyServerKey),
         telegramRelayEnabled: cfg.telegramRelayEnabled,
         telegramChatId: cfg.telegramChatId,
         registeredDevices: row?.cnt ?? 0,
@@ -1795,8 +1783,7 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     if (b.requireAppSignature !== undefined) saveAppConfigKey(db, 'requireAppSignature', b.requireAppSignature ? '1' : '0');
     if (b.onlyOfficialAppId !== undefined) saveAppConfigKey(db, 'onlyOfficialAppId', b.onlyOfficialAppId ? '1' : '0');
     if (typeof b.appSignatureSecret === 'string' && b.appSignatureSecret.trim()) saveAppConfigKey(db, 'appSignatureSecret', b.appSignatureSecret.trim().slice(0, 256));
-    if (b.fcmEnabled !== undefined) saveAppConfigKey(db, 'fcmEnabled', b.fcmEnabled ? '1' : '0');
-    if (typeof b.fcmDeliveryMode === 'string' && ['auto', 'direct', 'worker', 'telegram'].includes(b.fcmDeliveryMode)) {
+    if (typeof b.fcmDeliveryMode === 'string' && ['worker', 'telegram'].includes(b.fcmDeliveryMode)) {
       saveAppConfigKey(db, 'fcmDeliveryMode', b.fcmDeliveryMode);
     }
     if (typeof b.fcmWorkerUrl === 'string') {
@@ -1808,8 +1795,6 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
       saveAppConfigKey(db, 'fcmWorkerUrl', rawUrl ? validateWorkerRelayUrl(rawUrl) : '');
     }
     if (typeof b.fcmWorkerSecret === 'string' && b.fcmWorkerSecret.trim()) saveAppConfigKey(db, 'fcmWorkerSecret', b.fcmWorkerSecret.trim().slice(0, 256));
-    if (typeof b.fcmProjectId === 'string') saveAppConfigKey(db, 'fcmProjectId', b.fcmProjectId.trim().slice(0, 120));
-    if (typeof b.fcmLegacyServerKey === 'string' && b.fcmLegacyServerKey.trim()) saveAppConfigKey(db, 'fcmLegacyServerKey', b.fcmLegacyServerKey.trim().slice(0, 512));
     if (b.telegramRelayEnabled !== undefined) saveAppConfigKey(db, 'telegramRelayEnabled', b.telegramRelayEnabled ? '1' : '0');
     if (typeof b.telegramChatId === 'string') saveAppConfigKey(db, 'telegramChatId', b.telegramChatId.trim().slice(0, 120));
     res.json({ ok: true, saved: true });
@@ -1859,44 +1844,25 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     }
   };
 
-  // Non-blocking live connectivity test across all 3 delivery channels from THIS host
+  // Non-blocking live connectivity test for Cloudflare Worker + Telegram relay
   const handleTestAllChannels = async (req: ApiV1Request, res: Response) => {
     const cfg = loadAppSecurityConfig(db);
     const b = (req.body || {}) as Record<string, unknown>;
     const candidateUrl = typeof b.fcmWorkerUrl === 'string' && b.fcmWorkerUrl.trim() ? b.fcmWorkerUrl.trim() : cfg.fcmWorkerUrl;
     const candidateSecret = typeof b.fcmWorkerSecret === 'string' && b.fcmWorkerSecret.trim() ? b.fcmWorkerSecret.trim() : cfg.fcmWorkerSecret;
 
-    const testDirect = async () => {
-      const started = Date.now();
-      try {
-        const resp = await fetch('https://fcm.googleapis.com/', {
-          method: 'GET',
-          signal: AbortSignal.timeout(5000),
-        });
-        const latencyMs = Date.now() - started;
-        // HTTP 403/451 usually means sanction/geo-block; 404/405/401/200 means TCP+TLS reached Google FCM!
-        const blocked = resp.status === 403 || resp.status === 451;
-        return {
-          reachable: !blocked,
-          status: resp.status,
-          latencyMs,
-          error: blocked ? `دسترسی از این سرور محدود/مسدود است (HTTP ${resp.status})` : '',
-        };
-      } catch (err) {
-        return {
-          reachable: false,
-          status: 0,
-          latencyMs: Date.now() - started,
-          error: err instanceof Error ? err.message : 'عدم اتصال به fcm.googleapis.com',
-        };
-      }
+    const healthUrl = deriveWorkerHealthUrl(candidateUrl);
+    let worker = {
+      configured: false,
+      ok: false,
+      latencyMs: 0,
+      fcmV1Ready: false,
+      telegramReady: false,
+      hasDefaultTelegramChatId: false,
+      error: 'آدرس Cloudflare Worker ثبت نشده است.',
     };
 
-    const testWorker = async () => {
-      const healthUrl = deriveWorkerHealthUrl(candidateUrl);
-      if (!healthUrl) {
-        return { configured: false, ok: false, latencyMs: 0, fcmV1Ready: false, fcmLegacyReady: false, telegramReady: false, error: 'آدرس ورکر ثبت نشده است.' };
-      }
+    if (healthUrl) {
       const started = Date.now();
       try {
         const resp = await fetch(healthUrl, {
@@ -1907,46 +1873,45 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
         const latencyMs = Date.now() - started;
         const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
         if (!resp.ok || data.ok === false) {
-          return {
+          worker = {
             configured: true,
             ok: false,
             latencyMs,
             fcmV1Ready: false,
-            fcmLegacyReady: false,
             telegramReady: false,
+            hasDefaultTelegramChatId: false,
             error: String(data.error || `HTTP ${resp.status}`),
           };
+        } else {
+          worker = {
+            configured: true,
+            ok: true,
+            latencyMs,
+            fcmV1Ready: Boolean(data.fcmV1Ready),
+            telegramReady: Boolean(data.telegramReady),
+            hasDefaultTelegramChatId: Boolean(data.hasDefaultTelegramChatId),
+            error: '',
+          };
         }
-        return {
-          configured: true,
-          ok: true,
-          latencyMs,
-          fcmV1Ready: Boolean(data.fcmV1Ready),
-          fcmLegacyReady: Boolean(data.fcmLegacyReady),
-          telegramReady: Boolean(data.telegramReady),
-          error: '',
-        };
       } catch (err) {
-        return {
+        worker = {
           configured: true,
           ok: false,
           latencyMs: Date.now() - started,
           fcmV1Ready: false,
-          fcmLegacyReady: false,
           telegramReady: false,
+          hasDefaultTelegramChatId: false,
           error: err instanceof Error ? err.message : 'تایم‌اوت در اتصال به ورکر',
         };
       }
-    };
+    }
 
-    const [direct, worker] = await Promise.all([testDirect(), testWorker()]);
     res.json({
       ok: true,
-      direct,
       worker,
       telegram: {
         enabled: cfg.telegramRelayEnabled,
-        hasChatId: Boolean(cfg.telegramChatId),
+        hasChatId: Boolean(cfg.telegramChatId) || worker.hasDefaultTelegramChatId,
         workerReady: worker.telegramReady,
       },
     });
@@ -1985,151 +1950,102 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     const cfg = loadAppSecurityConfig(db);
     const deliveryMode: PushDeliveryMode = cfg.fcmDeliveryMode;
     const workerUrl = validateWorkerRelayUrl(cfg.fcmWorkerUrl);
-    const tokens = cfg.fcmEnabled
-      ? (db.prepare('SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500').all() as Array<{ push_token: string }>).map(
-          (t) => t.push_token
-        )
-      : [];
+    const sendTelegram = deliveryMode === 'telegram' || cfg.telegramRelayEnabled;
+    const tokens =
+      deliveryMode === 'worker'
+        ? (db.prepare('SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500').all() as Array<{ push_token: string }>).map(
+            (t) => t.push_token
+          )
+        : [];
 
     const channelResults = {
-      direct: { attempted: false, ok: false, sent: 0, latencyMs: 0, error: '' },
-      worker: { attempted: false, ok: false, sent: 0, batches: 0, latencyMs: 0, error: '' },
+      worker: { attempted: false, ok: false, sent: 0, failed: 0, batches: 0, latencyMs: 0, error: '' },
       telegram: { attempted: false, ok: false, sent: 0, error: '' },
       inApp: { ok: true },
     };
 
-    const runDirectFcm = async (): Promise<boolean> => {
-      if (!cfg.fcmEnabled || !cfg.fcmLegacyServerKey || tokens.length === 0) return false;
-      channelResults.direct.attempted = true;
-      const started = Date.now();
-      try {
-        const resp = await fetch('https://fcm.googleapis.com/fcm/send', {
-          method: 'POST',
-          headers: {
-            Authorization: `key=${cfg.fcmLegacyServerKey}`,
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            registration_ids: tokens,
-            notification: { title, body },
-            data: { linkUrl },
-          }),
-          signal: AbortSignal.timeout(5000),
-        });
-        channelResults.direct.latencyMs = Date.now() - started;
-        if (resp.ok) {
-          channelResults.direct.ok = true;
-          channelResults.direct.sent = tokens.length;
-          return true;
-        }
-        channelResults.direct.error = `HTTP ${resp.status}`;
-      } catch (err) {
-        channelResults.direct.latencyMs = Date.now() - started;
-        channelResults.direct.error = err instanceof Error ? err.message : 'Direct FCM error';
-      }
-      return false;
-    };
-
-    // Chunks tokens into batches of 40 so Cloudflare Workers free plan (50 subrequests/invocation) NEVER fails!
-    const runWorkerRelay = async (includeFcmTokens: boolean, includeTelegram: boolean): Promise<boolean> => {
+    if (sendTelegram || tokens.length > 0 || workerUrl) {
       if (!workerUrl) {
-        if (includeFcmTokens) {
-          channelResults.worker.attempted = true;
-          channelResults.worker.error = 'آدرس Cloudflare Worker تنظیم نشده است.';
-        }
-        if (includeTelegram) {
+        channelResults.worker.attempted = true;
+        channelResults.worker.error = 'آدرس Cloudflare Worker تنظیم نشده است.';
+        if (sendTelegram) {
           channelResults.telegram.attempted = true;
-          channelResults.telegram.error = 'برای ارسال تلگرام از سرور ایران، آدرس Worker لازم است.';
-        }
-        return false;
-      }
-
-      const chunks: string[][] = [];
-      if (includeFcmTokens && tokens.length > 0) {
-        for (let i = 0; i < tokens.length; i += 40) {
-          chunks.push(tokens.slice(i, i + 40));
+          channelResults.telegram.error = 'ارسال تلگرام به‌صورت پیش‌فرض از Cloudflare Worker انجام می‌شود — آدرس Worker را ثبت کنید.';
         }
       } else {
-        chunks.push([]);
-      }
-
-      if (includeFcmTokens) channelResults.worker.attempted = true;
-      if (includeTelegram) channelResults.telegram.attempted = true;
-
-      const started = Date.now();
-      let sentTotal = 0;
-      let batchesOk = 0;
-      let firstErr = '';
-
-      for (let i = 0; i < chunks.length; i++) {
-        try {
-          const resp = await fetch(workerUrl, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Worker-Secret': cfg.fcmWorkerSecret,
-            },
-            body: JSON.stringify({
-              title,
-              body,
-              linkUrl,
-              projectId: cfg.fcmProjectId,
-              tokens: chunks[i],
-              telegram: {
-                enabled: includeTelegram && i === 0,
-                chatId: cfg.telegramChatId,
-              },
-            }),
-            signal: AbortSignal.timeout(8000),
-          });
-          const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
-          if (resp.ok && data.ok !== false) {
-            batchesOk++;
-            sentTotal += Number(data.sent || 0);
-            if (includeTelegram && i === 0) {
-              const tgSent = Number(data.telegramSent || 0);
-              channelResults.telegram.sent = tgSent;
-              channelResults.telegram.ok = tgSent > 0;
-              if (data.telegramError) channelResults.telegram.error = String(data.telegramError);
-            }
-          } else {
-            if (!firstErr) firstErr = String(data.error || `Worker HTTP ${resp.status}`);
-          }
-        } catch (err) {
-          if (!firstErr) firstErr = err instanceof Error ? err.message : 'Worker timeout';
-          break; // fail fast without hanging host
+        const chunks: string[][] = [];
+        if (tokens.length > 0) {
+          for (let i = 0; i < tokens.length; i += 40) chunks.push(tokens.slice(i, i + 40));
+        } else {
+          chunks.push([]);
         }
-      }
-
-      channelResults.worker.latencyMs = Date.now() - started;
-      channelResults.worker.batches = batchesOk;
-      channelResults.worker.sent = sentTotal;
-      channelResults.worker.ok = batchesOk > 0 && !firstErr;
-      channelResults.worker.error = firstErr;
-      if (includeTelegram && !channelResults.telegram.ok && !channelResults.telegram.error && firstErr) {
-        channelResults.telegram.error = firstErr;
-      }
-      return channelResults.worker.ok || channelResults.telegram.ok;
-    };
-
-    if (deliveryMode === 'direct') {
-      await runDirectFcm();
-    } else if (deliveryMode === 'worker') {
-      await runWorkerRelay(cfg.fcmEnabled, cfg.telegramRelayEnabled);
-    } else if (deliveryMode === 'telegram') {
-      await runWorkerRelay(false, true);
-    } else {
-      // 'auto' cascade: Direct Google FCM -> fallback to Cloudflare Worker (40/batch) + optional Telegram
-      const directOk = await runDirectFcm();
-      const needWorkerFcm = cfg.fcmEnabled && !directOk && tokens.length > 0;
-      if (needWorkerFcm || cfg.telegramRelayEnabled) {
-        await runWorkerRelay(needWorkerFcm, cfg.telegramRelayEnabled);
+        channelResults.worker.attempted = true;
+        if (sendTelegram) channelResults.telegram.attempted = true;
+        const started = Date.now();
+        let sentTotal = 0;
+        let failedTotal = 0;
+        let batchesOk = 0;
+        let firstErr = '';
+        for (let i = 0; i < chunks.length; i++) {
+          try {
+            const resp = await fetch(workerUrl, {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                'X-Worker-Secret': cfg.fcmWorkerSecret,
+              },
+              body: JSON.stringify({
+                title,
+                body,
+                linkUrl,
+                tokens: chunks[i],
+                telegram: {
+                  enabled: sendTelegram && i === 0,
+                  chatId: cfg.telegramChatId,
+                },
+              }),
+              signal: AbortSignal.timeout(8000),
+            });
+            const data = (await resp.json().catch(() => ({}))) as Record<string, unknown>;
+            if (resp.ok && data.ok !== false) {
+              batchesOk++;
+              sentTotal += Number(data.sent || 0);
+              failedTotal += Number(data.failed || 0);
+              const errs = Array.isArray(data.errors) ? data.errors : [];
+              if (errs.length > 0 && !firstErr) firstErr = String(errs[0]);
+              if (sendTelegram && i === 0) {
+                const tgSent = Number(data.telegramSent || 0);
+                channelResults.telegram.sent = tgSent;
+                channelResults.telegram.ok = tgSent > 0;
+                if (data.telegramError) {
+                  channelResults.telegram.error = String(data.telegramError);
+                } else if (tgSent === 0) {
+                  channelResults.telegram.error = 'TELEGRAM_BOT_TOKEN یا Chat ID در Cloudflare Worker تنظیم نشده است.';
+                }
+              }
+            } else {
+              firstErr = String(data.error || `Worker HTTP ${resp.status}`);
+              if (sendTelegram && i === 0) channelResults.telegram.error = firstErr;
+              break;
+            }
+          } catch (err) {
+            firstErr = err instanceof Error ? err.message : 'Worker timeout';
+            if (sendTelegram && i === 0) channelResults.telegram.error = firstErr;
+            break;
+          }
+        }
+        channelResults.worker.latencyMs = Date.now() - started;
+        channelResults.worker.batches = batchesOk;
+        channelResults.worker.sent = sentTotal;
+        channelResults.worker.failed = failedTotal;
+        channelResults.worker.ok = batchesOk > 0 && !firstErr;
+        channelResults.worker.error = firstErr;
       }
     }
 
-    const fcmSent = channelResults.direct.sent + channelResults.worker.sent;
+    const fcmSent = channelResults.worker.sent;
     const telegramSent = channelResults.telegram.sent;
-    const relayError = channelResults.worker.error || channelResults.telegram.error || channelResults.direct.error;
+    const relayError = channelResults.worker.error || channelResults.telegram.error;
 
     const info = db
       .prepare(

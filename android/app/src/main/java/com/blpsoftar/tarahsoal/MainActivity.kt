@@ -117,6 +117,7 @@ import com.blpsoftar.tarahsoal.data.AppNotificationItem
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.TarrahRepository
 import com.blpsoftar.tarahsoal.notifications.NotificationPollingWorker
+import com.blpsoftar.tarahsoal.notifications.TarahMessagingService
 import androidx.compose.runtime.LaunchedEffect
 import com.blpsoftar.tarahsoal.ui.components.AnimatedGradientSurface
 import com.blpsoftar.tarahsoal.ui.components.ImageAuthHolder
@@ -137,6 +138,13 @@ import com.blpsoftar.tarahsoal.ui.screens.PublicBankScreen
 import com.blpsoftar.tarahsoal.ui.screens.SettingsScreen
 import com.blpsoftar.tarahsoal.ui.theme.EduColors
 import com.blpsoftar.tarahsoal.ui.theme.TarahSoalTheme
+import android.provider.Settings
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -235,21 +243,52 @@ private fun PureNativeShell(
     var lastBackPressMs by remember { mutableLongStateOf(0L) }
     val forceUpdatePolicy by repository.forceUpdatePolicy.collectAsState()
     var notifications by remember { mutableStateOf<List<AppNotificationItem>>(emptyList()) }
+    var unreadCount by remember { mutableIntStateOf(0) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var notifPermissionGranted by remember { mutableStateOf(NotificationPollingWorker.hasNotificationPermission(context)) }
+    val lifecycleOwner = LocalLifecycleOwner.current
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
-        onResult = {}
+        onResult = { granted ->
+            notifPermissionGranted = granted && NotificationPollingWorker.hasNotificationPermission(context)
+        }
     )
+
+    suspend fun syncNotifications(notifyLatestOnFirstRun: Boolean = true) {
+        repository.fetchNotifications().onSuccess { list ->
+            notifications = list
+            NotificationPollingWorker.processIncomingNotifications(
+                context = context,
+                list = list,
+                notifyLatestOnFirstRun = notifyLatestOnFirstRun
+            )
+            unreadCount = NotificationPollingWorker.getUnreadCount(context, list)
+        }
+    }
 
     LaunchedEffect(activeExamId) {
         onStatusBarDarkIconsChange(activeExamId != null)
     }
 
-    LaunchedEffect(session.baseUrl, session.isLoggedIn) {
+    DisposableEffect(lifecycleOwner, session.isLoggedIn) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME && session.isLoggedIn) {
+                notifPermissionGranted = NotificationPollingWorker.hasNotificationPermission(context)
+                NotificationPollingWorker.pollNow(context)
+                scope.launch { syncNotifications(notifyLatestOnFirstRun = true) }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(session.baseUrl, session.isLoggedIn, session.user?.id) {
         repository.pingHealth()
         if (session.isLoggedIn) {
             NotificationPollingWorker.schedule(context)
+            NotificationPollingWorker.pollNow(context)
+            TarahMessagingService.syncCurrentToken(context, repository, session.user?.id.orEmpty())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 val granted = ContextCompat.checkSelfPermission(
                     context,
@@ -259,9 +298,11 @@ private fun PureNativeShell(
                     notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 }
             }
-            repository.fetchNotifications().onSuccess { list ->
-                notifications = list
-                NotificationPollingWorker.markSeenFromForeground(context, list)
+            notifPermissionGranted = NotificationPollingWorker.hasNotificationPermission(context)
+            syncNotifications(notifyLatestOnFirstRun = true)
+            while (true) {
+                delay(30_000L)
+                syncNotifications(notifyLatestOnFirstRun = true)
             }
         }
     }
@@ -523,19 +564,18 @@ private fun PureNativeShell(
                                 onClick = {
                                     showNotificationsDialog = true
                                     scope.launch {
-                                        repository.fetchNotifications().onSuccess {
-                                            notifications = it
-                                            NotificationPollingWorker.markSeenFromForeground(context, it)
-                                        }
+                                        syncNotifications(notifyLatestOnFirstRun = false)
+                                        NotificationPollingWorker.markAllRead(context, notifications)
+                                        unreadCount = 0
                                     }
                                 }
                             ) {
                                 Box {
                                     Icon(Icons.Rounded.Notifications, contentDescription = "اعلان‌ها", tint = Color.White)
-                                    if (notifications.isNotEmpty()) {
+                                    if (unreadCount > 0) {
                                         Box(
                                             modifier = Modifier
-                                                .size(8.dp)
+                                                .size(9.dp)
                                                 .align(Alignment.TopEnd)
                                                 .clip(CircleShape)
                                                 .background(Color(0xFFFACC15))
@@ -651,33 +691,72 @@ private fun PureNativeShell(
             icon = { Icon(Icons.Rounded.Notifications, null, tint = MaterialTheme.colorScheme.primary) },
             title = { Text("اعلان‌های طراح سوال", fontWeight = FontWeight.Bold) },
             text = {
-                if (notifications.isEmpty()) {
-                    Text("در حال حاضر اعلان جدیدی وجود ندارد.", style = MaterialTheme.typography.bodyMedium)
-                } else {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        items(notifications) { item ->
-                            Surface(
-                                shape = RoundedCornerShape(12.dp),
-                                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                    Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                    Text(item.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                    if (item.linkUrl.startsWith("http://") || item.linkUrl.startsWith("https://")) {
-                                        TextButton(
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.linkUrl)))
-                                                }
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (!notifPermissionGranted) {
+                        Surface(
+                            shape = RoundedCornerShape(12.dp),
+                            color = EduColors.Terracotta.copy(alpha = 0.12f),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    "اجازه نمایش اعلان در تنظیمات گوشی غیرفعال است.",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = EduColors.Terracotta,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                TextButton(
+                                    onClick = {
+                                        runCatching {
+                                            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
                                             }
-                                        ) { Text("مشاهده لینک") }
+                                            context.startActivity(intent)
+                                        }
+                                    }
+                                ) { Text("فعال‌سازی اعلان در تنظیمات گوشی") }
+                            }
+                        }
+                    }
+                    if (notifications.isEmpty()) {
+                        Text("در حال حاضر اعلان جدیدی وجود ندارد.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(notifications) { item ->
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(item.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                        if (item.linkUrl.startsWith("http://") || item.linkUrl.startsWith("https://")) {
+                                            TextButton(
+                                                onClick = {
+                                                    runCatching {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.linkUrl)))
+                                                    }
+                                                }
+                                            ) { Text("مشاهده لینک") }
+                                        }
                                     }
                                 }
                             }
                         }
                     }
                 }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        scope.launch {
+                            syncNotifications(notifyLatestOnFirstRun = false)
+                            NotificationPollingWorker.markAllRead(context, notifications)
+                            unreadCount = 0
+                        }
+                    }
+                ) { Text("بروزرسانی") }
             },
             confirmButton = {
                 TextButton(onClick = { showNotificationsDialog = false }) { Text("بستن") }

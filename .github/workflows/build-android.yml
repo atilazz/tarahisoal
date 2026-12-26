@@ -38,7 +38,7 @@ jobs:
         id: meta
         run: |
           VERSION=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -n1)
-          if [ -z "$VERSION" ]; then VERSION="0.107.0"; fi
+          if [ -z "$VERSION" ]; then VERSION="0.109.0"; fi
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Detected Android version: v$VERSION"
 
@@ -77,6 +77,26 @@ jobs:
           echo "keystore_path=$RUNNER_TEMP/tarahsoal-release.jks" >> "$GITHUB_OUTPUT"
           echo "Keystore decoded and verified for alias '$KEY_ALIAS'."
 
+      - name: Configure Firebase google-services.json (if secret provided)
+        env:
+          GOOGLE_SERVICE_SECRET: ${{ secrets.Google_Service }}
+          GOOGLE_SERVICES_JSON_ALT: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          RAW="${GOOGLE_SERVICE_SECRET:-$GOOGLE_SERVICES_JSON_ALT}"
+          if [ -z "${RAW// }" ]; then
+            echo "::warning::No Google_Service / GOOGLE_SERVICES_JSON secret found. Building APK without FCM push support."
+            exit 0
+          fi
+          TRIMMED=$(printf '%s' "$RAW" | sed 's/^[[:space:]]*//')
+          if [[ "$TRIMMED" == \{* ]]; then
+            printf '%s' "$RAW" > app/google-services.json
+          else
+            CLEAN_B64=$(printf '%s' "$RAW" | tr -d '[:space:]')
+            printf '%s' "$CLEAN_B64" | base64 -d > app/google-services.json
+          fi
+          python3 -c "import json; d=json.load(open('app/google-services.json')); assert 'project_info' in d and 'client' in d, 'Invalid google-services.json structure'; print('Verified Firebase project:', d['project_info'].get('project_id', 'unknown'))"
+          echo "::notice::FCM_SERVICE_ACCOUNT_JSON must be placed in Cloudflare Worker Secrets (not inside the Android APK)."
+
       - name: Build Signed Release APK
         env:
           ANDROID_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
@@ -102,9 +122,9 @@ jobs:
             "$APKSIGNER" verify --verbose --print-certs "$TARGET"
           fi
 
-      - name: Remove temporary keystore
+      - name: Remove temporary secrets
         if: always()
-        run: rm -f "$RUNNER_TEMP/tarahsoal-release.jks"
+        run: rm -f "$RUNNER_TEMP/tarahsoal-release.jks" app/google-services.json
 
       - name: Upload Signed APK Artifact
         uses: actions/upload-artifact@v4

@@ -13,14 +13,13 @@ import {
   Send,
   ShieldCheck,
   Smartphone,
-  XCircle,
 } from 'lucide-react';
 import { apiJson } from '../utils/authClient';
 import { toPersianDigits } from '../utils/mixedTextHelpers';
 import { CLOUDFLARE_WORKER_SOURCE, downloadCloudflareWorkerScript } from '../utils/cloudflareWorkerTemplate';
 import { TELEGRAM_SERVERLESS_SOURCE, downloadTelegramServerlessScript } from '../utils/telegramServerlessTemplate';
 
-type PushDeliveryMode = 'auto' | 'direct' | 'worker' | 'telegram';
+type PushDeliveryMode = 'worker' | 'telegram';
 
 interface AppConfigState {
   minAndroidVersionCode: number;
@@ -31,12 +30,9 @@ interface AppConfigState {
   requireAppSignature: boolean;
   onlyOfficialAppId: boolean;
   hasAppSignatureSecret: boolean;
-  fcmEnabled: boolean;
   fcmDeliveryMode: PushDeliveryMode;
   fcmWorkerUrl: string;
   hasFcmWorkerSecret: boolean;
-  fcmProjectId: string;
-  hasFcmServerKey: boolean;
   telegramRelayEnabled: boolean;
   telegramChatId: string;
   registeredDevices: number;
@@ -44,22 +40,20 @@ interface AppConfigState {
 
 interface ChannelsTestResult {
   ok: boolean;
-  direct: { reachable: boolean; status: number; latencyMs: number; error: string };
   worker: {
     configured: boolean;
     ok: boolean;
     latencyMs: number;
-    fcmV1Ready: boolean;
-    fcmLegacyReady: boolean;
+    fcmV1Ready?: boolean;
     telegramReady: boolean;
+    hasDefaultTelegramChatId?: boolean;
     error: string;
   };
   telegram: { enabled: boolean; hasChatId: boolean; workerReady: boolean };
 }
 
 interface SendChannelResults {
-  direct: { attempted: boolean; ok: boolean; sent: number; latencyMs: number; error: string };
-  worker: { attempted: boolean; ok: boolean; sent: number; batches: number; latencyMs: number; error: string };
+  worker: { attempted: boolean; ok: boolean; sent: number; failed?: number; batches: number; latencyMs: number; error: string };
   telegram: { attempted: boolean; ok: boolean; sent: number; error: string };
   inApp: { ok: boolean };
 }
@@ -82,26 +76,22 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 107,
+    latestAndroidVersionCode: 109,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
     requireAppSignature: false,
     onlyOfficialAppId: false,
     hasAppSignatureSecret: false,
-    fcmEnabled: false,
-    fcmDeliveryMode: 'auto',
+    fcmDeliveryMode: 'worker',
     fcmWorkerUrl: '',
     hasFcmWorkerSecret: false,
-    fcmProjectId: '',
-    hasFcmServerKey: false,
-    telegramRelayEnabled: false,
+    telegramRelayEnabled: true,
     telegramChatId: '',
     registeredDevices: 0,
   });
   const [newSecret, setNewSecret] = useState('');
   const [newWorkerSecret, setNewWorkerSecret] = useState('');
-  const [newFcmKey, setNewFcmKey] = useState('');
   const [testingChannels, setTestingChannels] = useState(false);
   const [channelsTest, setChannelsTest] = useState<ChannelsTestResult | null>(null);
   const [lastSendReport, setLastSendReport] = useState<SendChannelResults | null>(null);
@@ -168,11 +158,13 @@ export const AdminMobileAppPanel: React.FC = () => {
       });
       setChannelsTest(res);
       const summary: string[] = [];
-      summary.push(res.direct.reachable ? 'گوگل مستقیم باز است' : 'گوگل مستقیم محدود/بسته است');
       if (res.worker.configured) {
         summary.push(res.worker.ok ? 'کلودفلر ورکر آنلاین' : 'کلودفلر ورکر خطا داد');
+        summary.push(res.telegram.workerReady ? 'توکن تلگرام آماده' : 'توکن تلگرام روی ورکر تنظیم نشده');
+      } else {
+        summary.push('آدرس کلودفلر ورکر ثبت نشده');
       }
-      showToast(res.direct.reachable || res.worker.ok ? 'ok' : 'err', summary.join(' • '));
+      showToast(res.worker.ok ? 'ok' : 'err', summary.join(' • '));
     } catch (e) {
       showToast('err', e instanceof Error ? e.message : 'خطا در تست مسیرهای ارسال');
     } finally {
@@ -185,22 +177,19 @@ export const AdminMobileAppPanel: React.FC = () => {
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 107,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 109,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),
         requireAppSignature: cfg.requireAppSignature,
         onlyOfficialAppId: cfg.onlyOfficialAppId,
-        fcmEnabled: cfg.fcmEnabled,
         fcmDeliveryMode: cfg.fcmDeliveryMode,
         fcmWorkerUrl: cfg.fcmWorkerUrl.trim(),
-        fcmProjectId: cfg.fcmProjectId.trim(),
         telegramRelayEnabled: cfg.telegramRelayEnabled,
         telegramChatId: cfg.telegramChatId.trim(),
       };
       if (newSecret.trim()) payload.appSignatureSecret = newSecret.trim();
       if (newWorkerSecret.trim()) payload.fcmWorkerSecret = newWorkerSecret.trim();
-      if (newFcmKey.trim()) payload.fcmLegacyServerKey = newFcmKey.trim();
 
       await apiJson('/api/admin/app-config', {
         method: 'PUT',
@@ -208,8 +197,7 @@ export const AdminMobileAppPanel: React.FC = () => {
       });
       setNewSecret('');
       setNewWorkerSecret('');
-      setNewFcmKey('');
-      showToast('ok', 'تنظیمات نسخه، امنیت API و مسیرهای ارسال اعلان ذخیره شد.');
+      showToast('ok', 'تنظیمات نسخه، امنیت API، Cloudflare Worker و تلگرام ذخیره شد.');
       await loadAll();
     } catch (e) {
       showToast('err', e instanceof Error ? e.message : 'خطا در ذخیره تنظیمات');
@@ -248,7 +236,7 @@ export const AdminMobileAppPanel: React.FC = () => {
       setNotifLink('');
       const fcmCount = res?.fcmSent ?? 0;
       const tgCount = res?.telegramSent ?? 0;
-      const parts: string[] = ['اعلان در سرور ثبت شد'];
+      const parts: string[] = ['اعلان ثبت شد'];
       if (fcmCount > 0) parts.push(`FCM: ${toPersianDigits(String(fcmCount))} دستگاه`);
       if (tgCount > 0) parts.push('تلگرام ارسال شد');
       if (res?.relayError) parts.push(`هشدار: ${res.relayError}`);
@@ -440,19 +428,19 @@ export const AdminMobileAppPanel: React.FC = () => {
         </div>
       </section>
 
-      {/* 3. Push Notification Settings (All 3 Channels + Live Probe) */}
+      {/* 3. Notification Delivery via Cloudflare Worker & Telegram */}
       <section className="rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center">
+            <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center">
               <Bell className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-[var(--ui-text)]">مدیریت ۳ مسیر ارسال اعلان (مستقیم + کلودفلر ورکر + تلگرام سرورلس)</h3>
+              <h3 className="font-bold text-sm text-[var(--ui-text)]">ارسال نوتیفیکیشن با Cloudflare Worker (FCM v1 + تلگرام)</h3>
               <p className="text-xs text-[var(--ui-text-muted)]">
                 دستگاه‌های ثبت‌شده FCM: <strong>{toPersianDigits(String(cfg.registeredDevices))}</strong>
                 {' • '}
-                دسته‌بندی ۴۰تایی و تایم‌اوت کوتاه بدون هنگ سرور
+                ارسال آنی حتی وقتی اپ بسته است (دسته‌های ۴۰تایی) + تلگرام روی کلودفلر
               </p>
             </div>
           </div>
@@ -464,7 +452,7 @@ export const AdminMobileAppPanel: React.FC = () => {
               className="inline-flex items-center gap-1.5 rounded-xl border border-sky-300 bg-sky-50 hover:bg-sky-100 text-sky-900 px-3 py-2 text-xs font-bold disabled:opacity-60 cursor-pointer"
             >
               {testingChannels ? <Loader2 className="w-4 h-4 animate-spin" /> : <Activity className="w-4 h-4" />}
-              تست زنده همه مسیرها
+              تست زنده کلودفلر و تلگرام
             </button>
             <button
               type="button"
@@ -478,83 +466,67 @@ export const AdminMobileAppPanel: React.FC = () => {
           </div>
         </div>
 
-        {/* Live 3-Channel Diagnostic Cards */}
+        {/* Live 2-Channel Diagnostic Cards */}
         {channelsTest && (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs">
             <div
               className={`rounded-xl border p-3 ${
-                channelsTest.direct.reachable
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}
-            >
-              <div className="font-bold flex items-center gap-1.5">
-                {channelsTest.direct.reachable ? <CheckCircle2 className="w-4 h-4 text-emerald-600" /> : <XCircle className="w-4 h-4 text-rose-600" />}
-                ۱. اتصال مستقیم Google FCM
-              </div>
-              <div className="mt-1 opacity-90 text-[11px]">
-                {channelsTest.direct.reachable
-                  ? `باز و در دسترس (${toPersianDigits(String(channelsTest.direct.latencyMs))}ms • HTTP ${channelsTest.direct.status})`
-                  : channelsTest.direct.error || 'مسدود یا تایم‌اوت'}
-              </div>
-            </div>
-
-            <div
-              className={`rounded-xl border p-3 ${
-                channelsTest.worker.ok
+                channelsTest.worker.ok && channelsTest.worker.fcmV1Ready
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
                   : channelsTest.worker.configured
-                    ? 'bg-rose-50 border-rose-200 text-rose-900'
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
                     : 'bg-slate-50 border-slate-200 text-slate-700'
               }`}
             >
               <div className="font-bold flex items-center gap-1.5">
-                {channelsTest.worker.ok ? (
+                {channelsTest.worker.ok && channelsTest.worker.fcmV1Ready ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 ) : (
                   <Cloud className="w-4 h-4 opacity-70" />
                 )}
-                ۲. رله Cloudflare Worker
+                ۱. رله Cloudflare Worker (FCM HTTP v1)
               </div>
               <div className="mt-1 opacity-90 text-[11px]">
                 {channelsTest.worker.ok
-                  ? `آنلاین (${toPersianDigits(String(channelsTest.worker.latencyMs))}ms) • FCM v1: ${channelsTest.worker.fcmV1Ready ? 'بله' : 'خیر'}`
+                  ? `متصل (${toPersianDigits(String(channelsTest.worker.latencyMs))}ms) • FCM v1: ${channelsTest.worker.fcmV1Ready ? 'آماده' : 'FCM_SERVICE_ACCOUNT_JSON در Secrets ورکر نیست'}`
                   : channelsTest.worker.error || 'تنظیم نشده'}
               </div>
             </div>
 
             <div
               className={`rounded-xl border p-3 ${
-                channelsTest.telegram.workerReady
+                channelsTest.telegram.workerReady && channelsTest.telegram.hasChatId
                   ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-slate-50 border-slate-200 text-slate-700'
+                  : 'bg-amber-50 border-amber-200 text-amber-900'
               }`}
             >
               <div className="font-bold flex items-center gap-1.5">
-                {channelsTest.telegram.workerReady ? (
+                {channelsTest.telegram.workerReady && channelsTest.telegram.hasChatId ? (
                   <CheckCircle2 className="w-4 h-4 text-emerald-600" />
                 ) : (
                   <Send className="w-4 h-4 opacity-70" />
                 )}
-                ۳. تلگرام / Serverless Bot
+                ۲. تلگرام (از طریق Cloudflare Worker)
               </div>
               <div className="mt-1 opacity-90 text-[11px]">
-                {channelsTest.telegram.workerReady
-                  ? 'آماده ارسال همزمان از ورکر'
-                  : 'قابل استفاده با فایل آماده Telegram Serverless'}
+                {!channelsTest.telegram.enabled
+                  ? 'تیک ارسال همزمان به تلگرام خاموش است'
+                  : !channelsTest.telegram.workerReady
+                    ? 'TELEGRAM_BOT_TOKEN در Secrets کلودفلر ورکر تنظیم نشده'
+                    : !channelsTest.telegram.hasChatId
+                      ? 'Telegram Chat ID خالی است'
+                      : 'آماده ارسال آنی از طریق Cloudflare Worker'}
               </div>
             </div>
           </div>
         )}
 
-        {/* 4 Delivery Modes */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        {/* 2 Delivery Modes */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
           {(
             [
-              ['auto', 'خودکار (پیشنهادی)', 'مستقیم ← ورکر ۴۰تایی ← تلگرام'],
-              ['direct', 'فقط مستقیم Google', 'مناسب سرور بدون تحریم'],
-              ['worker', 'فقط Cloudflare Worker', 'مناسب سرور ایران (بسته ۴۰تایی)'],
-              ['telegram', 'فقط تلگرام', 'ارسال به کانال/گروه از ورکر'],
+              ['worker', 'Cloudflare Worker (پیش‌فرض)', 'اعلان درون‌برنامه‌ای + تلگرام از طریق کلودفلر'],
+              ['telegram', 'فقط تلگرام (روی Cloudflare Worker)', 'ارسال مستقیم پیام به کانال/گروه از کلودفلر'],
             ] as Array<[PushDeliveryMode, string, string]>
           ).map(([mode, title, sub]) => (
             <button
@@ -573,32 +545,21 @@ export const AdminMobileAppPanel: React.FC = () => {
           ))}
         </div>
 
-        <div className="flex flex-wrap gap-x-6 gap-y-2">
-          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={cfg.fcmEnabled}
-              onChange={(e) => setCfg({ ...cfg, fcmEnabled: e.target.checked })}
-              className="w-4 h-4 accent-amber-600"
-            />
-            ارسال پوش نوتیفیکیشن اپلیکیشن (FCM)
-          </label>
-          <label className="flex items-center gap-2.5 text-sm cursor-pointer">
-            <input
-              type="checkbox"
-              checked={cfg.telegramRelayEnabled}
-              onChange={(e) => setCfg({ ...cfg, telegramRelayEnabled: e.target.checked })}
-              className="w-4 h-4 accent-sky-600"
-            />
-            انتشار همزمان در کانال/گروه تلگرام
-          </label>
-        </div>
+        <label className="flex items-center gap-2.5 text-sm cursor-pointer">
+          <input
+            type="checkbox"
+            checked={cfg.telegramRelayEnabled}
+            onChange={(e) => setCfg({ ...cfg, telegramRelayEnabled: e.target.checked })}
+            className="w-4 h-4 accent-sky-600"
+          />
+          فعال‌سازی انتشار همزمان در کانال/گروه تلگرام (پیش‌فرض روی Cloudflare Worker)
+        </label>
 
-        {/* Ready-to-use scripts for Option 2 (Cloudflare Worker) & Option 3 (Telegram Serverless) */}
+        {/* Ready-to-use scripts for Cloudflare Worker & Telegram Serverless */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
           <div className="rounded-xl border border-sky-200 bg-sky-50/40 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-sky-900">مسیر ۲: کد آماده Cloudflare Worker</span>
+              <span className="text-xs font-bold text-sky-900">تنظیمات رله Cloudflare Worker</span>
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -662,7 +623,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
           <div className="rounded-xl border border-indigo-200 bg-indigo-50/40 p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-bold text-indigo-900">مسیر ۳: ربات Telegram Serverless</span>
+              <span className="text-xs font-bold text-indigo-900">تلگرام (از طریق کلودفلر / بات Serverless)</span>
               <div className="flex gap-1.5">
                 <button
                   type="button"
@@ -692,37 +653,9 @@ export const AdminMobileAppPanel: React.FC = () => {
               className="w-full rounded-lg border border-[var(--ui-border)] bg-white px-2.5 py-1.5 text-xs font-mono"
             />
             <p className="text-[11px] text-indigo-900/80 leading-relaxed">
-              کد بالا مستقیم روی زیرساخت تلگرام اجرا می‌شود و با دستور <code dir="ltr">/push عنوان | متن</code> بدون تحریم به FCM و کانال تلگرام ارسال می‌کند.
+              کافی است <code dir="ltr">TELEGRAM_BOT_TOKEN</code> را در Secrets کلودفلر ورکر بگذارید و ربات را ادمین کانال کنید؛ همه پیام‌ها بدون تحریم از طریق کلودفلر ارسال می‌شوند.
             </p>
           </div>
-        </div>
-
-        {/* Direct FCM credentials (used by Option 1 & Auto-Fallback) */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-[var(--ui-text-muted)]">شناسه پروژه Firebase (اختیاری)</span>
-            <input
-              type="text"
-              dir="ltr"
-              value={cfg.fcmProjectId}
-              onChange={(e) => setCfg({ ...cfg, fcmProjectId: e.target.value })}
-              placeholder="tarrah-soal-app"
-              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-xs font-mono"
-            />
-          </label>
-          <label className="space-y-1 text-xs">
-            <span className="font-medium text-[var(--ui-text-muted)]">
-              کلید مستقیم سرور FCM {cfg.hasFcmServerKey ? '(ذخیره شده)' : '(اختیاری — برای مسیر ۱)'}
-            </span>
-            <input
-              type="password"
-              dir="ltr"
-              value={newFcmKey}
-              onChange={(e) => setNewFcmKey(e.target.value)}
-              placeholder={cfg.hasFcmServerKey ? 'برای جایگزینی وارد کنید...' : 'کلید سرور FCM مستقیم'}
-              className="w-full rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-xs font-mono"
-            />
-          </label>
         </div>
       </section>
 
@@ -774,28 +707,10 @@ export const AdminMobileAppPanel: React.FC = () => {
 
         {/* Per-channel live delivery confirmation report */}
         {lastSendReport && (
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-[11px]">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px]">
             <div className="rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-900 p-2.5">
-              <div className="font-bold">زنگوله و پس‌زمینه اپ</div>
-              <div className="mt-0.5">ثبت و آماده دریافت ✅</div>
-            </div>
-            <div
-              className={`rounded-lg border p-2.5 ${
-                lastSendReport.direct.ok
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-                  : lastSendReport.direct.attempted
-                    ? 'border-rose-200 bg-rose-50 text-rose-900'
-                    : 'border-slate-200 bg-slate-50 text-slate-600'
-              }`}
-            >
-              <div className="font-bold">مستقیم Google FCM</div>
-              <div className="mt-0.5">
-                {lastSendReport.direct.ok
-                  ? `موفق (${toPersianDigits(String(lastSendReport.direct.sent))} دستگاه)`
-                  : lastSendReport.direct.attempted
-                    ? lastSendReport.direct.error || 'خطا'
-                    : 'استفاده نشد'}
-              </div>
+              <div className="font-bold">گوشی اندروید (مستقیم از سرور)</div>
+              <div className="mt-0.5">ثبت و آماده دریافت</div>
             </div>
             <div
               className={`rounded-lg border p-2.5 ${
@@ -806,10 +721,10 @@ export const AdminMobileAppPanel: React.FC = () => {
                     : 'border-slate-200 bg-slate-50 text-slate-600'
               }`}
             >
-              <div className="font-bold">Cloudflare Worker</div>
+              <div className="font-bold">Cloudflare Worker → FCM</div>
               <div className="mt-0.5">
                 {lastSendReport.worker.ok
-                  ? `موفق (${toPersianDigits(String(lastSendReport.worker.batches))} بسته • ${toPersianDigits(String(lastSendReport.worker.sent))} دستگاه)`
+                  ? `ارسال شد: ${toPersianDigits(String(lastSendReport.worker.sent))} دستگاه (${toPersianDigits(String(lastSendReport.worker.batches))} دسته)`
                   : lastSendReport.worker.attempted
                     ? lastSendReport.worker.error || 'خطا'
                     : 'استفاده نشد'}
@@ -824,13 +739,13 @@ export const AdminMobileAppPanel: React.FC = () => {
                     : 'border-slate-200 bg-slate-50 text-slate-600'
               }`}
             >
-              <div className="font-bold">کانال/ربات تلگرام</div>
+              <div className="font-bold">تلگرام (از طریق کلودفلر)</div>
               <div className="mt-0.5">
                 {lastSendReport.telegram.ok
-                  ? 'ارسال شد ✅'
+                  ? 'ارسال شد'
                   : lastSendReport.telegram.attempted
                     ? lastSendReport.telegram.error || 'خطا'
-                    : 'استفاده نشد'}
+                    : 'تیک تلگرام خاموش است'}
               </div>
             </div>
           </div>

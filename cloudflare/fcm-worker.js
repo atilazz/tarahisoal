@@ -164,7 +164,7 @@ async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl }) {
                 android: {
                   priority: 'HIGH',
                   notification: {
-                    channel_id: 'tarahsoal_announcements',
+                    channel_id: 'tarahsoal_announcements_v2',
                     sound: 'default',
                   },
                 },
@@ -221,28 +221,37 @@ async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl }) {
 async function sendViaTelegram(env, { chatId, title, body, linkUrl }) {
   const token = String(env.TELEGRAM_BOT_TOKEN || '').trim();
   const target = String(chatId || env.TELEGRAM_CHAT_ID || '').trim();
-  if (!token || !target) return { sent: 0, error: '' };
+  if (!token) {
+    return { sent: 0, error: 'TELEGRAM_BOT_TOKEN در Secrets کلودفلر ورکر تنظیم نشده است.' };
+  }
+  if (!target) {
+    return { sent: 0, error: 'Telegram Chat ID در پنل ادمین یا Secrets ورکر خالی است.' };
+  }
 
   let text = `🔔 ${title}\n\n${body}`;
   if (linkUrl) {
     text += `\n\n🔗 ${linkUrl}`;
   }
 
-  const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      chat_id: target,
-      text: text.slice(0, 4000),
-      disable_web_page_preview: false,
-    }),
-  });
+  try {
+    const resp = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        chat_id: target,
+        text: text.slice(0, 4000),
+        disable_web_page_preview: false,
+      }),
+    });
 
-  if (!resp.ok) {
-    const errText = await resp.text();
-    return { sent: 0, error: `Telegram ${resp.status}: ${errText.slice(0, 150)}` };
+    if (!resp.ok) {
+      const errText = await resp.text();
+      return { sent: 0, error: `Telegram ${resp.status}: ${errText.slice(0, 150)}` };
+    }
+    return { sent: 1, error: '' };
+  } catch (err) {
+    return { sent: 0, error: `خطای اتصال به تلگرام: ${String(err?.message || err).slice(0, 120)}` };
   }
-  return { sent: 1, error: '' };
 }
 
 export default {
@@ -297,7 +306,7 @@ export default {
         return jsonResponse({ ok: false, error: 'title and body are required.' }, 400);
       }
 
-      let fcmResult = { sent: 0, failed: 0, mode: 'none', errors: [] };
+      let fcmResult = { sent: 0, failed: 0, mode: sendTelegram ? 'telegram_only' : 'none', errors: [] };
       if (tokens.length > 0) {
         try {
           if (sa) {
@@ -314,7 +323,7 @@ export default {
               sent: 0,
               failed: 0,
               mode: 'unconfigured',
-              errors: ['No FCM credentials set in Worker secrets.'],
+              errors: ['FCM_SERVICE_ACCOUNT_JSON در Secrets کلودفلر ورکر تنظیم نشده است.'],
             };
           }
         } catch (err) {
@@ -329,7 +338,7 @@ export default {
 
       let telegramSent = 0;
       let telegramError = '';
-      if (sendTelegram && telegramReady) {
+      if (sendTelegram) {
         const tgRes = await sendViaTelegram(env, {
           chatId: telegramChatId,
           title,

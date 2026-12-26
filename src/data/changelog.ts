@@ -10,6 +10,44 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.109.0',
+    date: '1405/10/05',
+    titleFa: 'فعال‌سازی کامل Firebase FCM HTTP v1 از طریق Cloudflare Worker (اعلان آنی حتی با اپ بسته)',
+    titleEn: 'Enabled Full Firebase FCM HTTP v1 via Cloudflare Worker (Instant Closed-App Push)',
+    itemsFa: [
+      'افزودن کامل Firebase Cloud Messaging SDK و سرویس TarahMessagingService به اپلیکیشن اندروید با پشتیبانی خودکار از سکرت Google_Service در GitHub Actions',
+      'ثبت خودکار توکن دستگاه در سرور پس از ورود و دریافت اعلان با اولویت بالا (صدا، لرزش و کانال tarahsoal_announcements_v2) حتی زمانی که برنامه کاملاً بسته است',
+      'ارسال دسته‌ای ۴۰تایی توکن‌ها از سرور به رله Cloudflare Worker و ارسال نهایی به Firebase FCM HTTP v1 (بدون تماس مستقیم سرور ایران با گوگل)',
+      'نمایش مجدد آمار دستگاه‌های ثبت‌شده FCM، وضعیت آمادگی FCM_SERVICE_ACCOUNT_JSON در تست زنده Worker و نگهداری WorkManager و تلگرام روی کلودفلر به‌عنوان مسیرهای مکمل',
+    ],
+    itemsEn: [
+      'Integrated Firebase Cloud Messaging SDK and TarahMessagingService in Android with automatic Google_Service secret decoding in GitHub Actions',
+      'Added automatic FCM device token sync on login and high-priority heads-up push delivery (tarahsoal_announcements_v2) even when the app is completely closed',
+      'Enabled 40-token batch relay from backend to Cloudflare Worker to Firebase FCM HTTP v1 while keeping direct Google FCM removed from the Iranian server',
+      'Restored registered FCM device count, live Worker fcmV1Ready readiness probe, and kept WorkManager polling plus Telegram via Worker as complementary channels',
+    ],
+    tags: ['android', 'web', 'ci', 'ui'],
+  },
+  {
+    version: '0.108.0',
+    date: '1405/10/05',
+    titleFa: 'حذف کامل Direct FCM، پیش‌فرض Cloudflare Worker و تلگرام روی کلودفلر و ارتقای اعلان زنده گوشی اندروید',
+    titleEn: 'Removed Direct FCM, Defaulted to Cloudflare Worker & Telegram via Worker, Upgraded Live Android Notifications',
+    itemsFa: [
+      'حذف کامل مسیر مستقیم Google FCM و فیلدهای اضافی آن (Legacy Server Key / Project ID) از پنل مدیر وب، PHP و API',
+      'انتخاب پیش‌فرض Cloudflare Worker برای همه ارسال‌ها و مسیریابی پیش‌فرض پیام‌های تلگرام از طریق Cloudflare Worker با نمایش خطای دقیق در صورت نبود TELEGRAM_BOT_TOKEN یا Chat ID',
+      'بازطراحی گزارش ارسال و تست زنده به ۲ کارت شفاف (رله Cloudflare Worker و تلگرام روی کلودفلر) و جایگزینی KPI گمراه‌کننده FCM با وضعیت Worker',
+      'ارتقای موتور دریافت اعلان اندروید (NotificationPollingWorker) با بررسی فوری هنگام باز شدن/بازگشت به برنامه (ON_RESUME)، چک دوره‌ای ۳۰ ثانیه‌ای هنگام باز بودن اپ، اعلان با صدا/لرزش و نمایش بج خوانده‌نشده و دکمه تنظیمات مجوز اعلان',
+    ],
+    itemsEn: [
+      'Completely removed Direct Google FCM and legacy credential fields from Web Admin, PHP Admin, and backend APIs',
+      'Set Cloudflare Worker as the default relay and routed Telegram messages through Cloudflare Worker with explicit actionable errors when token/chatId is missing',
+      'Simplified live diagnostics and send reports to clean Cloudflare Worker & Telegram cards and replaced misleading FCM device counter',
+      'Upgraded Android direct notification engine with instant ON_RESUME + 30s foreground polling, high-priority heads-up alerts with sound/vibration, unread badge, and notification permission warning',
+    ],
+    tags: ['web', 'android', 'ui'],
+  },
+  {
     version: '0.107.0',
     date: '1405/10/05',
     titleFa: 'رفع فوری خطای 500 و حالت آفلاین اپ، ارتقای خودکار دیتابیس و افزودن تب «اپلیکیشن و نوتیفیکیشن» در پنل مدیر PHP',

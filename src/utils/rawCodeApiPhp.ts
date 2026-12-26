@@ -207,20 +207,17 @@ function api_validate_worker_url(string $raw): string {
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 107,
+        'latestAndroidVersionCode' => 109,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
         'requireAppSignature' => false,
         'onlyOfficialAppId' => false,
         'appSignatureSecret' => '',
-        'fcmEnabled' => false,
-        'fcmDeliveryMode' => 'auto',
+        'fcmDeliveryMode' => 'worker',
         'fcmWorkerUrl' => '',
         'fcmWorkerSecret' => '',
-        'fcmLegacyServerKey' => '',
-        'fcmProjectId' => '',
-        'telegramRelayEnabled' => false,
+        'telegramRelayEnabled' => true,
         'telegramChatId' => '',
     ];
     try {
@@ -571,7 +568,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.107.0',
+        'appVersion' => 'v0.109.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -718,6 +715,38 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.109.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'فعال‌سازی کامل Firebase FCM HTTP v1 از طریق Cloudflare Worker (اعلان آنی با اپ بسته)',
+                'titleEn' => 'Enabled full Firebase FCM HTTP v1 via Cloudflare Worker (instant closed-app push)',
+                'itemsFa' => [
+                    'افزودن Firebase Cloud Messaging و سرویس TarahMessagingService در اندروید با پشتیبانی از سکرت Google_Service در GitHub Actions',
+                    'ثبت خودکار توکن دستگاه و دریافت اعلان با اولویت بالا (کانال tarahsoal_announcements_v2) حتی وقتی برنامه کاملاً بسته است',
+                    'ارسال دسته‌ای ۴۰تایی توکن‌ها از سرور به Cloudflare Worker و سپس Firebase FCM HTTP v1 بدون تماس مستقیم سرور ایران با گوگل',
+                ],
+                'itemsEn' => [
+                    'Added Firebase Cloud Messaging & TarahMessagingService in Android with automatic Google_Service secret handling in GitHub Actions',
+                    'Synced device FCM tokens automatically and enabled high-priority push delivery (tarahsoal_announcements_v2) even when app is closed',
+                    'Enabled 40-token batch relay to Cloudflare Worker and Firebase FCM HTTP v1 with no direct Google calls from the server',
+                ],
+            ],
+            [
+                'version' => '0.108.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'حذف کامل Direct FCM، پیش‌فرض Cloudflare Worker و تلگرام روی کلودفلر و ارتقای اعلان زنده گوشی',
+                'titleEn' => 'Removed Direct FCM, defaulted to Cloudflare Worker + Telegram via Worker, upgraded Android live notifications',
+                'itemsFa' => [
+                    'حذف کامل مسیر مستقیم Google FCM و تنظیمات قدیمی آن از پنل مدیر و API',
+                    'پیش‌فرض کردن Cloudflare Worker برای رله و ارسال تلگرام از طریق کلودفلر با پیام خطای شفاف',
+                    'ارتقای دریافت اعلان اندروید با چک فوری ON_RESUME، چک ۳۰ ثانیه‌ای هنگام باز بودن اپ، صدا/لرزش و نمایش بج خوانده‌نشده',
+                ],
+                'itemsEn' => [
+                    'Completely removed Direct Google FCM and legacy credential fields from admin panel and API',
+                    'Defaulted relay and Telegram delivery to Cloudflare Worker with explicit actionable error reporting',
+                    'Upgraded Android direct notification polling with ON_RESUME + 30s foreground checks, sound/vibration, and unread badge',
+                ],
+            ],
             [
                 'version' => '0.107.0',
                 'date' => '1405/10/05',
@@ -1564,7 +1593,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.107.0',
+                'serverVersion' => 'v0.109.0',
             ],
         ]);
     }
@@ -2036,12 +2065,9 @@ if ($route === '/admin/app-config' && $isAdmin) {
                 'requireAppSignature' => !empty($appCfg['requireAppSignature']),
                 'onlyOfficialAppId' => !empty($appCfg['onlyOfficialAppId']),
                 'hasAppSignatureSecret' => trim((string)$appCfg['appSignatureSecret']) !== '',
-                'fcmEnabled' => !empty($appCfg['fcmEnabled']),
-                'fcmDeliveryMode' => in_array((string)$appCfg['fcmDeliveryMode'], ['auto', 'direct', 'worker', 'telegram'], true) ? (string)$appCfg['fcmDeliveryMode'] : 'auto',
+                'fcmDeliveryMode' => in_array((string)$appCfg['fcmDeliveryMode'], ['worker', 'telegram'], true) ? (string)$appCfg['fcmDeliveryMode'] : 'worker',
                 'fcmWorkerUrl' => (string)$appCfg['fcmWorkerUrl'],
                 'hasFcmWorkerSecret' => trim((string)$appCfg['fcmWorkerSecret']) !== '',
-                'fcmProjectId' => (string)$appCfg['fcmProjectId'],
-                'hasFcmServerKey' => trim((string)$appCfg['fcmLegacyServerKey']) !== '',
                 'telegramRelayEnabled' => !empty($appCfg['telegramRelayEnabled']),
                 'telegramChatId' => (string)$appCfg['telegramChatId'],
                 'registeredDevices' => $deviceCount,
@@ -2058,8 +2084,7 @@ if ($route === '/admin/app-config' && $isAdmin) {
         if (array_key_exists('requireAppSignature', $b)) api_save_app_config_key($pdo, 'requireAppSignature', !empty($b['requireAppSignature']) ? '1' : '0', $dbDriver);
         if (array_key_exists('onlyOfficialAppId', $b)) api_save_app_config_key($pdo, 'onlyOfficialAppId', !empty($b['onlyOfficialAppId']) ? '1' : '0', $dbDriver);
         if (isset($b['appSignatureSecret']) && trim((string)$b['appSignatureSecret']) !== '') api_save_app_config_key($pdo, 'appSignatureSecret', trim((string)$b['appSignatureSecret']), $dbDriver);
-        if (array_key_exists('fcmEnabled', $b)) api_save_app_config_key($pdo, 'fcmEnabled', !empty($b['fcmEnabled']) ? '1' : '0', $dbDriver);
-        if (isset($b['fcmDeliveryMode']) && in_array((string)$b['fcmDeliveryMode'], ['auto', 'direct', 'worker', 'telegram'], true)) api_save_app_config_key($pdo, 'fcmDeliveryMode', (string)$b['fcmDeliveryMode'], $dbDriver);
+        if (isset($b['fcmDeliveryMode']) && in_array((string)$b['fcmDeliveryMode'], ['worker', 'telegram'], true)) api_save_app_config_key($pdo, 'fcmDeliveryMode', (string)$b['fcmDeliveryMode'], $dbDriver);
         if (array_key_exists('fcmWorkerUrl', $b)) {
             $rawWu = trim((string)$b['fcmWorkerUrl']);
             $validWu = api_validate_worker_url($rawWu);
@@ -2067,8 +2092,6 @@ if ($route === '/admin/app-config' && $isAdmin) {
             api_save_app_config_key($pdo, 'fcmWorkerUrl', $validWu, $dbDriver);
         }
         if (isset($b['fcmWorkerSecret']) && trim((string)$b['fcmWorkerSecret']) !== '') api_save_app_config_key($pdo, 'fcmWorkerSecret', trim((string)$b['fcmWorkerSecret']), $dbDriver);
-        if (isset($b['fcmProjectId'])) api_save_app_config_key($pdo, 'fcmProjectId', trim((string)$b['fcmProjectId']), $dbDriver);
-        if (isset($b['fcmLegacyServerKey']) && trim((string)$b['fcmLegacyServerKey']) !== '') api_save_app_config_key($pdo, 'fcmLegacyServerKey', trim((string)$b['fcmLegacyServerKey']), $dbDriver);
         if (array_key_exists('telegramRelayEnabled', $b)) api_save_app_config_key($pdo, 'telegramRelayEnabled', !empty($b['telegramRelayEnabled']) ? '1' : '0', $dbDriver);
         if (isset($b['telegramChatId'])) api_save_app_config_key($pdo, 'telegramChatId', trim((string)$b['telegramChatId']), $dbDriver);
         api_json_out(['ok' => true, 'saved' => true]);
@@ -2118,41 +2141,19 @@ if ($route === '/admin/app-config/test-worker' && $method === 'POST' && $isAdmin
 
 if ($route === '/admin/app-config/test-channels' && $method === 'POST' && $isAdmin) {
     $b = api_read_json_body();
-    $directRes = ['reachable' => false, 'status' => 0, 'latencyMs' => 0, 'error' => ''];
-    $workerRes = ['configured' => false, 'ok' => false, 'latencyMs' => 0, 'fcmV1Ready' => false, 'fcmLegacyReady' => false, 'telegramReady' => false, 'error' => ''];
+    $workerRes = ['configured' => false, 'ok' => false, 'latencyMs' => 0, 'telegramReady' => false, 'hasDefaultTelegramChatId' => false, 'error' => ''];
 
     if (!function_exists('curl_init')) {
-        $directRes['error'] = 'افزونه cURL روی سرور PHP فعال نیست.';
         $workerRes['error'] = 'افزونه cURL روی سرور PHP فعال نیست.';
     } else {
-        // 1. Direct Google FCM reachability probe (5s timeout)
-        $t0 = microtime(true);
-        $ch1 = curl_init('https://fcm.googleapis.com/');
-        curl_setopt($ch1, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch1, CURLOPT_TIMEOUT, 5);
-        curl_setopt($ch1, CURLOPT_CONNECTTIMEOUT, 4);
-        @curl_exec($ch1);
-        $dCode = (int)curl_getinfo($ch1, CURLINFO_HTTP_CODE);
-        $dErr = curl_error($ch1);
-        curl_close($ch1);
-        $directRes['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
-        $directRes['status'] = $dCode;
-        if ($dCode === 0) {
-            $directRes['error'] = $dErr !== '' ? $dErr : 'عدم اتصال به fcm.googleapis.com';
-        } elseif ($dCode === 403 || $dCode === 451) {
-            $directRes['error'] = 'دسترسی از این سرور محدود/مسدود است (HTTP ' . $dCode . ')';
-        } else {
-            $directRes['reachable'] = true;
-        }
-
-        // 2. Cloudflare Worker probe (6s timeout)
+        // Cloudflare Worker probe (6s timeout)
         $wUrl = trim((string)($b['fcmWorkerUrl'] ?? ''));
         if ($wUrl === '') $wUrl = (string)$appCfg['fcmWorkerUrl'];
         $wSecret = trim((string)($b['fcmWorkerSecret'] ?? ''));
         if ($wSecret === '') $wSecret = (string)$appCfg['fcmWorkerSecret'];
         $validWu = api_validate_worker_url($wUrl);
         if ($validWu === '') {
-            $workerRes['error'] = 'آدرس ورکر ثبت نشده است.';
+            $workerRes['error'] = 'آدرس Cloudflare Worker ثبت نشده است.';
         } else {
             $workerRes['configured'] = true;
             $healthUrl = preg_replace('#/send/?$#i', '/health', $validWu);
@@ -2175,8 +2176,8 @@ if ($route === '/admin/app-config/test-channels' && $method === 'POST' && $isAdm
             if ($wCode >= 200 && $wCode < 300 && is_array($wData) && !empty($wData['ok'])) {
                 $workerRes['ok'] = true;
                 $workerRes['fcmV1Ready'] = !empty($wData['fcmV1Ready']);
-                $workerRes['fcmLegacyReady'] = !empty($wData['fcmLegacyReady']);
                 $workerRes['telegramReady'] = !empty($wData['telegramReady']);
+                $workerRes['hasDefaultTelegramChatId'] = !empty($wData['hasDefaultTelegramChatId']);
             } else {
                 $workerRes['error'] = is_array($wData) && !empty($wData['error']) ? (string)$wData['error'] : ($wErr !== '' ? $wErr : ('HTTP ' . $wCode));
             }
@@ -2185,11 +2186,10 @@ if ($route === '/admin/app-config/test-channels' && $method === 'POST' && $isAdm
 
     api_json_out([
         'ok' => true,
-        'direct' => $directRes,
         'worker' => $workerRes,
         'telegram' => [
             'enabled' => !empty($appCfg['telegramRelayEnabled']),
-            'hasChatId' => trim((string)$appCfg['telegramChatId']) !== '',
+            'hasChatId' => trim((string)$appCfg['telegramChatId']) !== '' || !empty($workerRes['hasDefaultTelegramChatId']),
             'workerReady' => !empty($workerRes['telegramReady']),
         ],
     ]);
@@ -2221,142 +2221,109 @@ if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
     if ($nl !== '' && !preg_match('#^https?://#i', $nl)) $nl = '';
     if ($nt === '' || $nb === '') api_json_out(['ok' => false, 'error' => 'عنوان و متن پیام الزامی است.'], 400);
 
-    $deliveryMode = in_array((string)$appCfg['fcmDeliveryMode'], ['auto', 'direct', 'worker', 'telegram'], true) ? (string)$appCfg['fcmDeliveryMode'] : 'auto';
+    $deliveryMode = in_array((string)$appCfg['fcmDeliveryMode'], ['worker', 'telegram'], true) ? (string)$appCfg['fcmDeliveryMode'] : 'worker';
     $workerUrl = api_validate_worker_url((string)$appCfg['fcmWorkerUrl']);
-    $tokens = !empty($appCfg['fcmEnabled']) ? $pdo->query("SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN) : [];
+    $sendTelegram = ($deliveryMode === 'telegram') || !empty($appCfg['telegramRelayEnabled']);
+    $tokens = [];
+    if ($deliveryMode === 'worker') {
+        try {
+            $tokens = $pdo->query("SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Throwable $eTok) {}
+    }
 
     $channelResults = [
-        'direct' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'latencyMs' => 0, 'error' => ''],
-        'worker' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'batches' => 0, 'latencyMs' => 0, 'error' => ''],
+        'worker' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'failed' => 0, 'batches' => 0, 'latencyMs' => 0, 'error' => ''],
         'telegram' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'error' => ''],
         'inApp' => ['ok' => true],
     ];
 
-    $tryDirect = function () use (&$channelResults, $appCfg, $tokens, $nt, $nb, $nl): bool {
-        if (empty($appCfg['fcmEnabled']) || empty($appCfg['fcmLegacyServerKey']) || empty($tokens) || !function_exists('curl_init')) return false;
-        $channelResults['direct']['attempted'] = true;
-        $t0 = microtime(true);
-        $ch = curl_init('https://fcm.googleapis.com/fcm/send');
-        curl_setopt($ch, CURLOPT_POST, true);
-        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-        curl_setopt($ch, CURLOPT_TIMEOUT, 5);
-        curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
-        curl_setopt($ch, CURLOPT_HTTPHEADER, ['Authorization: key=' . (string)$appCfg['fcmLegacyServerKey'], 'Content-Type: application/json']);
-        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-            'registration_ids' => array_values($tokens),
-            'notification' => ['title' => $nt, 'body' => $nb],
-            'data' => ['linkUrl' => $nl],
-        ], JSON_UNESCAPED_UNICODE));
-        $resp = @curl_exec($ch);
-        $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-        $err = curl_error($ch);
-        curl_close($ch);
-        $channelResults['direct']['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
-        if ($code >= 200 && $code < 300 && $resp) {
-            $channelResults['direct']['ok'] = true;
-            $channelResults['direct']['sent'] = count($tokens);
-            return true;
-        }
-        $channelResults['direct']['error'] = $err !== '' ? $err : ('HTTP ' . $code);
-        return false;
-    };
-
-    // Chunks into batches of 40 tokens to stay under Cloudflare Workers free 50-subrequest limit!
-    $tryWorker = function (bool $includeFcm, bool $includeTg) use (&$channelResults, $workerUrl, $appCfg, $tokens, $nt, $nb, $nl): bool {
+    if ($sendTelegram || !empty($tokens) || $workerUrl !== '') {
         if ($workerUrl === '') {
-            if ($includeFcm) {
-                $channelResults['worker']['attempted'] = true;
-                $channelResults['worker']['error'] = 'آدرس Cloudflare Worker تنظیم نشده است.';
-            }
-            if ($includeTg) {
+            $channelResults['worker']['attempted'] = true;
+            $channelResults['worker']['error'] = 'آدرس Cloudflare Worker تنظیم نشده است.';
+            if ($sendTelegram) {
                 $channelResults['telegram']['attempted'] = true;
-                $channelResults['telegram']['error'] = 'برای ارسال تلگرام از سرور ایران، آدرس Worker لازم است.';
+                $channelResults['telegram']['error'] = 'ارسال تلگرام به‌صورت پیش‌فرض از Cloudflare Worker انجام می‌شود — آدرس Worker را ثبت کنید.';
             }
-            return false;
-        }
-        if (!function_exists('curl_init')) return false;
-        $chunks = ($includeFcm && !empty($tokens)) ? array_chunk(array_values($tokens), 40) : [[]];
-        if ($includeFcm) $channelResults['worker']['attempted'] = true;
-        if ($includeTg) $channelResults['telegram']['attempted'] = true;
-        $t0 = microtime(true);
-        $sentTotal = 0;
-        $batchesOk = 0;
-        $firstErr = '';
-        foreach ($chunks as $idx => $chunk) {
-            $ch = curl_init($workerUrl);
-            curl_setopt($ch, CURLOPT_POST, true);
-            curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
-            curl_setopt($ch, CURLOPT_TIMEOUT, 8);
-            curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
-            curl_setopt($ch, CURLOPT_HTTPHEADER, [
-                'Content-Type: application/json',
-                'X-Worker-Secret: ' . (string)$appCfg['fcmWorkerSecret'],
-            ]);
-            curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-                'title' => $nt,
-                'body' => $nb,
-                'linkUrl' => $nl,
-                'projectId' => (string)$appCfg['fcmProjectId'],
-                'tokens' => $chunk,
-                'telegram' => [
-                    'enabled' => ($includeTg && $idx === 0),
-                    'chatId' => (string)$appCfg['telegramChatId'],
-                ],
-            ], JSON_UNESCAPED_UNICODE));
-            $resp = @curl_exec($ch);
-            $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
-            $curlErr = curl_error($ch);
-            curl_close($ch);
-            $data = $resp ? @json_decode((string)$resp, true) : null;
-            if ($code >= 200 && $code < 300 && is_array($data) && !empty($data['ok'])) {
-                $batchesOk++;
-                $sentTotal += (int)($data['sent'] ?? 0);
-                if ($includeTg && $idx === 0) {
-                    $tgSent = (int)($data['telegramSent'] ?? 0);
-                    $channelResults['telegram']['sent'] = $tgSent;
-                    $channelResults['telegram']['ok'] = $tgSent > 0;
-                    if (!empty($data['telegramError'])) $channelResults['telegram']['error'] = (string)$data['telegramError'];
+        } elseif (!function_exists('curl_init')) {
+            $channelResults['worker']['attempted'] = true;
+            $channelResults['worker']['error'] = 'افزونه cURL روی سرور PHP فعال نیست.';
+        } else {
+            $chunks = !empty($tokens) ? array_chunk(array_values($tokens), 40) : [[]];
+            $channelResults['worker']['attempted'] = true;
+            if ($sendTelegram) $channelResults['telegram']['attempted'] = true;
+            $t0 = microtime(true);
+            $sentTotal = 0;
+            $failedTotal = 0;
+            $batchesOk = 0;
+            $firstErr = '';
+            foreach ($chunks as $idx => $chunk) {
+                $ch = curl_init($workerUrl);
+                curl_setopt($ch, CURLOPT_POST, true);
+                curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+                curl_setopt($ch, CURLOPT_TIMEOUT, 8);
+                curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
+                curl_setopt($ch, CURLOPT_HTTPHEADER, [
+                    'Content-Type: application/json',
+                    'X-Worker-Secret: ' . (string)$appCfg['fcmWorkerSecret'],
+                ]);
+                curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+                    'title' => $nt,
+                    'body' => $nb,
+                    'linkUrl' => $nl,
+                    'tokens' => $chunk,
+                    'telegram' => [
+                        'enabled' => ($sendTelegram && $idx === 0),
+                        'chatId' => (string)$appCfg['telegramChatId'],
+                    ],
+                ], JSON_UNESCAPED_UNICODE));
+                $resp = @curl_exec($ch);
+                $code = (int)curl_getinfo($ch, CURLINFO_HTTP_CODE);
+                $curlErr = curl_error($ch);
+                curl_close($ch);
+                $data = $resp ? @json_decode((string)$resp, true) : null;
+                if ($code >= 200 && $code < 300 && is_array($data) && !empty($data['ok'])) {
+                    $batchesOk++;
+                    $sentTotal += (int)($data['sent'] ?? 0);
+                    $failedTotal += (int)($data['failed'] ?? 0);
+                    if (!empty($data['errors']) && is_array($data['errors']) && $firstErr === '') {
+                        $firstErr = (string)$data['errors'][0];
+                    }
+                    if ($sendTelegram && $idx === 0) {
+                        $tgSent = (int)($data['telegramSent'] ?? 0);
+                        $channelResults['telegram']['sent'] = $tgSent;
+                        $channelResults['telegram']['ok'] = $tgSent > 0;
+                        if (!empty($data['telegramError'])) {
+                            $channelResults['telegram']['error'] = (string)$data['telegramError'];
+                        } elseif ($tgSent === 0) {
+                            $channelResults['telegram']['error'] = 'TELEGRAM_BOT_TOKEN یا Chat ID در Cloudflare Worker تنظیم نشده است.';
+                        }
+                    }
+                } else {
+                    $firstErr = is_array($data) && !empty($data['error']) ? (string)$data['error'] : ($curlErr !== '' ? $curlErr : ('Worker HTTP ' . $code));
+                    if ($sendTelegram && $idx === 0) $channelResults['telegram']['error'] = $firstErr;
+                    break;
                 }
-            } else {
-                $firstErr = is_array($data) && !empty($data['error']) ? (string)$data['error'] : ($curlErr !== '' ? $curlErr : ('Worker HTTP ' . $code));
-                break;
             }
-        }
-        $channelResults['worker']['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
-        $channelResults['worker']['batches'] = $batchesOk;
-        $channelResults['worker']['sent'] = $sentTotal;
-        $channelResults['worker']['ok'] = ($batchesOk > 0 && $firstErr === '');
-        $channelResults['worker']['error'] = $firstErr;
-        if ($includeTg && !$channelResults['telegram']['ok'] && $channelResults['telegram']['error'] === '' && $firstErr !== '') {
-            $channelResults['telegram']['error'] = $firstErr;
-        }
-        return ($channelResults['worker']['ok'] || $channelResults['telegram']['ok']);
-    };
-
-    if ($deliveryMode === 'direct') {
-        $tryDirect();
-    } elseif ($deliveryMode === 'worker') {
-        $tryWorker(!empty($appCfg['fcmEnabled']), !empty($appCfg['telegramRelayEnabled']));
-    } elseif ($deliveryMode === 'telegram') {
-        $tryWorker(false, true);
-    } else {
-        $dOk = $tryDirect();
-        $needWorker = (!empty($appCfg['fcmEnabled']) && !$dOk && !empty($tokens));
-        if ($needWorker || !empty($appCfg['telegramRelayEnabled'])) {
-            $tryWorker($needWorker, !empty($appCfg['telegramRelayEnabled']));
+            $channelResults['worker']['latencyMs'] = (int)round((microtime(true) - $t0) * 1000);
+            $channelResults['worker']['batches'] = $batchesOk;
+            $channelResults['worker']['sent'] = $sentTotal;
+            $channelResults['worker']['failed'] = $failedTotal;
+            $channelResults['worker']['ok'] = ($batchesOk > 0 && $firstErr === '');
+            $channelResults['worker']['error'] = $firstErr;
         }
     }
 
-    $sentCount = (int)$channelResults['direct']['sent'] + (int)$channelResults['worker']['sent'];
+    $fcmSent = (int)$channelResults['worker']['sent'];
     $telegramSent = (int)$channelResults['telegram']['sent'];
-    $relayError = $channelResults['worker']['error'] !== '' ? $channelResults['worker']['error'] : ($channelResults['telegram']['error'] !== '' ? $channelResults['telegram']['error'] : $channelResults['direct']['error']);
+    $relayError = $channelResults['worker']['error'] !== '' ? $channelResults['worker']['error'] : $channelResults['telegram']['error'];
 
     $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by) VALUES (?, ?, ?, ?, ?, ?)")
-        ->execute([$nt, $nb, $nr, $nl, $sentCount, $uid]);
+        ->execute([$nt, $nb, $nr, $nl, $fcmSent, $uid]);
     api_json_out([
         'ok' => true,
         'id' => (string)$pdo->lastInsertId(),
-        'fcmSent' => $sentCount,
+        'fcmSent' => $fcmSent,
         'telegramSent' => $telegramSent,
         'deliveryMode' => $deliveryMode,
         'relayError' => $relayError,
