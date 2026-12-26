@@ -3,11 +3,9 @@ package com.blpsoftar.tarahsoal.notifications
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.blpsoftar.tarahsoal.BuildConfig
-import com.blpsoftar.tarahsoal.MainActivity
 import com.blpsoftar.tarahsoal.R
 import com.blpsoftar.tarahsoal.data.SessionManager
 import com.blpsoftar.tarahsoal.data.TarrahRepository
@@ -77,15 +75,7 @@ class TarahMessagingService : FirebaseMessagingService() {
         val tag = NotificationPollingWorker.buildNotifTag(notificationId, title, body)
         val stableId = NotificationPollingWorker.stableNotifIntId(tag)
 
-        val tapIntent = if (linkUrl.startsWith("https://") || linkUrl.startsWith("http://")) {
-            Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK
-            }
-        } else {
-            Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
-        }
+        val tapIntent = NotificationPollingWorker.buildTapIntent(context, linkUrl)
 
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         val pendingIntent = PendingIntent.getActivity(context, stableId, tapIntent, pendingFlags)

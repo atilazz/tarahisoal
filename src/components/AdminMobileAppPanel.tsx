@@ -86,7 +86,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 110,
+    latestAndroidVersionCode: 112,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -109,7 +109,9 @@ export const AdminMobileAppPanel: React.FC = () => {
   const [notifTitle, setNotifTitle] = useState('');
   const [notifBody, setNotifBody] = useState('');
   const [notifRole, setNotifRole] = useState<'all' | 'teacher' | 'admin'>('all');
+  const [notifActionType, setNotifActionType] = useState<'url' | 'app'>('url');
   const [notifLink, setNotifLink] = useState('');
+  const [notifAppTarget, setNotifAppTarget] = useState('app://dashboard');
   const [history, setHistory] = useState<AppNotificationRow[]>([]);
   const [histQuery, setHistQuery] = useState('');
   const [histRoleFilter, setHistRoleFilter] = useState<'all' | 'teacher' | 'admin' | 'broadcast'>('broadcast');
@@ -193,7 +195,7 @@ export const AdminMobileAppPanel: React.FC = () => {
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 110,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 112,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),
@@ -230,6 +232,7 @@ export const AdminMobileAppPanel: React.FC = () => {
     setSending(true);
     setLastSendReport(null);
     try {
+      const resolvedLinkUrl = notifActionType === 'app' ? notifAppTarget : notifLink.trim();
       const res = await apiJson<{
         ok: boolean;
         fcmSent?: number;
@@ -243,7 +246,7 @@ export const AdminMobileAppPanel: React.FC = () => {
           title: notifTitle.trim(),
           body: notifBody.trim(),
           targetRole: notifRole,
-          linkUrl: notifLink.trim(),
+          linkUrl: resolvedLinkUrl,
         }),
       });
       if (res?.channelResults) setLastSendReport(res.channelResults);
@@ -363,6 +366,28 @@ export const AdminMobileAppPanel: React.FC = () => {
     role === 'all' ? 'همه کاربران' : role === 'teacher' ? 'معلمان' : 'مدیران';
 
   const safeHref = (raw: string) => (/^https?:\/\//i.test(raw.trim()) ? raw.trim() : '');
+  const isInAppTarget = (raw: string) => /^app:\/\//i.test(raw.trim());
+  const inAppTargetLabel = (raw: string): string => {
+    const t = raw.trim().toLowerCase();
+    switch (t) {
+      case 'app://notifications':
+        return 'صندوق اعلان‌ها';
+      case 'app://exams':
+      case 'app://builder':
+        return 'آزمون‌ها و طراح سوال';
+      case 'app://bank':
+        return 'بانک سوالات عمومی';
+      case 'app://colleagues':
+        return 'همکاران و اشتراک‌گذاری';
+      case 'app://plans':
+        return 'پلن و اشتراک';
+      case 'app://settings':
+      case 'app://profile':
+        return 'تنظیمات و پروفایل';
+      default:
+        return 'صفحه اصلی اپلیکیشن';
+    }
+  };
 
   if (loading) {
     return (
@@ -801,14 +826,42 @@ export const AdminMobileAppPanel: React.FC = () => {
             placeholder="متن پیام اعلان..."
             className="md:col-span-3 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
           />
-          <input
-            type="url"
-            dir="ltr"
-            value={notifLink}
-            onChange={(e) => setNotifLink(e.target.value)}
-            placeholder="لینک اختیاری (https://...)"
-            className="md:col-span-2 rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
-          />
+          <div className="md:col-span-2 grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <select
+              value={notifActionType}
+              onChange={(e) => setNotifActionType(e.target.value as 'url' | 'app')}
+              aria-label="مقصد کلیک روی اعلان"
+              className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
+            >
+              <option value="url">مقصد: باز کردن لینک سایت در مرورگر</option>
+              <option value="app">مقصد: باز کردن صفحه داخل اپلیکیشن</option>
+            </select>
+            {notifActionType === 'app' ? (
+              <select
+                value={notifAppTarget}
+                onChange={(e) => setNotifAppTarget(e.target.value)}
+                aria-label="انتخاب صفحه داخل اپلیکیشن"
+                className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
+              >
+                <option value="app://dashboard">صفحه اصلی / داشبورد اپ</option>
+                <option value="app://notifications">صندوق اعلان‌های اپ</option>
+                <option value="app://exams">آزمون‌ها و طراح سوال</option>
+                <option value="app://bank">بانک سوالات عمومی</option>
+                <option value="app://colleagues">همکاران و اشتراک‌گذاری</option>
+                <option value="app://plans">پلن و اشتراک</option>
+                <option value="app://settings">تنظیمات و پروفایل</option>
+              </select>
+            ) : (
+              <input
+                type="url"
+                dir="ltr"
+                value={notifLink}
+                onChange={(e) => setNotifLink(e.target.value)}
+                placeholder="لینک اختیاری (https://...)"
+                className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] px-3 py-2 text-sm"
+              />
+            )}
+          </div>
           <button
             type="button"
             disabled={sending}
@@ -1114,7 +1167,7 @@ export const AdminMobileAppPanel: React.FC = () => {
                       {item.body}
                     </div>
 
-                    {href && (
+                    {href ? (
                       <a
                         href={href}
                         target="_blank"
@@ -1125,7 +1178,12 @@ export const AdminMobileAppPanel: React.FC = () => {
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                         <span>{href}</span>
                       </a>
-                    )}
+                    ) : isInAppTarget(item.linkUrl) ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f3eefe] text-[#5e3fd3] border border-[#d1c1fa] text-xs font-semibold">
+                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                        <span>باز کردن در اپ: {inAppTargetLabel(item.linkUrl)}</span>
+                      </span>
+                    ) : null}
 
                     {/* Channel Delivery Footer + Actions */}
                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ui-border)]">
@@ -1226,7 +1284,7 @@ export const AdminMobileAppPanel: React.FC = () => {
               {selectedNotif.body}
             </div>
 
-            {safeHref(selectedNotif.linkUrl) && (
+            {safeHref(selectedNotif.linkUrl) ? (
               <a
                 href={safeHref(selectedNotif.linkUrl)}
                 target="_blank"
@@ -1237,7 +1295,12 @@ export const AdminMobileAppPanel: React.FC = () => {
                 <ExternalLink className="w-3.5 h-3.5 shrink-0" />
                 <span>{safeHref(selectedNotif.linkUrl)}</span>
               </a>
-            )}
+            ) : isInAppTarget(selectedNotif.linkUrl) ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f3eefe] text-[#5e3fd3] border border-[#d1c1fa] text-xs font-semibold">
+                <Smartphone className="w-3.5 h-3.5 shrink-0" />
+                <span>باز کردن در اپ: {inAppTargetLabel(selectedNotif.linkUrl)}</span>
+              </span>
+            ) : null}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs tabular-nums">
               <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3">

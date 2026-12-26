@@ -29,8 +29,8 @@ android {
         applicationId = "com.blpsoftar.tarahsoal"
         minSdk = 24
         targetSdk = 35
-        versionCode = 111
-        versionName = "0.111.0"
+        versionCode = 112
+        versionName = "0.112.0"
         buildConfigField("boolean", "FCM_CONFIGURED", hasGoogleServicesJson.toString())
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"

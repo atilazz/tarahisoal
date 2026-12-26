@@ -21,8 +21,8 @@ enum class AppSection(val key: String, val isAdminOnly: Boolean = false) {
 }
 
 object ApiConfig {
-    const val APP_VERSION = "0.111.0"
-    const val VERSION_CODE = 111
+    const val APP_VERSION = "0.112.0"
+    const val VERSION_CODE = 112
     const val PACKAGE_ID = "com.blpsoftar.tarahsoal"
     const val STORAGE_FOLDER_NAME = "tarahsaol"
     // Optional HMAC secret matching server admin panel "App API Security" setting

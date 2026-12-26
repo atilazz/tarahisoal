@@ -10,6 +10,25 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.112.0',
+    date: '1405/10/05',
+    titleFa: 'رفع مشکل باز نشدن لینک در ارسال مجدد اعلان و امکان باز کردن صفحات داخل اپلیکیشن',
+    titleEn: 'Fixed Resend Notification Links & Added In-App Destination Targets',
+    itemsFa: [
+      'رفع مشکل پریدن لینک و باز شدن اپ به‌جای سایت در ارسال مجدد نوتیفیکیشن (ارسال شناسه جدید پیش از رله و پشتیبانی کامل linkUrl در WorkManager)',
+      'باز شدن قطعی لینک‌های وب (https://) در مرورگر خارجی گوشی با پرچم CATEGORY_BROWSABLE بدون باز کردن اشتباهی اپلیکیشن',
+      'افزودن گزینه «باز کردن صفحه داخل اپلیکیشن» (app://) در فرم ارسال نوتیفیکیشن پنل وب و PHP برای هدایت مستقیم به بخش‌های داشبورد، اعلان‌ها، طراح سؤال، بانک عمومی، همکاران، اشتراک‌ها و تنظیمات',
+      'جلوگیری از درج لینک‌های داخلی app:// در متن پیام‌های تلگرام و نمایش برچسب خوانای مقصد در تاریخچه اعلان‌ها',
+    ],
+    itemsEn: [
+      'Fixed resend notifications losing their link and opening the app instead of the browser (pre-insert new row ID before Worker relay + honor linkUrl in WorkManager)',
+      'Ensured external https:// links always open cleanly in the phone browser with CATEGORY_BROWSABLE',
+      'Added an in-app destination selector (app://) in React & PHP notification composers to jump straight to dashboard, notifications, builder, public bank, colleagues, plans, or settings',
+      'Skipped appending internal app:// targets to Telegram messages and displayed readable destination badges in notification history',
+    ],
+    tags: ['android', 'web', 'ui'],
+  },
+  {
     version: '0.111.0',
     date: '1405/10/05',
     titleFa: 'رفع کرش بخش همکاران، تم یاسی غنی‌تر، جداسازی db.config.php، تاریخچه تمام‌عرض با نمودار و جلوگیری از اعلان تکراری',

@@ -1,7 +1,7 @@
 # اپلیکیشن اندروید طراح سوال (Kotlin + Jetpack Compose)
 
 - **نام بسته (Application ID)**: `com.blpsoftar.tarahsoal`
-- **نسخه فعلی**: `v0.111.0` (`versionCode = 111`)
+- **نسخه فعلی**: `v0.112.0` (`versionCode = 112`)
 - **الهام طراحی**: تم مدرن **Education App UI** (رنگ اصلی `#517BFE`، مکمل `#334FBB`، هایلایت `#D753F8`، هشدار `#BF694E`)
 - **حالت روز و شب**: قابل تغییر آنی در صفحه ورود و تنظیمات
 - **زبان**: فارسی (`fa` راست‌به‌چپ پیش‌فرض) و انگلیسی (`en` چپ‌به‌راست)
@@ -20,7 +20,7 @@
    - `ANDROID_KEYSTORE_PASSWORD`
    - `ANDROID_KEY_ALIAS` (`tarahsoal`)
    - `ANDROID_KEY_PASSWORD`
-4. هر بار که پروژه با گیت‌هاب سینک شود (یا روی تگ `v0.111.0` پوش شود)، ورک‌فلو `.github/workflows/build-android.yml` به صورت خودکار فایل APK امضاشده با نام `tarahsoal-v0.111.0-release.apk` را می‌سازد و در بخش **Actions → Artifacts** (و برای تگ‌ها در **Releases**) قرار می‌دهد.
+4. هر بار که پروژه با گیت‌هاب سینک شود (یا روی تگ `v0.112.0` پوش شود)، ورک‌فلو `.github/workflows/build-android.yml` به صورت خودکار فایل APK امضاشده با نام `tarahsoal-v0.112.0-release.apk` را می‌سازد و در بخش **Actions → Artifacts** (و برای تگ‌ها در **Releases**) قرار می‌دهد.
 5. در صورت نبودن هر یک از ۴ سکرت یا نادرست بودن رمز/Alias، بیلد متوقف می‌شود تا فقط APK امضاشده و معتبر تولید شود.
 
 ## اتصال به سرور

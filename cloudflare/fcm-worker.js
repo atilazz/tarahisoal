@@ -115,9 +115,13 @@ async function getFcmV1AccessToken(serviceAccount) {
   return cachedAccessToken;
 }
 
-function safeHttpsUrl(url) {
+function safeLinkTarget(url) {
   const s = String(url || '').trim();
-  return /^https?:\/\//i.test(s) ? s.slice(0, 500) : '';
+  if (/^https?:\/\//i.test(s)) return s.slice(0, 500);
+  if (/^app:\/\/(dashboard|home|notifications|exams|builder|bank|colleagues|plans|settings|profile)$/i.test(s)) {
+    return s.toLowerCase();
+  }
+  return '';
 }
 
 function parseServiceAccount(env) {
@@ -249,7 +253,7 @@ async function sendViaTelegram(env, { chatId, title, body, linkUrl }) {
   }
 
   let text = `🔔 ${title}\n\n${body}`;
-  if (linkUrl) {
+  if (linkUrl && /^https?:\/\//i.test(linkUrl)) {
     text += `\n\n🔗 ${linkUrl}`;
   }
 
@@ -315,7 +319,7 @@ export default {
 
       const title = String(payload?.title || '').trim().slice(0, 180);
       const body = String(payload?.body || '').trim().slice(0, 1500);
-      const linkUrl = safeHttpsUrl(payload?.linkUrl);
+      const linkUrl = safeLinkTarget(payload?.linkUrl);
       const notificationId = String(payload?.notificationId || '').trim().slice(0, 64);
       const rawTokens = Array.isArray(payload?.tokens)
         ? payload.tokens.map((t) => String(t || '').trim()).filter(Boolean)

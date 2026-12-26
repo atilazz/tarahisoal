@@ -220,7 +220,7 @@ function api_validate_worker_url(string $raw): string {
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 110,
+        'latestAndroidVersionCode' => 112,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -581,7 +581,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.111.0',
+        'appVersion' => 'v0.112.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -728,6 +728,22 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.112.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'رفع مشکل لینک در ارسال مجدد اعلان و امکان باز کردن صفحات داخل اپلیکیشن',
+                'titleEn' => 'Fixed resend notification links & added in-app destination targets',
+                'itemsFa' => [
+                    'رفع مشکل پریدن لینک و باز شدن اپ به‌جای سایت در ارسال مجدد نوتیفیکیشن',
+                    'باز شدن قطعی لینک‌های وب در مرورگر گوشی و پشتیبانی از باز کردن صفحات داخل اپلیکیشن (app://)',
+                    'عدم درج لینک‌های داخلی app:// در پیام‌های تلگرام و نمایش برچسب مقصد در تاریخچه اعلان‌ها',
+                ],
+                'itemsEn' => [
+                    'Fixed resend notifications losing their link and opening the app instead of the browser',
+                    'Ensured external web links open in the browser and supported in-app app:// screen targets',
+                    'Skipped internal app:// targets in Telegram messages and showed readable destination badges',
+                ],
+            ],
             [
                 'version' => '0.111.0',
                 'date' => '1405/10/05',
@@ -1640,7 +1656,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.111.0',
+                'serverVersion' => 'v0.112.0',
             ],
         ]);
     }
@@ -2280,7 +2296,15 @@ if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
     $nb = trim((string)($b['body'] ?? ''));
     $nr = in_array((string)($b['targetRole'] ?? 'all'), ['all', 'teacher', 'admin'], true) ? (string)$b['targetRole'] : 'all';
     $nl = trim((string)($b['linkUrl'] ?? ''));
-    if ($nl !== '' && !preg_match('#^https?://#i', $nl)) $nl = '';
+    if ($nl !== '') {
+        if (preg_match('#^https?://#i', $nl)) {
+            $nl = substr($nl, 0, 500);
+        } elseif (preg_match('#^app://(dashboard|home|notifications|exams|builder|bank|colleagues|plans|settings|profile)$#i', $nl)) {
+            $nl = strtolower($nl);
+        } else {
+            $nl = '';
+        }
+    }
     if ($nt === '' || $nb === '') api_json_out(['ok' => false, 'error' => 'عنوان و متن پیام الزامی است.'], 400);
 
     $deliveryMode = in_array((string)$appCfg['fcmDeliveryMode'], ['worker', 'telegram'], true) ? (string)$appCfg['fcmDeliveryMode'] : 'worker';

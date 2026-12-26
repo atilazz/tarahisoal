@@ -148,8 +148,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
+    private var pendingOpenTarget by mutableStateOf<String?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        handleIncomingNotificationIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
@@ -213,11 +216,27 @@ class MainActivity : ComponentActivity() {
                             session = current,
                             sessionManager = sessionManager,
                             repository = repository,
+                            pendingOpenTarget = pendingOpenTarget,
+                            onConsumeOpenTarget = { pendingOpenTarget = null },
                             onStatusBarDarkIconsChange = { useDarkStatusBarIcons = it }
                         )
                     }
                 }
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingNotificationIntent(intent)
+    }
+
+    private fun handleIncomingNotificationIntent(intent: Intent?) {
+        val target = intent?.getStringExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET)?.trim().orEmpty()
+        if (NotificationPollingWorker.isInAppTarget(target)) {
+            pendingOpenTarget = target.lowercase()
+            intent?.removeExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET)
         }
     }
 }
@@ -230,6 +249,8 @@ private fun PureNativeShell(
     session: com.blpsoftar.tarahsoal.data.SessionState,
     sessionManager: SessionManager,
     repository: TarrahRepository,
+    pendingOpenTarget: String?,
+    onConsumeOpenTarget: () -> Unit,
     onStatusBarDarkIconsChange: (Boolean) -> Unit
 ) {
     val s = LocalAppStrings.current
@@ -315,6 +336,31 @@ private fun PureNativeShell(
             activeSection = target
         }
         scope.launch { drawerState.close() }
+    }
+
+    fun openNotificationTarget(target: String) {
+        when (target.trim().lowercase()) {
+            "app://notifications" -> {
+                showNotificationsDialog = true
+                scope.launch {
+                    syncNotifications(notifyLatestOnFirstRun = false)
+                    NotificationPollingWorker.markAllRead(context, notifications)
+                    unreadCount = 0
+                }
+            }
+            "app://exams", "app://builder" -> navigateTo(AppSection.BUILDER)
+            "app://bank" -> navigateTo(AppSection.PUBLIC_BANK)
+            "app://colleagues" -> navigateTo(AppSection.COLLEAGUES)
+            "app://plans" -> navigateTo(AppSection.PLANS)
+            "app://settings", "app://profile" -> navigateTo(AppSection.SETTINGS)
+            else -> navigateTo(AppSection.DASHBOARD)
+        }
+    }
+
+    LaunchedEffect(pendingOpenTarget) {
+        val tgt = pendingOpenTarget ?: return@LaunchedEffect
+        openNotificationTarget(tgt)
+        onConsumeOpenTarget()
     }
 
     fun openExam(examId: String) {
@@ -731,14 +777,25 @@ private fun PureNativeShell(
                                     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                         Text(item.title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Text(item.body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                        if (item.linkUrl.startsWith("http://") || item.linkUrl.startsWith("https://")) {
+                                        if (NotificationPollingWorker.isExternalWebUrl(item.linkUrl)) {
                                             TextButton(
                                                 onClick = {
                                                     runCatching {
-                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(item.linkUrl)))
+                                                        context.startActivity(
+                                                            Intent(Intent.ACTION_VIEW, Uri.parse(item.linkUrl.trim())).apply {
+                                                                addCategory(Intent.CATEGORY_BROWSABLE)
+                                                            }
+                                                        )
                                                     }
                                                 }
-                                            ) { Text("مشاهده لینک") }
+                                            ) { Text("مشاهده لینک در مرورگر") }
+                                        } else if (NotificationPollingWorker.isInAppTarget(item.linkUrl)) {
+                                            TextButton(
+                                                onClick = {
+                                                    showNotificationsDialog = false
+                                                    openNotificationTarget(item.linkUrl)
+                                                }
+                                            ) { Text("باز کردن در اپ: ${NotificationPollingWorker.inAppTargetLabel(item.linkUrl)}") }
                                         }
                                     }
                                 }

@@ -3332,6 +3332,29 @@ if ($isAdmin) {
         }
     } catch (Throwable $eMobInit) {}
 }
+function panel_sanitize_notif_target(string $raw): string {
+    $s = trim($raw);
+    if ($s === '') return '';
+    if (preg_match('#^https?://#i', $s)) return substr($s, 0, 500);
+    if (preg_match('#^app://(dashboard|home|notifications|exams|builder|bank|colleagues|plans|settings|profile)$#i', $s)) {
+        return strtolower($s);
+    }
+    return '';
+}
+function panel_notif_target_label(string $raw): string {
+    $t = strtolower(trim($raw));
+    switch ($t) {
+        case 'app://notifications': return 'صندوق اعلان‌ها';
+        case 'app://exams':
+        case 'app://builder': return 'آزمون‌ها و طراح سوال';
+        case 'app://bank': return 'بانک سوالات عمومی';
+        case 'app://colleagues': return 'همکاران و اشتراک‌گذاری';
+        case 'app://plans': return 'پلن و اشتراک';
+        case 'app://settings':
+        case 'app://profile': return 'تنظیمات و پروفایل';
+        default: return 'صفحه اصلی اپلیکیشن';
+    }
+}
 function panel_validate_worker_url(string $raw): string {
     $s = trim($raw);
     if ($s === '') return '';
@@ -3347,7 +3370,7 @@ function panel_validate_worker_url(string $raw): string {
 function panel_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 110,
+        'latestAndroidVersionCode' => 112,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -3933,7 +3956,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($isAdmin && $action === 'admin_save_mobile_config') {
         $tab = 'mobile_app';
         $minV = max(0, (int)($_POST['minAndroidVersionCode'] ?? 1));
-        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 110));
+        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 112));
         panel_save_app_config_key($pdo, 'minAndroidVersionCode', (string)$minV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'latestAndroidVersionCode', (string)$latV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'forceUpdateEnabled', !empty($_POST['forceUpdateEnabled']) ? '1' : '0', $DB_DRIVER);
@@ -4015,8 +4038,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $nt = trim((string)($_POST['notif_title'] ?? ''));
         $nb = trim((string)($_POST['notif_body'] ?? ''));
         $nr = in_array((string)($_POST['notif_role'] ?? 'all'), ['all', 'teacher', 'admin'], true) ? (string)$_POST['notif_role'] : 'all';
-        $nl = trim((string)($_POST['notif_link'] ?? ''));
-        if ($nl !== '' && !preg_match('#^https?://#i', $nl)) $nl = '';
+        $nActType = (string)($_POST['notif_action_type'] ?? 'url');
+        $rawNl = $nActType === 'app'
+            ? (string)($_POST['notif_app_target'] ?? 'app://dashboard')
+            : (string)($_POST['notif_link'] ?? '');
+        $nl = panel_sanitize_notif_target($rawNl);
         if ($nt === '' || $nb === '') {
             $flashErr = 'عنوان و متن نوتیفیکیشن الزامی است.';
         } else {
@@ -4142,7 +4168,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $nt = (string)$oldN['title'];
             $nb = (string)$oldN['body'];
             $nr = in_array((string)$oldN['target_role'], ['all', 'teacher', 'admin'], true) ? (string)$oldN['target_role'] : 'all';
-            $nl = (string)($oldN['link_url'] ?? '');
+            $nl = panel_sanitize_notif_target((string)($oldN['link_url'] ?? ''));
             $mCfg = panel_load_app_config($pdo);
             $activeMode = in_array((string)$mCfg['fcmDeliveryMode'], ['worker', 'telegram'], true) ? (string)$mCfg['fcmDeliveryMode'] : 'worker';
             $workerUrl = panel_validate_worker_url((string)$mCfg['fcmWorkerUrl']);
@@ -4160,6 +4186,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $tokens = array_values(array_unique(array_filter(array_map('strval', $rawToks), function($t){ return trim($t) !== ''; })));
                 } catch (Throwable $eTok) {}
             }
+            $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, fcm_failed, worker_batches, telegram_status, telegram_error, created_by) VALUES (?, ?, ?, ?, 0, 0, 0, 'skipped', '', ?)")
+                ->execute([$nt, $nb, $nr, $nl, (int)$user['id']]);
+            $newResendId = (int)$pdo->lastInsertId();
             $chRes = [
                 'worker' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'failed' => 0, 'batches' => 0, 'latencyMs' => 0, 'error' => ''],
                 'telegram' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'error' => ''],
@@ -4179,7 +4208,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         curl_setopt($ch, CURLOPT_CONNECTTIMEOUT, 4);
                         curl_setopt($ch, CURLOPT_HTTPHEADER, ['Content-Type: application/json', 'X-Worker-Secret: ' . (string)$mCfg['fcmWorkerSecret']]);
                         curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
-                            'notificationId' => (string)$nid,
+                            'notificationId' => (string)$newResendId,
                             'title' => $nt, 'body' => $nb, 'linkUrl' => $nl, 'tokens' => $chunk,
                             'telegram' => ['enabled' => ($sendTg && $idx === 0), 'chatId' => (string)$mCfg['telegramChatId']],
                         ], JSON_UNESCAPED_UNICODE));
@@ -4221,8 +4250,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $tgSentCount = (int)$chRes['telegram']['sent'];
             $tgStatusVal = !empty($chRes['telegram']['attempted']) ? (!empty($chRes['telegram']['ok']) ? 'sent' : 'failed') : 'skipped';
             $tgErrVal = substr((string)$chRes['telegram']['error'], 0, 480);
-            $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, fcm_failed, worker_batches, telegram_status, telegram_error, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
-                ->execute([$nt, $nb, $nr, $nl, $fcmSentCount, $fcmFailedCount, $workerBatchCount, $tgStatusVal, $tgErrVal, (int)$user['id']]);
+            $pdo->prepare("UPDATE app_notifications SET fcm_sent = ?, fcm_failed = ?, worker_batches = ?, telegram_status = ?, telegram_error = ? WHERE id = ?")
+                ->execute([$fcmSentCount, $fcmFailedCount, $workerBatchCount, $tgStatusVal, $tgErrVal, $newResendId]);
             $mobileSendReport = $chRes;
             $flashOk = 'ارسال مجدد اعلان انجام شد (FCM: ' . $fcmSentCount . ' دستگاه' . ($tgSentCount > 0 ? ' • تلگرام: ارسال شد' : '') . ').';
         }
@@ -5432,7 +5461,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.111.0</div>
+      <div class="sb-ver" dir="ltr">v0.112.0</div>
     </div>
   </aside>
 
@@ -7372,9 +7401,11 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
             <?= auth_csrf_field() ?>
             <input type="hidden" name="action" value="admin_send_mobile_notification">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;">
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.111.0"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.112.0"></div>
               <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">گروه هدف</label><select class="inp" name="notif_role"><option value="all">همه کاربران</option><option value="teacher">فقط دبیران</option><option value="admin">فقط مدیران</option></select></div>
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک اختیاری (https://)</label><input class="inp" type="url" dir="ltr" name="notif_link" placeholder="https://ts.azmoongram.ir/"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">مقصد کلیک روی اعلان</label><select class="inp" name="notif_action_type" id="notifActionTypeSel" onchange="var isApp=this.value==='app';document.getElementById('notifUrlWrap').style.display=isApp?'none':'block';document.getElementById('notifAppWrap').style.display=isApp?'block':'none';"><option value="url">باز کردن لینک سایت در مرورگر</option><option value="app">باز کردن صفحه داخل اپلیکیشن</option></select></div>
+              <div id="notifUrlWrap"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک اختیاری (https://)</label><input class="inp" type="url" dir="ltr" name="notif_link" placeholder="https://ts.azmoongram.ir/"></div>
+              <div id="notifAppWrap" style="display:none;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">صفحه مقصد در اپلیکیشن</label><select class="inp" name="notif_app_target"><option value="app://dashboard">صفحه اصلی / داشبورد اپ</option><option value="app://notifications">صندوق اعلان‌های اپ</option><option value="app://exams">آزمون‌ها و طراح سوال</option><option value="app://bank">بانک سوالات عمومی</option><option value="app://colleagues">همکاران و اشتراک‌گذاری</option><option value="app://plans">پلن و اشتراک</option><option value="app://settings">تنظیمات و پروفایل</option></select></div>
             </div>
             <div style="margin-bottom:12px;"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">متن پیام</label><textarea class="inp" name="notif_body" rows="3" required placeholder="توضیحات پیام یا لینک دانلود نسخه جدید..."></textarea></div>
             <button type="submit" class="btn btn-pri" style="padding:10px 20px;">ارسال نوتیفیکیشن</button>
@@ -7544,8 +7575,9 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
               $mnBody = (string)$mn['body'];
               $mnRole = (string)($mn['target_role'] ?? 'all');
               $mnRoleFa = $mnRole === 'all' ? 'همه کاربران' : ($mnRole === 'teacher' ? 'معلمان' : 'مدیران');
-              $mnLink = trim((string)($mn['link_url'] ?? ''));
+              $mnLink = panel_sanitize_notif_target((string)($mn['link_url'] ?? ''));
               $mnSafeLink = preg_match('#^https?://#i', $mnLink) ? $mnLink : '';
+              $mnIsAppLink = (strpos($mnLink, 'app://') === 0);
               $mnFcm = (int)($mn['fcm_sent'] ?? 0);
               $mnFail = (int)($mn['fcm_failed'] ?? 0);
               $mnBatch = (int)($mn['worker_batches'] ?? 0);
@@ -7577,6 +7609,10 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
                   <div>
                     <a href="<?= auth_e($mnSafeLink) ?>" target="_blank" rel="noopener noreferrer" dir="ltr" class="btn btn-soft" style="font-size:11.5px;padding:5px 11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;"><?= auth_icon('external-link', 13) ?><span><?= auth_e($mnSafeLink) ?></span></a>
                   </div>
+                <?php elseif ($mnIsAppLink): ?>
+                  <div>
+                    <span class="nh-chip lilac"><?= auth_icon('smartphone', 13) ?><span>باز کردن در اپ: <?= auth_e(panel_notif_target_label($mnLink)) ?></span></span>
+                  </div>
                 <?php endif; ?>
 
                 <div class="nh-foot">
@@ -7597,7 +7633,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
                       data-body="<?= auth_e($mnBody) ?>"
                       data-role-fa="<?= auth_e($mnRoleFa) ?>"
                       data-date="<?= auth_e($mnDate) ?>"
-                      data-link="<?= auth_e($mnSafeLink) ?>"
+                      data-link="<?= auth_e($mnLink) ?>"
                       data-fcm="<?= $mnFcm ?>"
                       data-fail="<?= $mnFail ?>"
                       data-batch="<?= $mnBatch ?>"
@@ -7709,7 +7745,9 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
               document.getElementById('nhMdTg').textContent = tg === 'sent' ? 'ارسال شد' : (tg === 'failed' ? ('خطا: ' + (tgErr || 'نامشخص')) : 'غیرفعال');
               var lnk = (btn.getAttribute('data-link') || '').trim();
               var lw = document.getElementById('nhMdLinkWrap'), la = document.getElementById('nhMdLink');
-              if (/^https?:\\/\\//i.test(lnk)) { la.href = lnk; la.textContent = lnk; lw.style.display = 'block'; }
+              var appLabels = { 'app://dashboard': 'صفحه اصلی اپلیکیشن', 'app://home': 'صفحه اصلی اپلیکیشن', 'app://notifications': 'صندوق اعلان‌ها', 'app://exams': 'آزمون‌ها و طراح سوال', 'app://builder': 'آزمون‌ها و طراح سوال', 'app://bank': 'بانک سوالات عمومی', 'app://colleagues': 'همکاران و اشتراک‌گذاری', 'app://plans': 'پلن و اشتراک', 'app://settings': 'تنظیمات و پروفایل', 'app://profile': 'تنظیمات و پروفایل' };
+              if (/^https?:\\/\\//i.test(lnk)) { la.href = lnk; la.style.pointerEvents = ''; la.setAttribute('dir', 'ltr'); la.textContent = lnk; lw.style.display = 'block'; }
+              else if (/^app:\\/\\//i.test(lnk)) { la.removeAttribute('href'); la.style.pointerEvents = 'none'; la.setAttribute('dir', 'rtl'); la.textContent = 'باز کردن در اپلیکیشن: ' + (appLabels[lnk.toLowerCase()] || 'صفحه اصلی'); lw.style.display = 'block'; }
               else { lw.style.display = 'none'; }
               if (ov) ov.classList.add('open');
             });

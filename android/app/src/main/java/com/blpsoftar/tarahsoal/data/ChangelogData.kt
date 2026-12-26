@@ -3,6 +3,22 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.112.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "رفع مشکل لینک در ارسال مجدد اعلان و امکان باز کردن صفحات داخل اپلیکیشن",
+            titleEn = "Fixed resend notification links & added in-app screen targets",
+            itemsFa = listOf(
+                "رفع باگ باز شدن اپ به‌جای سایت و پریدن لینک در ارسال مجدد نوتیفیکیشن با استفاده از buildTapIntent مشترک بین FCM و WorkManager",
+                "باز شدن مستقیم لینک‌های https:// در مرورگر خارجی گوشی بدون بازگشت به اپلیکیشن",
+                "پشتیبانی از باز کردن صفحات مشخص داخل اپ (داشبورد، اعلان‌ها، طراح سؤال، بانک عمومی، همکاران، اشتراک‌ها و تنظیمات) با لینک‌های app://"
+            ),
+            itemsEn = listOf(
+                "Fixed resend notifications dropping their link and opening the app by unifying FCM and WorkManager tap intents",
+                "Forced external https:// links to open cleanly in the phone browser via CATEGORY_BROWSABLE",
+                "Added direct routing for in-app app:// notification targets (dashboard, notifications, builder, public bank, colleagues, plans, settings)"
+            )
+        ),
+        ChangelogEntry(
             version = "0.111.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "جلوگیری از اعلان تکراری، رفع خطای همکاران، تم یاسی غنی‌تر و تاریخچه تمام‌عرض با نمودار",

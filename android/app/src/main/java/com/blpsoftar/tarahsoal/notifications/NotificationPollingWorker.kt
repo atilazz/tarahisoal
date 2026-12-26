@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -57,6 +58,7 @@ class NotificationPollingWorker(
 
     companion object {
         const val CHANNEL_ID = "tarahsoal_announcements_v2"
+        const val EXTRA_OPEN_TARGET = "tarahsoal_open_target"
         private const val WORK_NAME = "tarahsoal_notification_poll"
         private const val IMMEDIATE_WORK_NAME = "tarahsoal_notification_poll_now"
         private const val PREFS_NAME = "tarahsoal_notif_prefs"
@@ -65,6 +67,48 @@ class NotificationPollingWorker(
         private const val KEY_SHOWN_KEYS = "shown_notif_dedupe_v1"
         private const val DEDUPE_TTL_MS = 6L * 60L * 60L * 1000L // 6 hours
         private val dedupeLock = Any()
+
+        fun isExternalWebUrl(linkUrl: String): Boolean {
+            val s = linkUrl.trim()
+            return s.startsWith("https://", ignoreCase = true) || s.startsWith("http://", ignoreCase = true)
+        }
+
+        fun isInAppTarget(linkUrl: String): Boolean {
+            return linkUrl.trim().startsWith("app://", ignoreCase = true)
+        }
+
+        fun inAppTargetLabel(linkUrl: String): String = when (linkUrl.trim().lowercase()) {
+            "app://notifications" -> "صندوق اعلان‌ها"
+            "app://exams", "app://builder" -> "آزمون‌ها و طراح سوال"
+            "app://bank" -> "بانک سوالات عمومی"
+            "app://colleagues" -> "همکاران و اشتراک‌گذاری"
+            "app://plans" -> "پلن و اشتراک"
+            "app://settings", "app://profile" -> "تنظیمات و پروفایل"
+            else -> "صفحه اصلی اپلیکیشن"
+        }
+
+        /**
+         * Builds the tap Intent shared by both FCM push and polling notifications:
+         * - http/https opens strictly in an external browser (never intercepted by the app)
+         * - empty or app:// opens MainActivity directly on the requested in-app screen
+         */
+        fun buildTapIntent(context: Context, linkUrl: String): Intent {
+            val clean = linkUrl.trim()
+            if (isExternalWebUrl(clean)) {
+                return Intent(Intent.ACTION_VIEW, Uri.parse(clean)).apply {
+                    addCategory(Intent.CATEGORY_BROWSABLE)
+                    flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                }
+            }
+            return Intent(context, MainActivity::class.java).apply {
+                if (isInAppTarget(clean)) {
+                    putExtra(EXTRA_OPEN_TARGET, clean.lowercase())
+                }
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            }
+        }
 
         /**
          * Atomically checks whether a notification (by numeric ID or title+body signature)
@@ -240,9 +284,7 @@ class NotificationPollingWorker(
 
             val tag = buildNotifTag(item.id, title, body)
             val stableId = stableNotifIntId(tag)
-            val tapIntent = Intent(context, MainActivity::class.java).apply {
-                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-            }
+            val tapIntent = buildTapIntent(context, item.linkUrl)
             val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             val pendingIntent = PendingIntent.getActivity(context, stableId, tapIntent, pendingFlags)
 
