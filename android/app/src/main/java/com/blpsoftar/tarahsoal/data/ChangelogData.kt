@@ -3,6 +3,20 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.113.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "نمایش کارتی فشرده تاریخچه اعلان‌ها و تبدیل تاریخ‌ها به شمسی",
+            titleEn = "Compact notification card grid & Shamsi (Jalali) dates",
+            itemsFa = listOf(
+                "تبدیل تاریخچه اعلان‌های پنل وب و PHP به کارت ویو فشرده و منظم در چند ستون با دکمه‌های هم‌تراز",
+                "تبدیل تمام تاریخ‌های اعلان‌ها، پشتیبان‌ها و آزمون‌ها به تاریخ شمسی با ارقام فارسی در وب، PHP و اندروید"
+            ),
+            itemsEn = listOf(
+                "Redesigned notification history as a compact multi-column card grid in React & PHP panels",
+                "Converted notification, backup, and exam timestamps to Shamsi (Jalali) format with Persian digits across all platforms"
+            )
+        ),
+        ChangelogEntry(
             version = "0.112.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "رفع مشکل لینک در ارسال مجدد اعلان و امکان باز کردن صفحات داخل اپلیکیشن",

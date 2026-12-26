@@ -258,6 +258,31 @@ function auth_today_jalali_full() {
     return trim($dow . ' ' . jalali_digits_fa((string)$jd) . ' ' . ($months[$jm] ?? '') . ' ' . jalali_digits_fa((string)$jy));
 }
 
+if (!function_exists('auth_format_jalali_datetime')) {
+    function auth_format_jalali_datetime($raw, $withTime = true) {
+        $s = trim((string)$raw);
+        if ($s === '') return '—';
+        if (preg_match('/^(\\d{4})[-\\/](\\d{1,2})[-\\/](\\d{1,2})(?:[T\\s]+(\\d{1,2}):(\\d{2}))?/', $s, $m)) {
+            $y = (int)$m[1]; $mo = (int)$m[2]; $d = (int)$m[3];
+            $timePart = ($withTime && isset($m[4]) && $m[4] !== '') ? (' · ' . str_pad((string)(int)$m[4], 2, '0', STR_PAD_LEFT) . ':' . $m[5]) : '';
+            if ($y >= 1300 && $y <= 1599) {
+                return jalali_digits_fa($y . '/' . str_pad((string)$mo, 2, '0', STR_PAD_LEFT) . '/' . str_pad((string)$d, 2, '0', STR_PAD_LEFT) . $timePart);
+            }
+            if ($y >= 1900 && function_exists('gregorian_to_jalali')) {
+                list($jy, $jm, $jd) = gregorian_to_jalali($y, $mo, $d);
+                return jalali_digits_fa($jy . '/' . str_pad((string)$jm, 2, '0', STR_PAD_LEFT) . '/' . str_pad((string)$jd, 2, '0', STR_PAD_LEFT) . $timePart);
+            }
+        }
+        $ts = @strtotime($s);
+        if ($ts !== false && $ts > 0 && function_exists('gregorian_to_jalali')) {
+            list($jy, $jm, $jd) = gregorian_to_jalali((int)date('Y', $ts), (int)date('n', $ts), (int)date('j', $ts));
+            $timePart = $withTime ? (' · ' . date('H:i', $ts)) : '';
+            return jalali_digits_fa($jy . '/' . str_pad((string)$jm, 2, '0', STR_PAD_LEFT) . '/' . str_pad((string)$jd, 2, '0', STR_PAD_LEFT) . $timePart);
+        }
+        return jalali_digits_fa($s);
+    }
+}
+
 function auth_init_schema($pdo, $driver) {
     $authSchemaReady = false;
     try {
@@ -3370,7 +3395,7 @@ function panel_validate_worker_url(string $raw): string {
 function panel_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 112,
+        'latestAndroidVersionCode' => 113,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -3956,7 +3981,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($isAdmin && $action === 'admin_save_mobile_config') {
         $tab = 'mobile_app';
         $minV = max(0, (int)($_POST['minAndroidVersionCode'] ?? 1));
-        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 112));
+        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 113));
         panel_save_app_config_key($pdo, 'minAndroidVersionCode', (string)$minV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'latestAndroidVersionCode', (string)$latV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'forceUpdateEnabled', !empty($_POST['forceUpdateEnabled']) ? '1' : '0', $DB_DRIVER);
@@ -4981,30 +5006,41 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
     .notif-seg { display: inline-flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: var(--ui-surface-muted); border: 1px solid var(--ui-border); }
     .notif-seg button { border: 0; background: transparent; color: var(--ui-text-muted); font-family: inherit; font-size: 11.5px; font-weight: 600; padding: 6px 11px; border-radius: 8px; cursor: pointer; white-space: nowrap; }
     .notif-seg button.active { background: var(--ui-surface); color: var(--ui-text); box-shadow: 0 1px 4px rgba(34,26,56,0.08); }
-    .notif-feed { display: flex; flex-direction: column; gap: 12px; }
+    .notif-feed { display: grid; grid-template-columns: repeat(auto-fill, minmax(295px, 1fr)); gap: 14px; align-items: stretch; }
     .nh-card {
-      width: 100%; border-radius: 18px; border: 1px solid var(--ui-border); background: var(--ui-surface);
-      padding: 16px 18px; box-shadow: var(--ui-card-shadow, none); display: flex; flex-direction: column; gap: 12px;
-      transition: border-color 150ms ease, box-shadow 150ms ease;
+      width: 100%; height: 100%; border-radius: 16px; border: 1px solid var(--ui-border); background: var(--ui-surface);
+      padding: 14px; box-shadow: var(--ui-card-shadow, none); display: flex; flex-direction: column; gap: 10px;
+      transition: border-color 150ms ease, box-shadow 150ms ease, transform 150ms ease; min-width: 0;
     }
-    .nh-card:hover { border-color: #8D71F4; box-shadow: 0 6px 20px rgba(116,85,230,0.08); }
-    .nh-card-head { display: flex; align-items: flex-start; gap: 12px; width: 100%; }
+    .nh-card:hover { border-color: #8D71F4; box-shadow: 0 8px 22px rgba(116,85,230,0.10); transform: translateY(-1px); }
+    .nh-card-head { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; }
     .nh-app-ic {
-      width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0;
+      width: 36px; height: 36px; border-radius: 11px; flex-shrink: 0;
       background: linear-gradient(135deg, #8D71F4 0%, #6F4EE0 55%, #E8844C 100%);
       color: #FFFFFF; display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 6px 16px rgba(111,78,224,0.24);
+      box-shadow: 0 4px 12px rgba(111,78,224,0.22);
     }
     .nh-head-meta { flex: 1; min-width: 0; }
-    .nh-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
-    .nh-app-tag { font-size: 10.5px; font-weight: 700; color: #6F4EE0; letter-spacing: 0.01em; }
+    .nh-title-row { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+    .nh-app-tag { font-size: 10px; font-weight: 700; color: #6F4EE0; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     [data-ui-theme="aurora-dusk"] .nh-app-tag { color: #B7A2FA; }
-    .nh-time { font-size: 11px; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
-    .nh-title { margin: 3px 0 0; font-size: 15px; font-weight: 800; color: var(--ui-text); line-height: 1.45; word-break: break-word; }
-    .nh-body { font-size: 13.5px; line-height: 1.8; color: var(--ui-text); white-space: pre-wrap; word-break: break-word; background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: 13px; padding: 12px 14px; }
-    .nh-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding-top: 2px; }
-    .nh-chips { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; font-size: 11.5px; font-variant-numeric: tabular-nums; }
-    .nh-chip { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 9px; font-weight: 700; border: 1px solid var(--ui-border); background: var(--ui-surface-muted); color: var(--ui-text-muted); white-space: nowrap; }
+    .nh-time { font-size: 10px; color: var(--ui-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; flex-shrink: 0; }
+    .nh-title { margin: 2px 0 0; font-size: 13.5px; font-weight: 800; color: var(--ui-text); line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .nh-body {
+      font-size: 12.5px; line-height: 1.65; color: var(--ui-text); white-space: pre-wrap; word-break: break-word;
+      background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: 11px; padding: 9px 11px;
+      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; min-height: 44px;
+    }
+    .nh-link-wrap { min-width: 0; }
+    .nh-link-btn { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; font-size: 11px; padding: 4px 9px; border-radius: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+    .nh-link-btn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .nh-foot { margin-top: auto; display: flex; flex-direction: column; gap: 9px; padding-top: 8px; border-top: 1px solid var(--ui-border); }
+    .nh-chips { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; font-size: 10.5px; font-variant-numeric: tabular-nums; }
+    .nh-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 7px; font-weight: 700; border: 1px solid var(--ui-border); background: var(--ui-surface-muted); color: var(--ui-text-muted); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .nh-actions { display: flex; align-items: center; gap: 6px; width: 100%; }
+    .nh-actions .btn, .nh-actions form { flex: 1; display: flex; }
+    .nh-actions form .btn { width: 100%; justify-content: center; }
+    .nh-actions .btn { justify-content: center; padding: 6px 8px; font-size: 11px; white-space: nowrap; }
     .nh-chip.ok { background: #ECFDF5; border-color: #A7F3D0; color: #047857; }
     .nh-chip.lilac { background: rgba(141,113,244,0.14); border-color: rgba(141,113,244,0.35); color: #5D3FD3; }
     .nh-chip.err { background: #FEF2F2; border-color: #FECACA; color: #B91C1C; }
@@ -5013,7 +5049,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
     [data-ui-theme="aurora-dusk"] .nh-chip.lilac { background: rgba(183,162,250,0.16); border-color: rgba(183,162,250,0.38); color: #D4C8FC; }
     [data-ui-theme="aurora-dusk"] .nh-chip.err { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.35); color: #FCA5A5; }
     [data-ui-theme="aurora-dusk"] .nh-chip.role { background: rgba(242,160,107,0.16); border-color: rgba(242,160,107,0.38); color: #F7BE94; }
-    @media (max-width: 720px) { .notif-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+    @media (max-width: 720px) { .notif-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .notif-feed { grid-template-columns: 1fr; } }
     .notif-modal-ov { position: fixed; inset: 0; z-index: 99990; display: none; align-items: center; justify-content: center; padding: 16px; background: rgba(15,12,24,0.52); backdrop-filter: blur(4px); }
     .notif-modal-ov.open { display: flex; }
     .notif-modal-card { width: 100%; max-width: 540px; border-radius: 18px; background: var(--ui-surface); border: 1px solid var(--ui-border); color: var(--ui-text); padding: 20px; box-shadow: 0 24px 60px rgba(0,0,0,0.28); }
@@ -5461,7 +5497,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.112.0</div>
+      <div class="sb-ver" dir="ltr">v0.113.0</div>
     </div>
   </aside>
 
@@ -7401,7 +7437,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
             <?= auth_csrf_field() ?>
             <input type="hidden" name="action" value="admin_send_mobile_notification">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;">
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.112.0"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.113.0"></div>
               <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">گروه هدف</label><select class="inp" name="notif_role"><option value="all">همه کاربران</option><option value="teacher">فقط دبیران</option><option value="admin">فقط مدیران</option></select></div>
               <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">مقصد کلیک روی اعلان</label><select class="inp" name="notif_action_type" id="notifActionTypeSel" onchange="var isApp=this.value==='app';document.getElementById('notifUrlWrap').style.display=isApp?'none':'block';document.getElementById('notifAppWrap').style.display=isApp?'block':'none';"><option value="url">باز کردن لینک سایت در مرورگر</option><option value="app">باز کردن صفحه داخل اپلیکیشن</option></select></div>
               <div id="notifUrlWrap"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک اختیاری (https://)</label><input class="inp" type="url" dir="ltr" name="notif_link" placeholder="https://ts.azmoongram.ir/"></div>
@@ -7460,7 +7496,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
             <div>
               <h3>تاریخچه نوتیفیکیشن‌های ارسال‌شده</h3>
               <p style="font-variant-numeric:tabular-nums;">
-                نمایش <b id="nhShownCount"><?= jalali_digits_fa((string)$mStatTotal) ?></b> از <?= jalali_digits_fa((string)$mStatTotal) ?> اعلان · پیش‌نمایش تمام‌عرض شبیه نوتیفیکیشن گوشی
+                نمایش <b id="nhShownCount"><?= jalali_digits_fa((string)$mStatTotal) ?></b> از <?= jalali_digits_fa((string)$mStatTotal) ?> اعلان · نمایش کارتی فشرده
               </p>
             </div>
             <button type="button" class="btn" id="nhResetBtn" style="display:none;padding:6px 12px;font-size:11.5px;">پاک کردن فیلترها</button>
@@ -7515,7 +7551,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
                   $_bt = (int)($_ci['worker_batches'] ?? 0);
                   $_tg = (string)($_ci['telegram_status'] ?? 'skipped');
                   $_tgE = (string)($_ci['telegram_error'] ?? '');
-                  $_dt = (string)($_ci['created_at'] ?? '');
+                  $_dt = auth_format_jalali_datetime((string)($_ci['created_at'] ?? ''));
                   $_tgOk = $_tg === 'sent' ? 1 : 0;
                   $_errCnt = $_fl + ($_tg === 'failed' ? 1 : 0);
                   $_sum = $_f + $_tgOk + $_errCnt;
@@ -7568,7 +7604,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
 
           <div class="notif-feed" id="nhFeed">
             <?php if (empty($mNotifs)): ?>
-              <div style="text-align:center;color:var(--ui-text-muted);padding:34px 16px;border-radius:14px;border:1px dashed var(--ui-border);background:var(--ui-surface-muted);">هنوز نوتیفیکیشنی ارسال نشده است.</div>
+              <div style="grid-column:1 / -1;text-align:center;color:var(--ui-text-muted);padding:34px 16px;border-radius:14px;border:1px dashed var(--ui-border);background:var(--ui-surface-muted);">هنوز نوتیفیکیشنی ارسال نشده است.</div>
             <?php else: foreach ($mNotifs as $mn):
               $mnId = (int)$mn['id'];
               $mnTitle = (string)$mn['title'];
@@ -7584,7 +7620,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
               $mnTg = (string)($mn['telegram_status'] ?? 'skipped');
               $mnTgErr = (string)($mn['telegram_error'] ?? '');
               $mnHasErr = ($mnFail > 0 || $mnTg === 'failed') ? '1' : '0';
-              $mnDate = (string)($mn['created_at'] ?? '');
+              $mnDate = auth_format_jalali_datetime((string)($mn['created_at'] ?? ''));
             ?>
               <article class="nh-card nh-row"
                   data-role="<?= auth_e($mnRole) ?>"
@@ -7593,40 +7629,40 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
                   data-err="<?= $mnHasErr ?>"
                   data-search="<?= auth_e(mb_strtolower($mnTitle . ' ' . $mnBody, 'UTF-8')) ?>">
                 <div class="nh-card-head">
-                  <div class="nh-app-ic" aria-hidden="true"><?= auth_icon('bell', 20) ?></div>
+                  <div class="nh-app-ic" aria-hidden="true"><?= auth_icon('bell', 17) ?></div>
                   <div class="nh-head-meta">
                     <div class="nh-title-row">
-                      <span class="nh-app-tag">طراح سوال · پیش‌نمایش اعلان گوشی</span>
-                      <span class="nh-time" dir="ltr"><?= auth_e($mnDate) ?></span>
+                      <span class="nh-app-tag">طراح سوال</span>
+                      <span class="nh-time" dir="rtl"><?= auth_e($mnDate) ?></span>
                     </div>
-                    <h4 class="nh-title"><?= auth_e($mnTitle) ?></h4>
+                    <h4 class="nh-title" title="<?= auth_e($mnTitle) ?>"><?= auth_e($mnTitle) ?></h4>
                   </div>
                 </div>
 
-                <div class="nh-body"><?= auth_e($mnBody) ?></div>
+                <div class="nh-body" title="<?= auth_e($mnBody) ?>"><?= auth_e($mnBody) ?></div>
 
                 <?php if ($mnSafeLink !== ''): ?>
-                  <div>
-                    <a href="<?= auth_e($mnSafeLink) ?>" target="_blank" rel="noopener noreferrer" dir="ltr" class="btn btn-soft" style="font-size:11.5px;padding:5px 11px;max-width:100%;overflow:hidden;text-overflow:ellipsis;"><?= auth_icon('external-link', 13) ?><span><?= auth_e($mnSafeLink) ?></span></a>
+                  <div class="nh-link-wrap">
+                    <a href="<?= auth_e($mnSafeLink) ?>" target="_blank" rel="noopener noreferrer" dir="ltr" class="btn btn-soft nh-link-btn" title="<?= auth_e($mnSafeLink) ?>"><?= auth_icon('external-link', 12) ?><span><?= auth_e($mnSafeLink) ?></span></a>
                   </div>
                 <?php elseif ($mnIsAppLink): ?>
-                  <div>
-                    <span class="nh-chip lilac"><?= auth_icon('smartphone', 13) ?><span>باز کردن در اپ: <?= auth_e(panel_notif_target_label($mnLink)) ?></span></span>
+                  <div class="nh-link-wrap">
+                    <span class="nh-chip lilac"><?= auth_icon('smartphone', 12) ?><span>اپ: <?= auth_e(panel_notif_target_label($mnLink)) ?></span></span>
                   </div>
                 <?php endif; ?>
 
                 <div class="nh-foot">
                   <div class="nh-chips">
                     <span class="nh-chip role"><?= auth_e($mnRoleFa) ?></span>
-                    <span class="nh-chip <?= $mnFcm > 0 ? 'lilac' : '' ?>">FCM: <?= jalali_digits_fa((string)$mnFcm) ?> موفق</span>
+                    <span class="nh-chip <?= $mnFcm > 0 ? 'lilac' : '' ?>">FCM: <?= jalali_digits_fa((string)$mnFcm) ?></span>
                     <?php if ($mnFail > 0): ?>
-                      <span class="nh-chip err">خطای FCM: <?= jalali_digits_fa((string)$mnFail) ?></span>
+                      <span class="nh-chip err">خطا: <?= jalali_digits_fa((string)$mnFail) ?></span>
                     <?php endif; ?>
-                    <span class="nh-chip <?= $mnTg === 'sent' ? 'ok' : ($mnTg === 'failed' ? 'err' : '') ?>">تلگرام: <?= $mnTg === 'sent' ? 'ارسال شد' : ($mnTg === 'failed' ? 'خطا' : 'خاموش') ?></span>
+                    <span class="nh-chip <?= $mnTg === 'sent' ? 'ok' : ($mnTg === 'failed' ? 'err' : '') ?>">تلگرام: <?= $mnTg === 'sent' ? 'موفق' : ($mnTg === 'failed' ? 'خطا' : 'خاموش') ?></span>
                   </div>
 
-                  <div class="row-actions" style="display:flex;gap:6px;flex-wrap:wrap;">
-                    <button type="button" class="btn" style="padding:6px 11px;font-size:11.5px;"
+                  <div class="nh-actions">
+                    <button type="button" class="btn"
                       data-nh-detail="1"
                       data-id="<?= $mnId ?>"
                       data-title="<?= auth_e($mnTitle) ?>"
@@ -7638,24 +7674,24 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
                       data-fail="<?= $mnFail ?>"
                       data-batch="<?= $mnBatch ?>"
                       data-tg="<?= auth_e($mnTg) ?>"
-                      data-tg-err="<?= auth_e($mnTgErr) ?>"><?= auth_icon('eye', 14) ?><span>جزئیات</span></button>
-                    <form method="post" style="display:inline;" data-confirm-title="ارسال مجدد اعلان؟" data-confirm-desc="این اعلان دوباره از طریق Cloudflare Worker و کانال‌های فعال ارسال خواهد شد." data-confirm-btn="ارسال مجدد">
+                      data-tg-err="<?= auth_e($mnTgErr) ?>"><?= auth_icon('eye', 13) ?><span>جزئیات</span></button>
+                    <form method="post" data-confirm-title="ارسال مجدد اعلان؟" data-confirm-desc="این اعلان دوباره از طریق Cloudflare Worker و کانال‌های فعال ارسال خواهد شد." data-confirm-btn="ارسال مجدد">
                       <?= auth_csrf_field() ?>
                       <input type="hidden" name="action" value="admin_resend_mobile_notification">
                       <input type="hidden" name="notif_id" value="<?= $mnId ?>">
-                      <button type="submit" class="btn btn-pri" style="padding:6px 11px;font-size:11.5px;"><?= auth_icon('upload', 14) ?><span>ارسال مجدد</span></button>
+                      <button type="submit" class="btn btn-pri"><?= auth_icon('upload', 13) ?><span>ارسال مجدد</span></button>
                     </form>
-                    <form method="post" style="display:inline;" data-confirm-title="حذف اعلان از تاریخچه؟" data-confirm-desc="اعلان انتخاب‌شده از تاریخچه و صندوق درون‌برنامه‌ای حذف می‌شود." data-confirm-btn="حذف اعلان">
+                    <form method="post" data-confirm-title="حذف اعلان از تاریخچه؟" data-confirm-desc="اعلان انتخاب‌شده از تاریخچه و صندوق درون‌برنامه‌ای حذف می‌شود." data-confirm-btn="حذف اعلان">
                       <?= auth_csrf_field() ?>
                       <input type="hidden" name="action" value="admin_delete_mobile_notification">
                       <input type="hidden" name="notif_id" value="<?= $mnId ?>">
-                      <button type="submit" class="btn btn-danger" style="padding:6px 11px;font-size:11.5px;"><?= auth_icon('trash', 14) ?><span>حذف</span></button>
+                      <button type="submit" class="btn btn-danger"><?= auth_icon('trash', 13) ?><span>حذف</span></button>
                     </form>
                   </div>
                 </div>
               </article>
             <?php endforeach; endif; ?>
-            <div id="nhEmptyRow" style="display:none;text-align:center;color:var(--ui-text-muted);padding:30px;border-radius:14px;border:1px dashed var(--ui-border);background:var(--ui-surface-muted);">اعلانی با این جستجو یا فیلتر یافت نشد.</div>
+            <div id="nhEmptyRow" style="display:none;grid-column:1 / -1;text-align:center;color:var(--ui-text-muted);padding:30px;border-radius:14px;border:1px dashed var(--ui-border);background:var(--ui-surface-muted);">اعلانی با این جستجو یا فیلتر یافت نشد.</div>
           </div>
         </section>
 

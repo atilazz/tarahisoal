@@ -71,6 +71,7 @@ import com.blpsoftar.tarahsoal.data.ExamDetail
 import com.blpsoftar.tarahsoal.data.ExamSummary
 import com.blpsoftar.tarahsoal.data.OFFICIAL_EXAM_GRADES
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.data.formatJalaliDateTime
 import com.blpsoftar.tarahsoal.data.toPersianDigits
 import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.BuildingCubeLoader
@@ -641,7 +642,7 @@ private fun TargetExamPickerDialog(
                                         val meta = listOf(
                                             ex.courseName,
                                             ex.examGrade.ifBlank { ex.gradeLevel },
-                                            ex.examDate.ifBlank { ex.updatedAt.orEmpty().take(10) },
+                                            ex.examDate.ifBlank { formatJalaliDateTime(ex.updatedAt.orEmpty(), includeTime = false) },
                                             "${toPersianDigits("${ex.questionCount}")} سوال"
                                         ).filter { it.isNotBlank() }.joinToString(" • ")
                                         Text(

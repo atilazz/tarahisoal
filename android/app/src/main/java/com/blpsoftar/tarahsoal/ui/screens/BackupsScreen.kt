@@ -47,6 +47,7 @@ import com.blpsoftar.tarahsoal.data.BackupItem
 import com.blpsoftar.tarahsoal.data.FileStorageHelper
 import com.blpsoftar.tarahsoal.data.SessionState
 import com.blpsoftar.tarahsoal.data.TarrahRepository
+import com.blpsoftar.tarahsoal.data.formatJalaliDateTime
 import com.blpsoftar.tarahsoal.ui.components.AnimatedEntrance
 import com.blpsoftar.tarahsoal.ui.components.EduEmptyState
 import com.blpsoftar.tarahsoal.ui.components.EduHeroBanner
@@ -186,7 +187,7 @@ fun BackupsScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(b.fileName, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
-                                    "${(b.sizeBytes / 1024).coerceAtLeast(1)} KB • ${b.createdAt}",
+                                    "${(b.sizeBytes / 1024).coerceAtLeast(1)} KB • ${formatJalaliDateTime(b.createdAt)}",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )

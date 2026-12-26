@@ -86,7 +86,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 112,
+    latestAndroidVersionCode: 113,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -195,7 +195,7 @@ export const AdminMobileAppPanel: React.FC = () => {
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 112,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 113,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),
@@ -347,16 +347,20 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const formatNotifDate = (iso: string) => {
     if (!iso) return '—';
-    const d = new Date(iso);
+    const d = new Date(iso.includes('T') ? iso : iso.replace(' ', 'T'));
     if (Number.isNaN(d.getTime())) return toPersianDigits(iso.slice(0, 16).replace('T', ' '));
     try {
-      return new Intl.DateTimeFormat('fa-IR', {
+      const dateStr = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
         year: 'numeric',
         month: '2-digit',
         day: '2-digit',
+      }).format(d);
+      const timeStr = new Intl.DateTimeFormat('fa-IR', {
         hour: '2-digit',
         minute: '2-digit',
+        hour12: false,
       }).format(d);
+      return `${dateStr} · ${timeStr}`;
     } catch {
       return toPersianDigits(iso.slice(0, 16).replace('T', ' '));
     }
@@ -1121,12 +1125,12 @@ export const AdminMobileAppPanel: React.FC = () => {
               </div>
               <p className="text-xs text-[var(--ui-text-muted)]">
                 {history.length === 0
-                  ? 'اولین اعلان خود را از فرم بالا ارسال کنید تا پیش‌نمایش گوشی و گزارش تحویل اینجا نمایش داده شود.'
+                  ? 'اولین اعلان خود را از فرم بالا ارسال کنید تا کارت اعلان و گزارش تحویل اینجا نمایش داده شود.'
                   : 'عبارت جستجو یا فیلترهای انتخاب‌شده را تغییر دهید.'}
               </p>
             </div>
           ) : (
-            <div className="w-full space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5 items-stretch">
               {filteredHistory.map((item) => {
                 const fcmSent = Number(item.fcmSent) || 0;
                 const fcmFailed = Number(item.fcmFailed) || 0;
@@ -1136,34 +1140,32 @@ export const AdminMobileAppPanel: React.FC = () => {
                 return (
                   <article
                     key={item.id}
-                    className="w-full rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-[#b29bf6] shadow-xs transition-all p-4 sm:p-5 space-y-3.5"
+                    className="h-full min-w-0 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-[#8D71F4] hover:-translate-y-0.5 shadow-xs hover:shadow-md transition-all p-3.5 flex flex-col gap-2.5"
                   >
-                    {/* Phone Notification Header Row */}
-                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
-                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
-                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#7455e6] to-[#e8844c] text-white flex items-center justify-center shrink-0 shadow-sm">
-                          <Bell className="w-5 h-5" />
-                        </div>
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ui-text-muted)]">
-                            <span className="font-bold text-[#6f4ee0]">طراح سوال · پیش‌نمایش اعلان گوشی</span>
-                            <span aria-hidden="true">•</span>
-                            <span className="tabular-nums">{formatNotifDate(item.createdAt)}</span>
-                            <span aria-hidden="true">•</span>
-                            <span className="font-semibold text-[var(--ui-text)]">{roleLabel(item.targetRole)}</span>
-                          </div>
-                          <h5 className="text-[15px] font-extrabold text-[var(--ui-text)] leading-snug">
-                            {item.title}
-                          </h5>
-                        </div>
+                    {/* Compact Card Header */}
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#7455e6] to-[#e8844c] text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <Bell className="w-4 h-4" />
                       </div>
-                      <span className="text-[11px] font-mono tabular-nums text-[var(--ui-text-muted)] bg-[var(--ui-surface-muted)] px-2 py-0.5 rounded-md border border-[var(--ui-border)] self-start shrink-0">
-                        #{toPersianDigits(String(item.id))}
-                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-1.5 text-[10px] text-[var(--ui-text-muted)]">
+                          <span className="font-bold text-[#6f4ee0] truncate">طراح سوال</span>
+                          <span className="tabular-nums shrink-0">{formatNotifDate(item.createdAt)}</span>
+                        </div>
+                        <h5
+                          className="text-[13.5px] font-extrabold text-[var(--ui-text)] leading-snug truncate mt-0.5"
+                          title={item.title}
+                        >
+                          {item.title}
+                        </h5>
+                      </div>
                     </div>
 
-                    {/* Full Multi-Line Body Text (just like Android expanded notification) */}
-                    <div className="rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--ui-text)] whitespace-pre-wrap">
+                    {/* Compact Clamped Body Text */}
+                    <div
+                      className="rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)] px-3 py-2 text-[12.5px] leading-relaxed text-[var(--ui-text)] whitespace-pre-wrap break-words line-clamp-3 min-h-[44px]"
+                      title={item.body}
+                    >
                       {item.body}
                     </div>
 
@@ -1173,40 +1175,41 @@ export const AdminMobileAppPanel: React.FC = () => {
                         target="_blank"
                         rel="noopener noreferrer"
                         dir="ltr"
-                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6f4ee0] hover:underline break-all"
+                        title={href}
+                        className="inline-flex items-center gap-1.5 text-[11px] font-medium text-[#6f4ee0] bg-[#f3eefe]/70 border border-[#d1c1fa] rounded-lg px-2.5 py-1 hover:underline max-w-full self-start min-w-0"
                       >
-                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
-                        <span>{href}</span>
+                        <ExternalLink className="w-3 h-3 shrink-0" />
+                        <span className="truncate">{href}</span>
                       </a>
                     ) : isInAppTarget(item.linkUrl) ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f3eefe] text-[#5e3fd3] border border-[#d1c1fa] text-xs font-semibold">
-                        <Smartphone className="w-3.5 h-3.5 shrink-0" />
-                        <span>باز کردن در اپ: {inAppTargetLabel(item.linkUrl)}</span>
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#f3eefe] text-[#5e3fd3] border border-[#d1c1fa] text-[11px] font-semibold max-w-full self-start">
+                        <Smartphone className="w-3 h-3 shrink-0" />
+                        <span className="truncate">اپ: {inAppTargetLabel(item.linkUrl)}</span>
                       </span>
                     ) : null}
 
-                    {/* Channel Delivery Footer + Actions */}
-                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ui-border)]">
-                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#e8f7f0] text-[#0f8459] border border-[#b5e4ce] font-semibold">
-                          درون‌برنامه‌ای: ثبت‌شده
+                    {/* Compact Footer pinned to bottom */}
+                    <div className="mt-auto flex flex-col gap-2 pt-2 border-t border-[var(--ui-border)]">
+                      <div className="flex flex-wrap items-center gap-1.5 text-[10.5px] tabular-nums">
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#fff3eb] text-[#b35a19] border border-[#f5cfb3] font-semibold">
+                          {roleLabel(item.targetRole)}
                         </span>
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border font-semibold ${
                             fcmSent > 0
                               ? 'bg-[#f3eefe] text-[#5e3fd3] border-[#d1c1fa]'
                               : 'bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] border-[var(--ui-border)]'
                           }`}
                         >
-                          FCM کلودفلر: {toPersianDigits(String(fcmSent))} دستگاه
+                          FCM: {toPersianDigits(String(fcmSent))}
                         </span>
                         {fcmFailed > 0 && (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdeeef] text-[#b42636] border border-[#f4c3c9] font-semibold">
-                            ناموفق: {toPersianDigits(String(fcmFailed))}
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#fdeeef] text-[#b42636] border border-[#f4c3c9] font-semibold">
+                            خطا: {toPersianDigits(String(fcmFailed))}
                           </span>
                         )}
                         <span
-                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
+                          className={`inline-flex items-center px-2 py-0.5 rounded-md border font-semibold ${
                             tgStatus === 'sent'
                               ? 'bg-[#e8f7f0] text-[#0f8459] border-[#b5e4ce]'
                               : tgStatus === 'failed'
@@ -1214,7 +1217,7 @@ export const AdminMobileAppPanel: React.FC = () => {
                                 : 'bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] border-[var(--ui-border)]'
                           }`}
                         >
-                          تلگرام: {tgStatus === 'sent' ? 'ارسال شد' : tgStatus === 'failed' ? 'خطا' : 'خاموش'}
+                          تلگرام: {tgStatus === 'sent' ? 'موفق' : tgStatus === 'failed' ? 'خطا' : 'خاموش'}
                         </span>
                       </div>
 
@@ -1222,17 +1225,17 @@ export const AdminMobileAppPanel: React.FC = () => {
                         <button
                           type="button"
                           onClick={() => setSelectedNotif(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-muted)] cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-[11px] font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-muted)] cursor-pointer whitespace-nowrap"
                         >
-                          <Eye className="w-3.5 h-3.5" /> جزئیات
+                          <Eye className="w-3.5 h-3.5 shrink-0" /> جزئیات
                         </button>
                         <button
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleResendNotification(item)}
-                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--ui-primary)] text-white text-xs font-semibold hover:bg-[var(--ui-primary-hover)] disabled:opacity-50 cursor-pointer"
+                          className="flex-1 inline-flex items-center justify-center gap-1 px-2 py-1.5 rounded-lg bg-[var(--ui-primary)] text-white text-[11px] font-semibold hover:bg-[var(--ui-primary-hover)] disabled:opacity-50 cursor-pointer whitespace-nowrap"
                         >
-                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin shrink-0" /> : <RotateCcw className="w-3.5 h-3.5 shrink-0" />}
                           ارسال مجدد
                         </button>
                         <button

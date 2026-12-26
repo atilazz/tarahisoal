@@ -10,6 +10,23 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.113.0',
+    date: '1405/10/05',
+    titleFa: 'نمایش کارتی فشرده تاریخچه اعلان‌ها و تبدیل تمام تاریخ‌ها به شمسی',
+    titleEn: 'Compact Notification Card Grid & Full Shamsi (Jalali) Dates',
+    itemsFa: [
+      'تبدیل تاریخچه اعلان‌های ارسال‌شده در پنل وب و PHP از بنرهای بزرگ تمام‌عرض به گرید کارتی فشرده و واکنش‌گرا (۱، ۲ و ۳ ستونه) با هم‌ترازی دقیق دکمه‌ها',
+      'خلاصه‌سازی تمیز متن اعلان در کارت‌ها (۳ خط با نمایش کامل در پنجره جزئیات) و کوتاه‌سازی لینک و برچسب‌ها',
+      'تبدیل تمام تاریخ‌ها و زمان‌های نمایشی اعلان‌ها، نمودار و لیست‌ها به تقویم شمسی (هجری خورشیدی) با ارقام فارسی در وب، پنل PHP و اپلیکیشن اندروید',
+    ],
+    itemsEn: [
+      'Converted notification history in both React & PHP panels from tall full-width banners into a compact responsive 1/2/3-column card grid',
+      'Clamped card body previews cleanly to 3 lines (full text in the details modal) with neatly aligned bottom actions',
+      'Converted displayed notification, backup, and exam timestamps to Shamsi (Jalali) dates with Persian digits across web, PHP, and Android',
+    ],
+    tags: ['ui', 'web', 'android'],
+  },
+  {
     version: '0.112.0',
     date: '1405/10/05',
     titleFa: 'رفع مشکل باز نشدن لینک در ارسال مجدد اعلان و امکان باز کردن صفحات داخل اپلیکیشن',

@@ -220,7 +220,7 @@ function api_validate_worker_url(string $raw): string {
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 112,
+        'latestAndroidVersionCode' => 113,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -581,7 +581,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.112.0',
+        'appVersion' => 'v0.113.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -728,6 +728,20 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.113.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'نمایش کارتی فشرده تاریخچه اعلان‌ها و تبدیل تمام تاریخ‌ها به شمسی',
+                'titleEn' => 'Compact notification card grid & Shamsi (Jalali) dates',
+                'itemsFa' => [
+                    'تبدیل تاریخچه اعلان‌ها در پنل وب و PHP به کارت ویو فشرده و واکنش‌گرا در چند ستون',
+                    'تبدیل تمام تاریخ‌های نمایشی اعلان‌ها، پشتیبان‌ها و آزمون‌ها به تقویم شمسی با ارقام فارسی',
+                ],
+                'itemsEn' => [
+                    'Converted notification history into a compact multi-column card grid in React & PHP panels',
+                    'Converted displayed notification, backup, and exam dates to Shamsi (Jalali) format',
+                ],
+            ],
             [
                 'version' => '0.112.0',
                 'date' => '1405/10/05',
@@ -1656,7 +1670,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.112.0',
+                'serverVersion' => 'v0.113.0',
             ],
         ]);
     }

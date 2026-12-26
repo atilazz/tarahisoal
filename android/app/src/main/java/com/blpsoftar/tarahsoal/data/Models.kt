@@ -346,6 +346,44 @@ fun toPersianDigits(input: String): String {
     }
 }
 
+private fun gregorianToJalali(gy: Int, gm: Int, gd: Int): Triple<Int, Int, Int> {
+    val gdm = intArrayOf(0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334)
+    val gy2 = if (gm > 2) gy + 1 else gy
+    var days = 355666 + (365 * gy) + ((gy2 + 3) / 4) - ((gy2 + 99) / 100) + ((gy2 + 399) / 400) + gd + gdm[(gm - 1).coerceIn(0, 11)]
+    var jy = -1595 + (33 * (days / 12053))
+    days %= 12053
+    jy += 4 * (days / 1461)
+    days %= 1461
+    if (days > 365) {
+        jy += (days - 1) / 365
+        days = (days - 1) % 365
+    }
+    val jm = if (days < 186) 1 + (days / 31) else 7 + ((days - 186) / 30)
+    val jd = 1 + if (days < 186) (days % 31) else ((days - 186) % 30)
+    return Triple(jy, jm, jd)
+}
+
+fun formatJalaliDateTime(raw: String, includeTime: Boolean = true): String {
+    val s = raw.trim()
+    if (s.isBlank()) return "—"
+    val rx = Regex("^(\\d{4})[-/](\\d{1,2})[-/](\\d{1,2})(?:[T\\s]+(\\d{1,2}):(\\d{2}))?")
+    val m = rx.find(s) ?: return toPersianDigits(s)
+    val y = m.groupValues[1].toIntOrNull() ?: return toPersianDigits(s)
+    val mo = m.groupValues[2].toIntOrNull() ?: return toPersianDigits(s)
+    val d = m.groupValues[3].toIntOrNull() ?: return toPersianDigits(s)
+    val h = m.groupValues[4]
+    val min = m.groupValues[5]
+    val timePart = if (includeTime && h.isNotBlank() && min.isNotBlank()) " · ${h.padStart(2, '0')}:$min" else ""
+    if (y in 1300..1599) {
+        return toPersianDigits("$y/${mo.toString().padStart(2, '0')}/${d.toString().padStart(2, '0')}$timePart")
+    }
+    if (y >= 1900 && mo in 1..12 && d in 1..31) {
+        val (jy, jm, jd) = gregorianToJalali(y, mo, d)
+        return toPersianDigits("$jy/${jm.toString().padStart(2, '0')}/${jd.toString().padStart(2, '0')}$timePart")
+    }
+    return toPersianDigits(s)
+}
+
 data class ExamDetail(
     val id: String = "",
     val title: String = "",
@@ -464,7 +502,7 @@ data class AdminOverview(
     val publicExams: Int = 0,
     val totalQuestions: Int = 0,
     val totalStorageBytes: Long = 0L,
-    val serverVersion: String = "v0.112.0"
+    val serverVersion: String = "v0.113.0"
 )
 data class AdminOverviewResponse(val ok: Boolean = false, val overview: AdminOverview? = null, val error: String? = null)
 
