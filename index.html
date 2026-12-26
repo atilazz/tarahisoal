@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="fa" dir="rtl">
+<html lang="fa" dir="rtl" data-ui-theme="aurora-lilac">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -55,11 +55,11 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('exam_builder_ui_theme_v3');
-          var valid = ['flip7', 'tax-finance', 'classic', 'red-broadcast', 'verdana-health', 'persian-indigo', 'midnight-slate'];
-          var resolved = t && valid.indexOf(t) !== -1 ? t : 'flip7';
+          var t = localStorage.getItem('exam_builder_ui_theme_v4');
+          var valid = ['aurora-lilac', 'aurora-dusk', 'flip7', 'tax-finance', 'classic', 'red-broadcast', 'verdana-health', 'persian-indigo', 'midnight-slate'];
+          var resolved = t && valid.indexOf(t) !== -1 ? t : 'aurora-lilac';
           document.documentElement.setAttribute('data-ui-theme', resolved);
-          if (resolved === 'midnight-slate') document.documentElement.classList.add('dark');
+          if (resolved === 'midnight-slate' || resolved === 'aurora-dusk') document.documentElement.classList.add('dark');
         } catch (e) {}
       })();
     </script>

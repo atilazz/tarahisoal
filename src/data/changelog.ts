@@ -10,6 +10,46 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.111.0',
+    date: '1405/10/05',
+    titleFa: 'رفع کرش بخش همکاران، تم یاسی غنی‌تر، جداسازی db.config.php، تاریخچه تمام‌عرض با نمودار و جلوگیری از اعلان تکراری',
+    titleEn: 'Fixed Colleagues Crash, Richer Lilac UI, Separate db.config.php, Full-Width Notification Feed & Chart, and Deduplication',
+    itemsFa: [
+      'رفع خطای توقف صفحه «همکاران و اشتراک‌گذاری» در PHP 8 با کوئری ایمن آزمون‌های اشتراکی ($sharedExams)',
+      'غنی‌تر کردن تم یاسی و زردآلویی در سایدبار، صفحه ورود و کارت فضای مصرفی + خوانایی کامل دکمه «پوسته» و رفع بریدگی افقی فرم‌ها',
+      'جداسازی اطلاعات دیتابیس و کلیدهای پیامک/ایمیل در فایل دائمی db.config.php (بسته آپدیت فقط db.config.sample.php را شامل می‌شود)',
+      'بازطراحی تاریخچه اعلان‌ها به کارت‌های تمام‌عرض شبیه نوتیفیکیشن گوشی همراه با ۴ کارت آماری و نمودار میله‌ای تحویل کانال‌ها',
+      'جلوگیری قطعی از ارسال و نمایش تکراری اعلان‌ها (حداکثر ۱ بار برای هر کاربر) در سرور، کلودفلر ورکر و اپلیکیشن اندروید',
+    ],
+    itemsEn: [
+      'Fixed the PHP 8 fatal hang on the Colleagues tab by safely populating shared exams ($sharedExams)',
+      'Enriched Aurora Lilac/Dusk sidebar, login hero, and storage card contrast, fixed the unreadable Theme button, and eliminated horizontal form clipping',
+      'Separated database & OTP credentials into persistent db.config.php (update ZIPs only ship db.config.sample.php)',
+      'Redesigned notification history as full-width phone-style cards with 4 KPI tiles and a stacked channel delivery bar chart',
+      'Enforced strictly 1 notification per user across PHP/Node APIs, Cloudflare Worker collapse tags, and Android shared deduplication',
+    ],
+    tags: ['ui', 'web', 'android'],
+  },
+  {
+    version: '0.110.0',
+    date: '1405/10/05',
+    titleFa: 'بازطراحی ظاهر مدرن یاسی و زردآلویی (همراه با حالت شب هماهنگ) و سازماندهی تاریخچه اعلان‌ها',
+    titleEn: 'Aurora Lilac & Dusk UI Redesign and Organized Notification History',
+    itemsFa: [
+      'افزودن تم پیش‌فرض جدید «یاسی و زردآلویی» و حالت شب هماهنگ «شبانه یاسی» در نسخه وب، پنل PHP هاست و محیط طراح سؤال (با حفظ کامل ۷ تم قبلی)',
+      'بازطراحی سایدبار، کارت‌ها، جداول، دکمه‌ها و نوار آمار پنل مدیریت بر اساس سبک مدرن و شفاف (بدون هیچ تغییری در خروجی‌های HTML، PDF، Word و برگه A4)',
+      'سازماندهی کامل تاریخچه نوتیفیکیشن‌های ارسال‌شده با جستجو، فیلتر گروه هدف و وضعیت کانال (FCM، تلگرام، دارای خطا)، آمار خلاصه و جدول مرتب',
+      'افزودن پنجره مشاهده جزئیات اعلان، ارسال مجدد آنی و حذف پیام‌های تستی یا قدیمی با تأییدیه درون‌برنامه‌ای در هر دو پنل React و PHP',
+    ],
+    itemsEn: [
+      'Added the new default Aurora Lilac theme and paired Aurora Dusk dark mode across React web, PHP host panel, and the exam builder while keeping all 7 existing themes',
+      'Refreshed sidebars, cards, tables, buttons, and admin KPI bars with a crisp layered design while leaving HTML, PDF, Word, and A4 exam outputs untouched',
+      'Organized sent notification history with search, audience & channel filters (FCM, Telegram, Errors), summary metrics, and aligned tables',
+      'Added a details modal, one-click resend, and custom-confirmed delete actions in both React and PHP admin panels',
+    ],
+    tags: ['ui', 'web', 'android'],
+  },
+  {
     version: '0.109.0',
     date: '1405/10/05',
     titleFa: 'فعال‌سازی کامل Firebase FCM HTTP v1 از طریق Cloudflare Worker (اعلان آنی حتی با اپ بسته)',

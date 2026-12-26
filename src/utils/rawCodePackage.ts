@@ -129,10 +129,14 @@ function buildSeedExamsJson(): string {
   return toPhpSingleQuotedJson(seeds);
 }
 
-const CONFIG_PHP = `<?php
-// تنظیمات اتصال به دیتابیس لوکال
-// حالت پیش‌فرض: SQLite (بدون نیاز به هیچ تنظیمات اضافی)
-// برای استفاده از MySQL، حالت زیر را به 'mysql' تغییر دهید و مشخصات دیتابیس را وارد کنید.
+const DB_CONFIG_SAMPLE_PHP = `<?php
+// فایل دائمی اطلاعات دیتابیس و تنظیمات اختصاصی هاست
+// -----------------------------------------------------------
+// راهنما: در نصب اول، یک کپی از این فایل با نام زیر بسازید:
+//     db.config.php
+// هنگام آپدیت‌های بعدی، همه فایل‌های جدید را جایگزین کنید؛
+// فایل db.config.php در بسته آپدیت وجود ندارد، پس اطلاعات دیتابیس
+// و رمزهای شما هرگز پاک یا بازنویسی نمی‌شود!
 
 $DB_DRIVER = 'sqlite'; // 'sqlite' یا 'mysql'
 
@@ -149,6 +153,34 @@ $SMS_API_URL       = '';
 $SMS_API_KEY       = '';
 $EMAIL_WEBHOOK_URL = '';
 $EMAIL_API_KEY     = '';
+`;
+
+const CONFIG_PHP = `<?php
+// فایل هسته تنظیمات سامانه طراح سوال (قابل جایگزینی امن در هر آپدیت)
+// -----------------------------------------------------------------
+// اطلاعات دیتابیس و کلیدهای اختصاصی هاست در فایل جداگانه db.config.php
+// ذخیره می‌شوند و در این فایل به‌صورت خودکار ایمپورت می‌گردند تا هنگام
+// آپدیت فایل‌ها هرگز نیاز به وارد کردن دوباره یوزر/پسورد دیتابیس نباشد.
+
+$__tarrahDbCfg = __DIR__ . '/db.config.php';
+$__tarrahLegacyCfg = __DIR__ . '/config.local.php';
+if (is_file($__tarrahDbCfg)) {
+    require_once $__tarrahDbCfg;
+} elseif (is_file($__tarrahLegacyCfg)) {
+    require_once $__tarrahLegacyCfg;
+}
+
+// مقادیر پیش‌فرض (فقط اگر در db.config.php تعریف نشده باشند)
+if (!isset($DB_DRIVER))         $DB_DRIVER         = 'sqlite'; // 'sqlite' یا 'mysql'
+if (!isset($MYSQL_HOST))        $MYSQL_HOST        = 'localhost';
+if (!isset($MYSQL_DB))          $MYSQL_DB          = 'exam_db';
+if (!isset($MYSQL_USER))        $MYSQL_USER        = 'root';
+if (!isset($MYSQL_PASS))        $MYSQL_PASS        = '';
+if (!isset($DEMO_OTP_ENABLED))  $DEMO_OTP_ENABLED  = true;
+if (!isset($SMS_API_URL))       $SMS_API_URL       = '';
+if (!isset($SMS_API_KEY))       $SMS_API_KEY       = '';
+if (!isset($EMAIL_WEBHOOK_URL)) $EMAIL_WEBHOOK_URL = '';
+if (!isset($EMAIL_API_KEY))     $EMAIL_API_KEY     = '';
 
 try {
     if ($DB_DRIVER === 'mysql') {
@@ -8961,7 +8993,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.109.0)</title>
+  <title>طراح سوال — طراحی برگه امتحان و بانک سوالات (v0.111.0)</title>
   <link rel="icon" type="image/svg+xml" href="favicon.svg">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -8973,9 +9005,9 @@ $flashMsg = trim($_GET['msg'] ?? '');
   <script>
     (function(){
       try {
-        var t = localStorage.getItem('exam_builder_ui_theme_v3');
-        var valid = ['flip7','tax-finance','classic','red-broadcast','verdana-health','persian-indigo','midnight-slate'];
-        var resolved = (t && valid.indexOf(t) !== -1) ? t : 'flip7';
+        var t = localStorage.getItem('exam_builder_ui_theme_v4');
+        var valid = ['aurora-lilac','aurora-dusk','flip7','tax-finance','classic','red-broadcast','verdana-health','persian-indigo','midnight-slate'];
+        var resolved = (t && valid.indexOf(t) !== -1) ? t : 'aurora-lilac';
         document.documentElement.setAttribute('data-ui-theme', resolved);
         var lm = localStorage.getItem('tarrah_soal_php_layout_v2');
         if (lm === 'stacked') document.documentElement.setAttribute('data-layout-mode', 'stacked');
@@ -9000,7 +9032,21 @@ $flashMsg = trim($_GET['msg'] ?? '');
       --ui-primary: #0369a1; --ui-primary-hover: #075985; --ui-primary-soft: #f0f9ff; --ui-primary-border: #bae6fd; --ui-primary-text: #075985;
       --ui-secondary-accent: #0369a1; --ui-input-bg: #ffffff; --ui-dark-bg: #0f172a; --ui-dark-hover: #1e293b;
     }
-    :root, [data-ui-theme="flip7"] {
+    :root, [data-ui-theme="aurora-lilac"] {
+      --ui-bg: #f6f4fc; --ui-surface: #ffffff; --ui-surface-muted: #f1edfc; --ui-surface-hover: #e7e0fa; --ui-desk-bg: #efeaf9;
+      --ui-border: #e1d8f5; --ui-border-strong: #c9bbed; --ui-text: #221a38; --ui-text-muted: #5c5275;
+      --ui-topbar-bg: rgba(255,255,255,0.92); --ui-topbar-text: #221a38; --ui-topbar-border: #e1d8f5; --ui-topbar-stripe: #8d71f4;
+      --ui-primary: #2a2044; --ui-primary-hover: #3b2d5f; --ui-primary-soft: rgba(141,113,244,0.16); --ui-primary-border: rgba(141,113,244,0.4); --ui-primary-text: #5d3fd3;
+      --ui-secondary-accent: #e8844c; --ui-input-bg: #ffffff; --ui-dark-bg: #2a2044; --ui-dark-hover: #3b2d5f;
+    }
+    [data-ui-theme="aurora-dusk"] {
+      --ui-bg: #13101e; --ui-surface: #1d182d; --ui-surface-muted: #261f3a; --ui-surface-hover: #31294b; --ui-desk-bg: #171226;
+      --ui-border: #332a4f; --ui-border-strong: #463b6b; --ui-text: #f4f1fc; --ui-text-muted: #b3a8cd;
+      --ui-topbar-bg: rgba(29,24,45,0.92); --ui-topbar-text: #f4f1fc; --ui-topbar-border: #332a4f; --ui-topbar-stripe: #b7a2fa;
+      --ui-primary: #b7a2fa; --ui-primary-hover: #cab9fc; --ui-primary-soft: rgba(183,162,250,0.18); --ui-primary-border: rgba(183,162,250,0.44); --ui-primary-text: #d4c8fc;
+      --ui-secondary-accent: #f2a06b; --ui-input-bg: #171226; --ui-dark-bg: #2f264c; --ui-dark-hover: #3b305d;
+    }
+    [data-ui-theme="flip7"] {
       --ui-bg: #eff8f7; --ui-surface: #ffffff; --ui-surface-muted: #e8f6f5; --ui-surface-hover: #d5efec; --ui-desk-bg: #e1f1ef;
       --ui-border: #c5e3e0; --ui-border-strong: #9ad1cc; --ui-text: #103230; --ui-text-muted: #3c6a66;
       --ui-topbar-bg: #fff8e7; --ui-topbar-text: #103230; --ui-topbar-border: #ebd7a7; --ui-topbar-stripe: #2ba8a2;
@@ -9339,8 +9385,15 @@ $flashMsg = trim($_GET['msg'] ?? '');
     .q-type-meta { font-size: 11px; font-weight: 600; }
     .q-type-testi { color: #047857; }
     .q-type-tashrihi { color: var(--ui-text-muted); }
+    [data-ui-theme="aurora-dusk"] .q-type-testi,
     [data-ui-theme="midnight-slate"] .q-type-testi { color: #6ee7b7; }
-    [data-ui-theme="midnight-slate"] .q-type-tashrihi { color: #94a3b8; }
+    [data-ui-theme="aurora-dusk"] .q-type-tashrihi,
+    [data-ui-theme="midnight-slate"] .q-type-tashrihi { color: #a6a2bb; }
+    [data-ui-theme="aurora-dusk"] .btn-primary,
+    [data-ui-theme="aurora-dusk"] .btn-pri { color: #171422; }
+    [data-ui-theme="aurora-dusk"] .btn-warn-active { background: rgba(240,161,112,0.18); color: #fcd3b0; border-color: rgba(240,161,112,0.45); }
+    [data-ui-theme="aurora-dusk"] .btn-danger { color: #fca5a5; border-color: rgba(248,113,113,0.35); }
+    [data-ui-theme="aurora-dusk"] .flash { background: rgba(16,185,129,0.16); border-color: rgba(16,185,129,0.4); color: #6ee7b7; }
     .meta-sep { opacity: 0.55; }
     .bank-exam-name { color: var(--ui-text-muted); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bank-code-preview { font-family: 'Courier New', Courier, monospace; font-size: 11px; line-height: 1.5; background: var(--ui-surface-muted); border: 1px solid var(--ui-border); border-radius: 6px; padding: 6px 8px; margin: 6px 0; text-align: left; direction: ltr; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; max-width: 100%; color: var(--ui-text); overflow: hidden; }
@@ -9349,8 +9402,10 @@ $flashMsg = trim($_GET['msg'] ?? '');
     .preview-wrap { background: var(--ui-desk-bg); border: 1px solid var(--ui-border); border-radius: 12px; padding: 22px 18px; overflow-x: auto; }
     /* برگه دقیق A4 (۲۱۰×۲۹۷ میلی‌متر با حاشیه استاندارد بالا/پایین ۱۰mm و راست/چپ ۱۲mm) */
     .preview-wrap .sheet { background: #ffffff !important; color: #000000 !important; width: 210mm; min-height: 297mm; padding: 10mm 12mm; border-radius: 6px; border: 1px solid rgba(15,23,42,0.14); box-shadow: 0 6px 20px rgba(15,23,42,0.08); }
-    [data-ui-theme="midnight-slate"] .preview-wrap .sheet { background: #f5f7fa !important; color: #0f172a !important; border: 1px solid rgba(148,163,184,0.32); border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.06); }
-    [data-ui-theme="midnight-slate"] .preview-wrap .sheet .q-table th { background: #e9eef5; }
+    [data-ui-theme="midnight-slate"] .preview-wrap .sheet,
+    [data-ui-theme="aurora-dusk"] .preview-wrap .sheet { background: #f5f7fa !important; color: #0f172a !important; border: 1px solid rgba(148,163,184,0.32); border-radius: 8px; box-shadow: 0 16px 40px rgba(0,0,0,0.48), 0 0 0 1px rgba(255,255,255,0.06); }
+    [data-ui-theme="midnight-slate"] .preview-wrap .sheet .q-table th,
+    [data-ui-theme="aurora-dusk"] .preview-wrap .sheet .q-table th { background: #e9eef5; }
     /* حالت خروجی مستقیم PDF: دقیقاً منطبق با چاپ استاندارد A4 بدون کادر، سایه یا هایلایت ویرایش */
     html.is-pdf-exporting .no-print { display: none !important; }
     html.is-pdf-exporting .preview-wrap .sheet,
@@ -9531,8 +9586,16 @@ $flashMsg = trim($_GET['msg'] ?? '');
           </button>
           <div class="theme-menu" id="uiThemeMenu" role="listbox" aria-label="انتخاب تم رنگی">
             <div class="theme-menu-hdr">انتخاب تم رنگی محیط برنامه</div>
+            <button type="button" class="theme-opt" data-theme-id="aurora-lilac">
+              <div><div class="theme-opt-title">یاسی و زردآلویی</div><div class="theme-opt-sub">مدرن پیش‌فرض · آرام و دقیق</div></div>
+              <span class="theme-swatches"><span class="theme-dot" style="background:#231F30;"></span><span class="theme-dot" style="background:#A792F5;"></span><span class="theme-dot" style="background:#E88B53;"></span></span>
+            </button>
+            <button type="button" class="theme-opt" data-theme-id="aurora-dusk">
+              <div><div class="theme-opt-title">شبانه یاسی</div><div class="theme-opt-sub">حالت شب هماهنگ (برگه A4 سفید)</div></div>
+              <span class="theme-swatches"><span class="theme-dot" style="background:#1C1929;"></span><span class="theme-dot" style="background:#B3A1F8;"></span><span class="theme-dot" style="background:#F0A170;"></span></span>
+            </button>
             <button type="button" class="theme-opt" data-theme-id="flip7">
-              <div><div class="theme-opt-title">فیروزه‌ای و طلایی</div><div class="theme-opt-sub">تم اصلی پیش‌فرض (الهام‌گرفته از Flip7)</div></div>
+              <div><div class="theme-opt-title">فیروزه‌ای و طلایی</div><div class="theme-opt-sub">الهام‌گرفته از Flip7</div></div>
               <span class="theme-swatches"><span class="theme-dot" style="background:#2BA8A2;"></span><span class="theme-dot" style="background:#FFD23F;"></span><span class="theme-dot" style="background:#EF6C4A;"></span></span>
             </button>
             <button type="button" class="theme-opt" data-theme-id="tax-finance">
@@ -17717,6 +17780,8 @@ $flashMsg = trim($_GET['msg'] ?? '');
       var themeActiveLabel = document.getElementById('uiThemeActiveLabel');
       var themeActiveSwatches = document.getElementById('uiThemeActiveSwatches');
       var THEME_META = {
+        'aurora-lilac': { name: 'یاسی و زردآلویی', colors: ['#231F30', '#A792F5', '#E88B53'] },
+        'aurora-dusk': { name: 'شبانه یاسی', colors: ['#1C1929', '#B3A1F8', '#F0A170'] },
         'tax-finance': { name: 'سرمه‌ای دقیق (رسمی)', colors: ['#1B2F6B', '#2A78D6', '#F5F7FA'] },
         'classic': { name: 'آبی کلاسیک', colors: ['#0369A1', '#F8FAFC', '#0F172A'] },
         'flip7': { name: 'فیروزه‌ای و طلایی', colors: ['#2BA8A2', '#FFD23F', '#EF6C4A'] },
@@ -17726,9 +17791,9 @@ $flashMsg = trim($_GET['msg'] ?? '');
         'midnight-slate': { name: 'تاریک شبانه', colors: ['#0B1120', '#38BDF8', '#1E293B'] }
       };
       function applyPhpUiTheme(themeId) {
-        var key = THEME_META[themeId] ? themeId : 'flip7';
+        var key = THEME_META[themeId] ? themeId : 'aurora-lilac';
         document.documentElement.setAttribute('data-ui-theme', key);
-        try { localStorage.setItem('exam_builder_ui_theme_v3', key); } catch (e) {}
+        try { localStorage.setItem('exam_builder_ui_theme_v4', key); } catch (e) {}
         var meta = THEME_META[key];
         if (themeActiveLabel) themeActiveLabel.textContent = 'پوسته';
         if (themeActiveSwatches) {
@@ -17743,7 +17808,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
         }
       }
       if (themeTriggerBtn && themeMenu) {
-        var initialTheme = document.documentElement.getAttribute('data-ui-theme') || 'flip7';
+        var initialTheme = document.documentElement.getAttribute('data-ui-theme') || 'aurora-lilac';
         applyPhpUiTheme(initialTheme);
         themeTriggerBtn.addEventListener('click', function(e) {
           e.stopPropagation();
@@ -18875,7 +18940,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       window.addEventListener('message', function(ev) {
         if (ev && ev.data && ev.data.type === 'tarrah-theme-sync' && ev.data.theme) {
           document.documentElement.setAttribute('data-ui-theme', ev.data.theme);
-          try { localStorage.setItem('exam_builder_ui_theme_v3', ev.data.theme); } catch(e) {}
+          try { localStorage.setItem('exam_builder_ui_theme_v4', ev.data.theme); } catch(e) {}
         }
       });
       if (document.body.classList.contains('is-embed')) {
@@ -21410,7 +21475,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
       ], null, 2);
 
       var AI_PROMPT = [
-        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.109.0) تولید کن.',
+        'لطفاً سؤالات آزمون را دقیقاً در قالب یک آبجکت یا آرایه JSON معتبر مطابق ساختار سامانه (v0.111.0) تولید کن.',
         'هیچ متن، توضیح، سلام یا علامت اضافه‌ای بیرون از JSON ننویس و فقط JSON خالص و معتبر برگردان.',
         'نکته بسیار مهم JSON: داخل متن‌های فارسی به‌هیچ‌وجه از گیومه دوتایی خام " استفاده نکن؛ به‌جای آن از «...» یا \\\\" استفاده کن تا JSON خراب نشود. برای خط جدید فقط از یک \\\\n استفاده کن.',
         '',
@@ -21931,7 +21996,7 @@ $flashMsg = trim($_GET['msg'] ?? '');
 
   <footer class="app-footer">
     <span>طراح سوال استاندارد مدارس و هنرستان‌ها</span>
-    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.109.0</span>
+    <span dir="ltr" style="font-family:monospace;font-variant-numeric:tabular-nums;">v0.111.0</span>
   </footer>
   <?= auth_get_confirm_modal_assets() ?>
 
@@ -24127,7 +24192,7 @@ $questions = $qStmt->fetchAll();
 </html>
 `;
 
-const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.109.0 — فعال‌سازی کامل Firebase FCM HTTP v1 از طریق Cloudflare Worker (اعلان آنی حتی با اپ بسته) + تلگرام روی کلودفلر — PHP + SQLite / MySQL)
+const README_TXT = `راهنمای اجرای برنامه طراح سوال (نسخه v0.111.0 — رفع کرش همکاران + تم یاسی غنی‌تر + جداسازی db.config.php + تاریخچه تمام‌عرض گوشی با نمودار + جلوگیری از اعلان تکراری — PHP + SQLite / MySQL)
 ========================================================================================================================================================================================
 
 1. اجرای سریع با SQLite (بدون نیاز به هیچ تنظیمات دیتابیس):
@@ -24136,22 +24201,23 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
    - سرویس Apache را روشن کنید و در مرورگر وارد شوید:
      http://localhost/Soal/
    - صفحه اصلی سئو-محور (home.php) با هر ۶ قالب تعاملی، ابزارهای تخصصی طراح سؤال، ویترین سربرگ‌های رسمی و فوتر کامل به‌صورت خودکار باز می‌شود و دیتابیس SQLite (exams.db) بدون حذف آزمون‌های قبلی به‌صورت خودکار به‌روزرسانی می‌گردد.
+   - برای به‌روزرسانی‌های آینده: کافیست یک‌بار فایل db.config.sample.php را با نام db.config.php کپی کرده و اطلاعات دیتابیس خود را داخل آن قرار دهید. فایل config.php به‌صورت خودکار آن را ایمپورت می‌کند و در ZIPهای آپدیت جدید هرگز db.config.php بازنویسی نمی‌شود.
 
 2. اتصال اپلیکیشن موبایل اندروید (Kotlin + Jetpack Compose) به REST API v1:
    - فایل api.php، .htaccess و export_excel.php به‌صورت آماده در همین پوشه قرار دارند و هر دو مسیر /api.php/v1/* و /api/v1/* را با احراز هویت Bearer Token پشتیبانی می‌کنند:
      * مثال مسیر روی هاست واقعی: https://ts.azmoongram.ir/api.php/v1/ (یا با فعال بودن .htaccess: https://ts.azmoongram.ir/api/v1/)
      * مثال مسیر روی XAMPP و شبیه‌ساز اندروید: http://10.0.2.2/Soal/api.php/v1/
    - تست سلامت سرور: GET .../api.php/v1/health
-   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.109.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
+   - در اپلیکیشن اندروید (فایل ZIP جداگانه tarrah-soal-android-kotlin-v0.111.0.zip)، آدرس سرور هم در صفحه ورود و هم در بخش تنظیمات به‌راحتی قابل تغییر و تست زنده است.
 
 3. روش‌های ورود و حساب مدیر کل:
    - ورود با نام کاربری و رمز عبور:
      حساب مدیر کل پیش‌فرض با نام کاربری rostami ایجاد شده است که به بانک سوالات همه کاربران، مدیریت عمومی/خصوصی آزمون‌ها و پلن کاربران دسترسی دارد.
    - ورود با موبایل (OTP) و ورود با Gmail (OTP):
-     تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
-   - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
+     تا زمانی که پنل پیامک یا ایمیل متصل نشده باشد ($DEMO_OTP_ENABLED = true در db.config.php / config.php)، هر کاربری با وارد کردن کد 9999 می‌تواند وارد شود و حساب شخصی اختصاصی دریافت کند.
+   - برای اتصال پنل پیامک یا ایمیل واقعی، مقادیر $SMS_API_URL و $EMAIL_WEBHOOK_URL را در db.config.php تنظیم کرده و $DEMO_OTP_ENABLED را false کنید.
 
-4. امکانات پنل کاربری و طراح سؤال (v0.109.0):
+4. امکانات پنل کاربری و طراح سؤال (v0.111.0):
    - ویرایشگر دیداری بولد و زیرخط درون کادرهای متن سوال، متن بعد از تصویر و پاسخ تشریحی (با قابلیت روشن/خاموش کردن انتخاب یا حالت دکمه‌ها)
    - سامانه کامل Undo / Redo (آندو / ردو + کلیدهای میانبر Ctrl+Z / Ctrl+Y) در تمام فیلدهای متنی و کد
    - لیست شمارشی و نقطه‌ای با حداقل ۴ مورد آماده هنگام درج سریع
@@ -24162,7 +24228,8 @@ const README_TXT = `راهنمای اجرای برنامه طراح سوال (ن
    - مدیریت کامل صفحه اصلی، ۶ قالب تعاملی، فوتر و نمایش بخش‌های اختصاصی در پنل مدیر کل
 
 5. اتصال به MySQL (اختیاری):
-   - فایل schema.sql را در phpMyAdmin ایمپورت کنید و $DB_DRIVER در config.php را به 'mysql' تغییر دهید.
+   - فایل schema.sql را در phpMyAdmin ایمپورت کنید و فقط یک بار فایل db.config.sample.php را به db.config.php تغییر نام داده و $DB_DRIVER را به 'mysql' و مشخصات دیتابیس را داخل db.config.php وارد کنید.
+   - مزیت آپدیت آسان: فایل db.config.php در بسته‌های آپدیت قرار نمی‌گیرد و در config.php به‌صورت خودکار ایمپورت می‌شود؛ بنابراین در هر آپدیت کافی است فایل‌های جدید را جایگزین کنید بدون اینکه دوباره اطلاعات دیتابیس را وارد کنید.
    - جدول‌های کاربران، اشتراک همکاران، کدهای تایید، توکن‌های REST API و فایل‌های آپلودی به‌صورت خودکار ساخته می‌شوند.
 `;
 
@@ -24651,6 +24718,15 @@ $questions = $qStmt->fetchAll();
 `;
 
 const API_HTACCESS = `# Tarah Soal REST API v1 Routing & Bearer Token Forwarding
+<FilesMatch "^(db\\.config|db\\.config\\.sample|config\\.local|exams\\.db)">
+  <IfModule mod_authz_core.c>
+    Require all denied
+  </IfModule>
+  <IfModule !mod_authz_core.c>
+    Order allow,deny
+    Deny from all
+  </IfModule>
+</FilesMatch>
 <IfModule mod_rewrite.c>
   RewriteEngine On
   RewriteCond %{HTTP:Authorization} .
@@ -24717,6 +24793,7 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   const zip = new JSZip();
   zip.file('.htaccess', API_HTACCESS);
   zip.file('config.php', CONFIG_PHP);
+  zip.file('db.config.sample.php', DB_CONFIG_SAMPLE_PHP);
   zip.file('auth.php', AUTH_PHP);
   zip.file('api.php', API_PHP);
   zip.file('home.php', HOME_PHP);
@@ -24750,7 +24827,7 @@ export async function downloadPhpLocalPackageZip(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'tarrah-soal-php-v0.109.0.zip';
+  a.download = 'tarrah-soal-php-v0.111.0.zip';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);

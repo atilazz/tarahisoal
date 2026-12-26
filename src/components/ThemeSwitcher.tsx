@@ -9,6 +9,8 @@ interface ThemeSwitcherProps {
 }
 
 const SWATCH_CLASSES: Record<UiThemeId, [string, string, string]> = {
+  'aurora-lilac': ['bg-[#231F30]', 'bg-[#A792F5]', 'bg-[#E88B53]'],
+  'aurora-dusk': ['bg-[#1C1929]', 'bg-[#B3A1F8]', 'bg-[#F0A170]'],
   'tax-finance': ['bg-[#1B2F6B]', 'bg-[#2A78D6]', 'bg-[#F5F7FA]'],
   classic: ['bg-[#0369A1]', 'bg-[#F8FAFC]', 'bg-[#0F172A]'],
   flip7: ['bg-[#2BA8A2]', 'bg-[#FFD23F]', 'bg-[#EF6C4A]'],

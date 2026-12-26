@@ -253,7 +253,7 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.109.0)'}
+              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.111.0)'}
             </span>
           </button>
           <button
@@ -269,7 +269,7 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.109.0)'}
+              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.111.0)'}
             </span>
           </button>
           <button
@@ -291,14 +291,17 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
           <aside
             className="lg:col-span-5 p-6 sm:p-9 flex flex-col justify-between gap-8"
             style={{
-              backgroundColor: 'var(--ui-sidebar-bg)',
+              background:
+                uiTheme === 'aurora-lilac' || uiTheme === 'aurora-dusk'
+                  ? 'var(--ui-sidebar-gradient)'
+                  : 'var(--ui-sidebar-bg)',
               color: 'var(--ui-sidebar-text)',
             }}
           >
             <div className="space-y-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="inline-flex items-center gap-2.5 min-w-0">
-                  <BrandLogo className="w-10 h-10 shrink-0" />
+                  <BrandLogo className="w-10 h-10 shrink-0 rounded-xl shadow-sm" />
                   <div className="min-w-0">
                     <p className="text-lg font-extrabold leading-tight truncate">
                       <FoldText text="سامانه طراح سوال" />
@@ -307,7 +310,11 @@ export const AuthLoginPage: React.FC<AuthLoginPageProps> = ({
                   </div>
                 </div>
                 <div className="shrink-0">
-                  <ThemeSwitcher themeId={uiTheme} onChangeTheme={onChangeTheme} variant="onDark" />
+                  <ThemeSwitcher
+                    themeId={uiTheme}
+                    onChangeTheme={onChangeTheme}
+                    variant={uiTheme === 'aurora-lilac' ? 'default' : 'onDark'}
+                  />
                 </div>
               </div>
 

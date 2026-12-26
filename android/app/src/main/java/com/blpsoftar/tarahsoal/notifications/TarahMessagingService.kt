@@ -56,13 +56,26 @@ class TarahMessagingService : FirebaseMessagingService() {
             ?: remoteMessage.data["body"]?.takeIf { it.isNotBlank() }
             ?: return
         val linkUrl = remoteMessage.data["linkUrl"]?.trim().orEmpty()
+        val notificationId = remoteMessage.data["notificationId"]?.trim().orEmpty()
 
-        showPushNotification(applicationContext, title, body, linkUrl)
+        showPushNotification(applicationContext, notificationId, title, body, linkUrl)
     }
 
-    private fun showPushNotification(context: Context, title: String, body: String, linkUrl: String) {
+    private fun showPushNotification(
+        context: Context,
+        notificationId: String,
+        title: String,
+        body: String,
+        linkUrl: String
+    ) {
         if (!NotificationPollingWorker.hasNotificationPermission(context)) return
         NotificationPollingWorker.ensureChannel(context)
+        if (!NotificationPollingWorker.claimNotificationForDisplay(context, notificationId, title, body)) {
+            return
+        }
+
+        val tag = NotificationPollingWorker.buildNotifTag(notificationId, title, body)
+        val stableId = NotificationPollingWorker.stableNotifIntId(tag)
 
         val tapIntent = if (linkUrl.startsWith("https://") || linkUrl.startsWith("http://")) {
             Intent(Intent.ACTION_VIEW, Uri.parse(linkUrl)).apply {
@@ -74,9 +87,8 @@ class TarahMessagingService : FirebaseMessagingService() {
             }
         }
 
-        val notifId = (title + body).hashCode()
         val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pendingIntent = PendingIntent.getActivity(context, notifId, tapIntent, pendingFlags)
+        val pendingIntent = PendingIntent.getActivity(context, stableId, tapIntent, pendingFlags)
 
         val notif = NotificationCompat.Builder(context, NotificationPollingWorker.CHANNEL_ID)
             .setSmallIcon(R.mipmap.ic_launcher_round)
@@ -87,12 +99,13 @@ class TarahMessagingService : FirebaseMessagingService() {
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+            .setOnlyAlertOnce(true)
             .setAutoCancel(true)
             .setContentIntent(pendingIntent)
             .build()
 
         runCatching {
-            NotificationManagerCompat.from(context).notify(notifId, notif)
+            NotificationManagerCompat.from(context).notify(tag, stableId, notif)
         }
     }
 

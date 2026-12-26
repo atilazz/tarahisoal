@@ -62,6 +62,75 @@ class NotificationPollingWorker(
         private const val PREFS_NAME = "tarahsoal_notif_prefs"
         private const val KEY_LAST_NOTIFIED_ID = "last_notified_notif_id"
         private const val KEY_LAST_READ_ID = "last_read_notif_id"
+        private const val KEY_SHOWN_KEYS = "shown_notif_dedupe_v1"
+        private const val DEDUPE_TTL_MS = 6L * 60L * 60L * 1000L // 6 hours
+        private val dedupeLock = Any()
+
+        /**
+         * Atomically checks whether a notification (by numeric ID or title+body signature)
+         * was already shown via FCM, foreground polling, or WorkManager.
+         * Returns true ONLY ONCE per unique notification so every user receives strictly 1 alert.
+         */
+        fun claimNotificationForDisplay(
+            context: Context,
+            notificationId: String,
+            title: String,
+            body: String
+        ): Boolean = synchronized(dedupeLock) {
+            val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val now = System.currentTimeMillis()
+            val raw = prefs.getString(KEY_SHOWN_KEYS, "").orEmpty()
+            val entries = LinkedHashMap<String, Long>()
+            if (raw.isNotBlank()) {
+                raw.split(";").forEach { part ->
+                    val sep = part.lastIndexOf('=')
+                    if (sep > 0) {
+                        val k = part.substring(0, sep)
+                        val ts = part.substring(sep + 1).toLongOrNull() ?: 0L
+                        if (now - ts < DEDUPE_TTL_MS) {
+                            entries[k] = ts
+                        }
+                    }
+                }
+            }
+
+            val cleanId = notificationId.trim()
+            val idKey = if (cleanId.isNotEmpty()) "id:$cleanId" else ""
+            val sigHash = (title.trim() + "||" + body.trim()).hashCode().toUInt().toString(16)
+            val sigKey = "sig:$sigHash"
+
+            if ((idKey.isNotEmpty() && entries.containsKey(idKey)) || entries.containsKey(sigKey)) {
+                return false
+            }
+
+            if (idKey.isNotEmpty()) {
+                entries[idKey] = now
+                cleanId.toLongOrNull()?.let { numId ->
+                    val curLast = prefs.getLong(KEY_LAST_NOTIFIED_ID, -1L)
+                    if (numId > curLast) {
+                        prefs.edit().putLong(KEY_LAST_NOTIFIED_ID, numId).apply()
+                    }
+                }
+            }
+            entries[sigKey] = now
+
+            // Keep latest 120 entries bounded
+            val trimmed = entries.entries.toList().takeLast(120)
+            val serialized = trimmed.joinToString(";") { "${it.key}=${it.value}" }
+            prefs.edit().putString(KEY_SHOWN_KEYS, serialized).apply()
+            return true
+        }
+
+        fun buildNotifTag(notificationId: String, title: String, body: String): String {
+            val cleanId = notificationId.trim().replace(Regex("[^a-zA-Z0-9_-]"), "")
+            if (cleanId.isNotEmpty()) return "tarah_notif_$cleanId"
+            val hash = (title.trim() + "||" + body.trim()).hashCode().toUInt().toString(16)
+            return "tarah_notif_$hash"
+        }
+
+        fun stableNotifIntId(tag: String): Int {
+            return 10000 + (Math.abs(tag.hashCode().toLong()) % 50000L).toInt()
+        }
 
         fun schedule(context: Context) {
             ensureChannel(context)
@@ -109,8 +178,8 @@ class NotificationPollingWorker(
         }
 
         /**
-         * Shows heads-up system notifications for any item newer than last_notified_notif_id.
-         * Never marks notifications as "read" so the bell badge stays accurate until opened.
+         * Shows heads-up system notifications for any item newer than last_notified_notif_id
+         * that has NOT already been displayed via FCM push.
          */
         fun processIncomingNotifications(
             context: Context,
@@ -127,23 +196,25 @@ class NotificationPollingWorker(
             val lastNotified = getLastNotifiedId(context)
 
             if (lastNotified < 0L) {
+                var shown = 0
                 if (notifyLatestOnFirstRun) {
                     ensureChannel(context)
-                    showSystemNotification(context, valid.last().second)
+                    if (showSystemNotification(context, valid.last().second)) shown = 1
                 }
                 setLastNotifiedId(context, maxId)
-                return if (notifyLatestOnFirstRun) 1 else 0
+                return shown
             }
 
             val fresh = valid.filter { it.first > lastNotified }.map { it.second }
+            var shownCount = 0
             if (fresh.isNotEmpty()) {
                 ensureChannel(context)
                 fresh.takeLast(3).forEach { item ->
-                    showSystemNotification(context, item)
+                    if (showSystemNotification(context, item)) shownCount++
                 }
                 setLastNotifiedId(context, maxId)
             }
-            return fresh.size
+            return shownCount
         }
 
         fun getUnreadCount(context: Context, list: List<AppNotificationItem>): Int {
@@ -161,36 +232,38 @@ class NotificationPollingWorker(
             }
         }
 
-        private fun showSystemNotification(context: Context, item: AppNotificationItem) {
-            if (!hasNotificationPermission(context)) return
+        private fun showSystemNotification(context: Context, item: AppNotificationItem): Boolean {
+            if (!hasNotificationPermission(context)) return false
+            val title = item.title.ifBlank { "اعلان جدید طراح سوال" }
+            val body = item.body
+            if (!claimNotificationForDisplay(context, item.id, title, body)) return false
 
+            val tag = buildNotifTag(item.id, title, body)
+            val stableId = stableNotifIntId(tag)
             val tapIntent = Intent(context, MainActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             }
             val pendingFlags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-            val pendingIntent = PendingIntent.getActivity(
-                context,
-                item.id.hashCode(),
-                tapIntent,
-                pendingFlags
-            )
+            val pendingIntent = PendingIntent.getActivity(context, stableId, tapIntent, pendingFlags)
 
             val notif = NotificationCompat.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher_round)
-                .setContentTitle(item.title.ifBlank { "اعلان جدید طراح سوال" })
-                .setContentText(item.body)
-                .setStyle(NotificationCompat.BigTextStyle().bigText(item.body))
+                .setContentTitle(title)
+                .setContentText(body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(body))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setDefaults(NotificationCompat.DEFAULT_ALL)
                 .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setCategory(NotificationCompat.CATEGORY_MESSAGE)
+                .setOnlyAlertOnce(true)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()
 
-            runCatching {
-                NotificationManagerCompat.from(context).notify(item.id.hashCode(), notif)
-            }
+            return runCatching {
+                NotificationManagerCompat.from(context).notify(tag, stableId, notif)
+                true
+            }.getOrDefault(false)
         }
 
         fun ensureChannel(context: Context) {

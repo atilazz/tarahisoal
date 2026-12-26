@@ -37,6 +37,7 @@ import {
 import {
   UiThemeId,
   applyUiThemeToDocument,
+  isDarkUiTheme,
   loadSavedUiTheme,
 } from './types/examThemes';
 import {
@@ -338,7 +339,7 @@ export default function App() {
   const [uiTheme, setUiTheme] = useState<UiThemeId>(() => loadSavedUiTheme());
   const [lastLightTheme, setLastLightTheme] = useState<UiThemeId>(() => {
     const saved = loadSavedUiTheme();
-    return saved === 'midnight-slate' ? 'flip7' : saved;
+    return isDarkUiTheme(saved) ? 'aurora-lilac' : saved;
   });
 
   // Auth state
@@ -424,7 +425,7 @@ export default function App() {
 
   useEffect(() => {
     applyUiThemeToDocument(uiTheme);
-    if (uiTheme !== 'midnight-slate') {
+    if (!isDarkUiTheme(uiTheme)) {
       setLastLightTheme(uiTheme);
     }
   }, [uiTheme]);
@@ -719,11 +720,33 @@ export default function App() {
           ? `${authUser.jobTitle} · حرفه‌ای`
           : `${authUser.jobTitle} · رایگان`;
 
+  const isAuroraTheme = uiTheme === 'aurora-lilac' || uiTheme === 'aurora-dusk';
+  const sidebarActiveCls = isAuroraTheme
+    ? 'ui-sidebar-active-item font-semibold'
+    : 'bg-[#FDD835] text-slate-950 font-bold shadow-sm';
+  const sidebarActiveStyle = isAuroraTheme
+    ? {
+        backgroundColor: 'var(--ui-sidebar-active-bg)',
+        color: 'var(--ui-sidebar-active-text)',
+        borderColor: 'var(--ui-border)',
+      }
+    : undefined;
+  const sidebarIdleCls = isAuroraTheme
+    ? 'font-medium hover:bg-[var(--ui-surface-hover)]'
+    : 'font-medium hover:bg-white/10 hover:-translate-x-0.5';
+  const sidebarSubBorderCls = isAuroraTheme ? 'border-[var(--ui-border-strong)]' : 'border-white/25';
+  const sidebarSubActiveCls = isAuroraTheme
+    ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] border border-[var(--ui-border)] shadow-xs font-semibold'
+    : 'bg-white/18 text-white font-bold';
+  const sidebarSubIdleCls = isAuroraTheme
+    ? 'text-[var(--ui-text-muted)] font-medium hover:bg-[var(--ui-surface-hover)] hover:text-[var(--ui-text)]'
+    : 'text-white/80 font-medium hover:bg-white/10 hover:text-white';
+
   const renderSidebarContent = (isDrawer = false) => (
     <div
       className="h-full flex flex-col justify-between select-none"
       style={{
-        backgroundColor: 'var(--ui-sidebar-bg)',
+        background: isAuroraTheme ? 'var(--ui-sidebar-gradient)' : 'var(--ui-sidebar-bg)',
         color: 'var(--ui-sidebar-text)',
       }}
     >
@@ -762,13 +785,15 @@ export default function App() {
             type="button"
             onClick={() => handleNavigate('dashboard')}
             className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 text-right whitespace-nowrap cursor-pointer ${
-              activeSection === 'dashboard'
-                ? 'bg-[#FDD835] text-slate-950 font-bold shadow-sm'
-                : 'font-medium hover:bg-white/10 hover:-translate-x-0.5'
+              activeSection === 'dashboard' ? sidebarActiveCls : sidebarIdleCls
             }`}
-            style={activeSection === 'dashboard' ? undefined : { color: 'var(--ui-sidebar-text)' }}
+            style={activeSection === 'dashboard' ? sidebarActiveStyle : { color: 'var(--ui-sidebar-text)' }}
           >
-            <LayoutGrid className="w-[17px] h-[17px] shrink-0" strokeWidth={1.85} />
+            <LayoutGrid
+              className="w-[17px] h-[17px] shrink-0"
+              strokeWidth={1.85}
+              style={activeSection === 'dashboard' && isAuroraTheme ? { color: 'var(--ui-accent-warm)' } : undefined}
+            />
             <span className="truncate">نمای کلی</span>
           </button>
 
@@ -779,11 +804,9 @@ export default function App() {
               onClick={() => toggleNavGroup('exams')}
               aria-expanded={navGroupsOpen.exams || isExamsGroupActive}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 cursor-pointer ${
-                isExamsGroupActive
-                  ? 'bg-[#FDD835] text-slate-950 font-bold shadow-sm'
-                  : 'font-semibold hover:bg-white/10'
+                isExamsGroupActive ? sidebarActiveCls : sidebarIdleCls
               }`}
-              style={isExamsGroupActive ? undefined : { color: 'var(--ui-sidebar-text)' }}
+              style={isExamsGroupActive ? sidebarActiveStyle : { color: 'var(--ui-sidebar-text)' }}
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <PenLine className="w-[17px] h-[17px] shrink-0" strokeWidth={1.85} />
@@ -801,7 +824,7 @@ export default function App() {
               }`}
             >
               <div className="overflow-hidden">
-                <div className="mt-1 mr-[19px] pr-2.5 border-r border-white/25 space-y-0.5">
+                <div className={`mt-1 mr-[19px] pr-2.5 border-r ${sidebarSubBorderCls} space-y-0.5`}>
                   {(
                     [
                       { id: 'builder', label: 'طراحی سوال', icon: PenLine },
@@ -817,9 +840,7 @@ export default function App() {
                         type="button"
                         onClick={() => handleNavigate(sub.id)}
                         className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-all duration-150 text-right whitespace-nowrap cursor-pointer ${
-                          subActive
-                            ? 'bg-white/18 text-white font-bold'
-                            : 'text-white/80 font-medium hover:bg-white/10 hover:text-white'
+                          subActive ? sidebarSubActiveCls : sidebarSubIdleCls
                         }`}
                       >
                         <SubIcon className="w-[15px] h-[15px] shrink-0 opacity-90" strokeWidth={1.8} />
@@ -839,11 +860,9 @@ export default function App() {
               onClick={() => toggleNavGroup('collab')}
               aria-expanded={navGroupsOpen.collab || isCollabGroupActive}
               className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 cursor-pointer ${
-                isCollabGroupActive
-                  ? 'bg-[#FDD835] text-slate-950 font-bold shadow-sm'
-                  : 'font-semibold hover:bg-white/10'
+                isCollabGroupActive ? sidebarActiveCls : sidebarIdleCls
               }`}
-              style={isCollabGroupActive ? undefined : { color: 'var(--ui-sidebar-text)' }}
+              style={isCollabGroupActive ? sidebarActiveStyle : { color: 'var(--ui-sidebar-text)' }}
             >
               <span className="flex items-center gap-2.5 min-w-0">
                 <Users className="w-[17px] h-[17px] shrink-0" strokeWidth={1.85} />
@@ -861,14 +880,12 @@ export default function App() {
               }`}
             >
               <div className="overflow-hidden">
-                <div className="mt-1 mr-[19px] pr-2.5 border-r border-white/25 space-y-0.5">
+                <div className={`mt-1 mr-[19px] pr-2.5 border-r ${sidebarSubBorderCls} space-y-0.5`}>
                   <button
                     type="button"
                     onClick={() => handleNavigate('colleagues')}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-all duration-150 text-right whitespace-nowrap cursor-pointer ${
-                      activeSection === 'colleagues'
-                        ? 'bg-white/18 text-white font-bold'
-                        : 'text-white/80 font-medium hover:bg-white/10 hover:text-white'
+                      activeSection === 'colleagues' ? sidebarSubActiveCls : sidebarSubIdleCls
                     }`}
                   >
                     <Users className="w-[15px] h-[15px] shrink-0 opacity-90" strokeWidth={1.8} />
@@ -878,9 +895,7 @@ export default function App() {
                     type="button"
                     onClick={() => handleNavigate('plans')}
                     className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-all duration-150 text-right whitespace-nowrap cursor-pointer ${
-                      activeSection === 'plans'
-                        ? 'bg-white/18 text-white font-bold'
-                        : 'text-white/80 font-medium hover:bg-white/10 hover:text-white'
+                      activeSection === 'plans' ? sidebarSubActiveCls : sidebarSubIdleCls
                     }`}
                   >
                     <Award className="w-[15px] h-[15px] shrink-0 opacity-90" strokeWidth={1.8} />
@@ -893,7 +908,7 @@ export default function App() {
                       setInlineEditLanding(false);
                       setShowLandingPreview(true);
                     }}
-                    className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] font-medium text-white/80 hover:bg-white/10 hover:text-white transition-all duration-150 text-right whitespace-nowrap cursor-pointer"
+                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-all duration-150 text-right whitespace-nowrap cursor-pointer ${sidebarSubIdleCls}`}
                   >
                     <Globe className="w-[15px] h-[15px] shrink-0 opacity-90" strokeWidth={1.8} />
                     <span className="truncate">صفحه اصلی سایت</span>
@@ -914,11 +929,9 @@ export default function App() {
                 }}
                 aria-expanded={navGroupsOpen.admin || landingMenuOpen || isAdminGroupActive}
                 className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 cursor-pointer ${
-                  isAdminGroupActive
-                    ? 'bg-[#FDD835] text-slate-950 font-bold shadow-sm'
-                    : 'font-semibold hover:bg-white/10'
+                  isAdminGroupActive ? sidebarActiveCls : sidebarIdleCls
                 }`}
-                style={isAdminGroupActive ? undefined : { color: 'var(--ui-sidebar-text)' }}
+                style={isAdminGroupActive ? sidebarActiveStyle : { color: 'var(--ui-sidebar-text)' }}
               >
                 <span className="flex items-center gap-2.5 min-w-0">
                   <Shield className="w-[17px] h-[17px] shrink-0" strokeWidth={1.85} />
@@ -936,7 +949,7 @@ export default function App() {
                 }`}
               >
                 <div className="overflow-hidden">
-                  <div className="mt-1 mr-[19px] pr-2.5 border-r border-white/25 space-y-0.5">
+                  <div className={`mt-1 mr-[19px] pr-2.5 border-r ${sidebarSubBorderCls} space-y-0.5`}>
                     {(
                       [
                         { id: 'admin', label: 'پنل مدیر کل', icon: Shield },
@@ -953,9 +966,7 @@ export default function App() {
                           type="button"
                           onClick={() => handleNavigate(sub.id)}
                           className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-[12.5px] transition-all duration-150 text-right whitespace-nowrap cursor-pointer ${
-                            subActive
-                              ? 'bg-white/18 text-white font-bold'
-                              : 'text-white/80 font-medium hover:bg-white/10 hover:text-white'
+                            subActive ? sidebarSubActiveCls : sidebarSubIdleCls
                           }`}
                         >
                           <SubIcon className="w-[15px] h-[15px] shrink-0 opacity-90" strokeWidth={1.8} />
@@ -974,11 +985,9 @@ export default function App() {
             type="button"
             onClick={() => handleNavigate('profile')}
             className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-[13px] transition-all duration-200 text-right whitespace-nowrap cursor-pointer mt-0.5 ${
-              activeSection === 'profile'
-                ? 'bg-[#FDD835] text-slate-950 font-bold shadow-sm'
-                : 'font-medium hover:bg-white/10 hover:-translate-x-0.5'
+              activeSection === 'profile' ? sidebarActiveCls : sidebarIdleCls
             }`}
-            style={activeSection === 'profile' ? undefined : { color: 'var(--ui-sidebar-text)' }}
+            style={activeSection === 'profile' ? sidebarActiveStyle : { color: 'var(--ui-sidebar-text)' }}
           >
             <UserSquare2 className="w-[17px] h-[17px] shrink-0" strokeWidth={1.85} />
             <span className="truncate">پروفایل من</span>
@@ -1027,8 +1036,10 @@ export default function App() {
           type="button"
           onClick={() => handleNavigate('media')}
           title={sidebarStorageTooltip}
-          className="group relative w-full px-2.5 py-2 rounded-xl text-right transition-colors hover:bg-white/10 cursor-pointer"
-          style={{ backgroundColor: 'rgba(255,255,255,0.06)' }}
+          className={`group relative w-full px-3 py-2.5 rounded-xl text-right transition-colors cursor-pointer ${
+            isAuroraTheme ? 'aurora-soft-panel hover:opacity-95' : 'hover:bg-white/10'
+          }`}
+          style={isAuroraTheme ? undefined : { backgroundColor: 'rgba(255,255,255,0.06)' }}
         >
           <div className="pointer-events-none opacity-0 group-hover:opacity-100 transition-opacity absolute bottom-full right-0 left-0 mb-2 px-2.5 py-1.5 rounded-lg bg-slate-950/95 text-white text-[11px] font-medium leading-relaxed shadow-lg border border-white/15 z-50 text-center">
             {sidebarStorageTooltip}
@@ -1039,17 +1050,19 @@ export default function App() {
               {sidebarUsedLabel} / {sidebarQuotaLabel}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full overflow-hidden bg-white/15">
+          <div className={`h-1.5 w-full rounded-full overflow-hidden ${isAuroraTheme ? 'bg-[var(--ui-border)]' : 'bg-white/15'}`}>
             <div
               className="h-full rounded-full transition-all"
               style={{
                 width: isUnlimitedStorage ? '18%' : `${Math.max(sidebarStoragePct, authUser.storageUsedBytes > 0 ? 3 : 0)}%`,
-                backgroundColor:
+                background:
                   sidebarStoragePct >= 90
-                    ? '#f87171'
+                    ? '#c93b4b'
                     : sidebarStoragePct >= 75
-                      ? '#fbbf24'
-                      : 'var(--ui-sidebar-active-bg)',
+                      ? '#e88b53'
+                      : isAuroraTheme
+                        ? 'linear-gradient(90deg, #a792f5 0%, #e88b53 100%)'
+                        : 'var(--ui-sidebar-active-bg)',
               }}
             />
           </div>
@@ -1058,7 +1071,9 @@ export default function App() {
         <button
           type="button"
           onClick={() => handleNavigate('profile')}
-          className="w-full p-2.5 rounded-xl flex items-center gap-2.5 text-right transition-colors hover:opacity-95 cursor-pointer"
+          className={`w-full p-2.5 rounded-xl flex items-center gap-2.5 text-right transition-colors hover:opacity-95 cursor-pointer ${
+            isAuroraTheme ? 'border border-[var(--ui-border)]' : ''
+          }`}
           style={{ backgroundColor: 'var(--ui-sidebar-surface)' }}
         >
           <UserAvatar
@@ -1076,7 +1091,9 @@ export default function App() {
         <button
           type="button"
           onClick={handleLogout}
-          className="w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors hover:bg-white/10 cursor-pointer"
+          className={`w-full py-2 px-3 rounded-xl text-xs font-semibold flex items-center justify-center gap-2 border transition-colors cursor-pointer ${
+            isAuroraTheme ? 'hover:bg-[var(--ui-surface-hover)]' : 'hover:bg-white/10'
+          }`}
           style={{ borderColor: 'var(--ui-sidebar-border)' }}
         >
           <LogOut className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -1091,7 +1108,7 @@ export default function App() {
         >
           <span>سامانه طراح سوال</span>
           <span dir="ltr" className="font-mono-num underline decoration-dotted">
-            v0.109.0
+            v0.111.0
           </span>
         </button>
       </div>
@@ -1175,13 +1192,16 @@ export default function App() {
               <button
                 type="button"
                 onClick={() =>
-                  setUiTheme((cur) => (cur === 'midnight-slate' ? lastLightTheme : 'midnight-slate'))
+                  setUiTheme((cur) => {
+                    if (isDarkUiTheme(cur)) return lastLightTheme;
+                    return cur === 'aurora-lilac' ? 'aurora-dusk' : 'midnight-slate';
+                  })
                 }
                 aria-label="تغییر حالت شب و روز"
-                title={uiTheme === 'midnight-slate' ? 'حالت روشن' : 'حالت تاریک'}
+                title={isDarkUiTheme(uiTheme) ? 'حالت روشن' : 'حالت تاریک'}
                 className="p-2 rounded-lg border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text-muted)] hover:text-[var(--ui-text)] cursor-pointer shrink-0"
               >
-                {uiTheme === 'midnight-slate' ? <Sun className="w-4 h-4" strokeWidth={1.75} /> : <Moon className="w-4 h-4" strokeWidth={1.75} />}
+                {isDarkUiTheme(uiTheme) ? <Sun className="w-4 h-4" strokeWidth={1.75} /> : <Moon className="w-4 h-4" strokeWidth={1.75} />}
               </button>
 
               {activeSection === 'builder' ? (

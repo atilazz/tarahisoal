@@ -476,45 +476,53 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
         </div>
       )}
 
-      {/* KPI Row */}
+      {/* KPI Row — Unified Halden-inspired hairline-divided metric strip */}
       {data && (
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-[var(--ui-text-muted)]">کل کاربران ثبت‌نامی</p>
-              <p className="text-2xl font-extrabold font-mono-num text-[var(--ui-text)] mt-1">
+        <section className="rounded-2xl aurora-surface grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x lg:divide-x-reverse divide-[var(--ui-border)] overflow-hidden">
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--ui-text-muted)]">کل کاربران ثبت‌نامی</p>
+              <p className="text-2xl font-bold font-mono-num text-[var(--ui-text)] mt-1.5 tabular-nums tracking-tight">
                 {toPersianDigits(String(data.stats.totalUsers))}
               </p>
             </div>
-            <Users className="w-6 h-6 text-[var(--ui-primary)]" />
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--ui-accent-lilac-soft, var(--ui-surface-muted))' }}>
+              <Users className="w-5 h-5" style={{ color: 'var(--ui-secondary-accent)' }} />
+            </div>
           </div>
-          <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-[var(--ui-text-muted)]">کل آزمون‌ها و بانک‌ها</p>
-              <p className="text-2xl font-extrabold font-mono-num text-[var(--ui-text)] mt-1">
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--ui-text-muted)]">کل آزمون‌ها و بانک‌ها</p>
+              <p className="text-2xl font-bold font-mono-num text-[var(--ui-text)] mt-1.5 tabular-nums tracking-tight">
                 {toPersianDigits(String(data.stats.totalExams))}
               </p>
             </div>
-            <FolderOpen className="w-6 h-6 text-[var(--ui-primary)]" />
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--ui-accent-warm-soft, var(--ui-surface-muted))' }}>
+              <FolderOpen className="w-5 h-5" style={{ color: 'var(--ui-accent-warm, var(--ui-primary))' }} />
+            </div>
           </div>
-          <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-[var(--ui-text-muted)]">کل سوالات سامانه</p>
-              <p className="text-2xl font-extrabold font-mono-num text-[var(--ui-primary)] mt-1">
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--ui-text-muted)]">کل سوالات سامانه</p>
+              <p className="text-2xl font-bold font-mono-num text-[var(--ui-text)] mt-1.5 tabular-nums tracking-tight">
                 {toPersianDigits(String(data.stats.totalQuestions))}
               </p>
             </div>
-            <Database className="w-6 h-6 text-[var(--ui-primary)]" />
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--ui-accent-lilac-soft, var(--ui-surface-muted))' }}>
+              <Database className="w-5 h-5" style={{ color: 'var(--ui-secondary-accent)' }} />
+            </div>
           </div>
-          <div className="rounded-2xl bg-[var(--ui-surface)] border border-[var(--ui-border)] p-4 flex items-center justify-between">
-            <div>
-              <p className="text-xs text-[var(--ui-text-muted)]">بانک عمومی / کل حجم</p>
-              <p className="text-lg font-extrabold font-mono-num text-[var(--ui-text)] mt-1">
+          <div className="p-5 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-xs font-medium text-[var(--ui-text-muted)]">بانک عمومی و کل حجم</p>
+              <p className="text-lg font-bold font-mono-num text-[var(--ui-text)] mt-2 tabular-nums truncate">
                 {toPersianDigits(String(data.stats.publicExamsCount))} بانک ·{' '}
                 {formatBytesPersian(data.stats.totalStorageBytes)}
               </p>
             </div>
-            <HardDrive className="w-6 h-6 text-[var(--ui-primary)]" />
+            <div className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0" style={{ backgroundColor: 'var(--ui-accent-warm-soft, var(--ui-surface-muted))' }}>
+              <HardDrive className="w-5 h-5" style={{ color: 'var(--ui-accent-warm, var(--ui-primary))' }} />
+            </div>
           </div>
         </section>
       )}
@@ -619,7 +627,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <FolderArchive className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.109.0)'}
+              {downloadingPhp ? 'در حال آماده‌سازی...' : 'دانلود نسخه لوکال PHP (v0.111.0)'}
             </span>
           </button>
 
@@ -646,7 +654,7 @@ export const AdminConsoleView: React.FC<AdminConsoleViewProps> = ({
               <Smartphone className="w-3.5 h-3.5 shrink-0" />
             )}
             <span>
-              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.109.0)'}
+              {downloadingAndroid ? 'در حال آماده‌سازی...' : 'دانلود سورس اندروید Kotlin (v0.111.0)'}
             </span>
           </button>
 

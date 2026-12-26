@@ -9,6 +9,146 @@
 /* ==========================================================================
    Multi-Theme Design Tokens (A4 .print-sheet always remains crisp white/black)
    ========================================================================== */
+/* Aurora Lilac & Apricot (Default Light Workspace — Lush Soft Lilac, Warm Apricot, Deep Plum) */
+:root,
+[data-ui-theme="aurora-lilac"] {
+  --ui-bg: #f6f4fc;
+  --ui-surface: #ffffff;
+  --ui-surface-muted: #f1edfc;
+  --ui-surface-hover: #e7e0fa;
+  --ui-border: #e1d8f5;
+  --ui-border-strong: #c9bbed;
+  --ui-text: #221a38;
+  --ui-text-muted: #5c5275;
+  --ui-header-bg: rgba(255, 255, 255, 0.92);
+  --ui-header-text: #221a38;
+  --ui-header-muted: #5c5275;
+  --ui-header-border: #e1d8f5;
+  --ui-header-accent: #7455e6;
+  --ui-header-stripe: transparent;
+  --ui-primary: #2a2044;
+  --ui-primary-hover: #3b2d5f;
+  --ui-primary-fg: #ffffff;
+  --ui-secondary-accent: #8d71f4;
+  --ui-accent-warm: #e8844c;
+  --ui-accent-warm-soft: rgba(232, 132, 76, 0.14);
+  --ui-accent-lilac-soft: rgba(141, 113, 244, 0.16);
+  --ui-aura-bg: linear-gradient(145deg, rgba(167, 146, 245, 0.2) 0%, rgba(255, 255, 255, 0.96) 52%, rgba(232, 132, 76, 0.16) 100%);
+  --ui-aura-soft: linear-gradient(135deg, rgba(141, 113, 244, 0.14) 0%, rgba(232, 132, 76, 0.13) 100%);
+  --ui-card-shadow: 0 1px 3px rgba(34, 26, 56, 0.04), 0 8px 24px rgba(116, 85, 230, 0.05);
+  --ui-dark-cta-bg: #2a2044;
+  --ui-dark-cta-hover: #3b2d5f;
+  --ui-dark-cta-fg: #ffffff;
+  --ui-sidebar-bg: #ece4fd;
+  --ui-sidebar-gradient: linear-gradient(180deg, #e7ddfe 0%, #f1ebfe 54%, #fceee5 100%);
+  --ui-sidebar-surface: rgba(255, 255, 255, 0.88);
+  --ui-sidebar-border: #d4c6f8;
+  --ui-sidebar-text: #221a38;
+  --ui-sidebar-muted: #554a70;
+  --ui-sidebar-active-bg: #ffffff;
+  --ui-sidebar-active-text: #221a38;
+
+  --color-sky-50: #f3eefe;
+  --color-sky-100: #e7ddfd;
+  --color-sky-200: #d1c1fa;
+  --color-sky-300: #b29bf6;
+  --color-sky-500: #8668f0;
+  --color-sky-600: #6f4ee0;
+  --color-sky-700: #2a2044;
+  --color-sky-800: #3b2d5f;
+  --color-sky-900: #1b152c;
+
+  --color-slate-50: #f6f4fc;
+  --color-slate-100: #f1edfc;
+  --color-slate-200: #e1d8f5;
+  --color-slate-300: #c9bbed;
+  --color-slate-400: #8e83a8;
+  --color-slate-500: #5c5275;
+  --color-slate-600: #4a4162;
+  --color-slate-700: #342b4b;
+  --color-slate-800: #221a38;
+  --color-slate-900: #171128;
+
+  --color-emerald-50: #e8f7f0;
+  --color-emerald-100: #d0eee0;
+  --color-emerald-200: #9fdcc0;
+  --color-emerald-700: #0f8459;
+  --color-emerald-800: #0b6644;
+
+  --color-amber-50: #fdf2e8;
+  --color-amber-200: #f4cfa9;
+  --color-amber-300: #eca972;
+  --color-amber-700: #b36218;
+  --color-amber-800: #8e4c11;
+  --color-amber-900: #6b380b;
+
+  --color-red-50: #fdeeef;
+  --color-red-200: #f4c3c9;
+  --color-red-600: #c83344;
+  --color-red-700: #a62534;
+  --color-red-800: #841b27;
+}
+
+/* Aurora Dusk (Coordinated Dark Lilac Workspace — A4 Exam Sheet stays pure white) */
+[data-ui-theme="aurora-dusk"] {
+  --ui-bg: #13101e;
+  --ui-surface: #1d182d;
+  --ui-surface-muted: #261f3a;
+  --ui-surface-hover: #31294b;
+  --ui-border: #332a4f;
+  --ui-border-strong: #463b6b;
+  --ui-text: #f4f1fc;
+  --ui-text-muted: #b3a8cd;
+  --ui-header-bg: rgba(29, 24, 45, 0.92);
+  --ui-header-text: #f4f1fc;
+  --ui-header-muted: #b3a8cd;
+  --ui-header-border: #332a4f;
+  --ui-header-accent: #b7a2fa;
+  --ui-header-stripe: transparent;
+  --ui-primary: #b7a2fa;
+  --ui-primary-hover: #cab9fc;
+  --ui-primary-fg: #171226;
+  --ui-secondary-accent: #b7a2fa;
+  --ui-accent-warm: #f2a06b;
+  --ui-accent-warm-soft: rgba(242, 160, 107, 0.16);
+  --ui-accent-lilac-soft: rgba(183, 162, 250, 0.18);
+  --ui-aura-bg: linear-gradient(145deg, rgba(183, 162, 250, 0.18) 0%, rgba(29, 24, 45, 0.96) 52%, rgba(242, 160, 107, 0.16) 100%);
+  --ui-aura-soft: linear-gradient(135deg, rgba(183, 162, 250, 0.14) 0%, rgba(242, 160, 107, 0.13) 100%);
+  --ui-card-shadow: 0 1px 3px rgba(0, 0, 0, 0.34), 0 8px 24px rgba(0, 0, 0, 0.24);
+  --ui-dark-cta-bg: #b7a2fa;
+  --ui-dark-cta-hover: #cab9fc;
+  --ui-dark-cta-fg: #171226;
+  --ui-sidebar-bg: #1a142c;
+  --ui-sidebar-gradient: linear-gradient(180deg, #1d1634 0%, #22193d 60%, #271b2f 100%);
+  --ui-sidebar-surface: #261f3a;
+  --ui-sidebar-border: #3a305b;
+  --ui-sidebar-text: #f4f1fc;
+  --ui-sidebar-muted: #b3a8cd;
+  --ui-sidebar-active-bg: #2f264c;
+  --ui-sidebar-active-text: #f4f1fc;
+
+  --color-sky-50: #231e38;
+  --color-sky-100: #2c2547;
+  --color-sky-200: #3d3363;
+  --color-sky-300: #5a4c91;
+  --color-sky-500: #b3a1f8;
+  --color-sky-600: #9f8af5;
+  --color-sky-700: #b3a1f8;
+  --color-sky-800: #d1c7fc;
+  --color-sky-900: #ece8fe;
+
+  --color-slate-50: #1c1929;
+  --color-slate-100: #242034;
+  --color-slate-200: #2e2a40;
+  --color-slate-300: #3e3857;
+  --color-slate-400: #7f7994;
+  --color-slate-500: #a6a1b8;
+  --color-slate-600: #c6c2d4;
+  --color-slate-700: #dcd9e6;
+  --color-slate-800: #edeaf3;
+  --color-slate-900: #f2f0f7;
+}
+
 /* StormCube Tax & Finance Design System — Calm, Precise Navy-on-White */
 [data-ui-theme="tax-finance"] {
   --ui-bg: #f5f7fa;
@@ -116,8 +256,7 @@
   --ui-sidebar-active-text: #0c4a6e;
 }
 
-/* Flip7 Card Game (Default Main Theme) — Teal (#2BA8A2), Cream (#FFF8E7), Gold (#FFD23F), Coral (#EF6C4A) */
-:root,
+/* Flip7 Card Game — Teal (#2BA8A2), Cream (#FFF8E7), Gold (#FFD23F), Coral (#EF6C4A) */
 [data-ui-theme="flip7"] {
   --ui-bg: #eff8f7;
   --ui-surface: #ffffff;
@@ -373,7 +512,9 @@
 
 /* Dark theme surface pairing scoped cleanly to workspace chrome (never touches .print-sheet) */
 [data-ui-theme="midnight-slate"] .app-chrome-surface,
-[data-ui-theme="midnight-slate"] .app-chrome .bg-white {
+[data-ui-theme="midnight-slate"] .app-chrome .bg-white,
+[data-ui-theme="aurora-dusk"] .app-chrome-surface,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-white {
   background-color: var(--ui-surface);
   color: var(--ui-text);
 }
@@ -386,72 +527,161 @@
   border-color: #3b4b63;
 }
 
-[data-ui-theme="midnight-slate"] .app-chrome .bg-emerald-50 {
+[data-ui-theme="aurora-dusk"] .app-chrome input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+[data-ui-theme="aurora-dusk"] .app-chrome select,
+[data-ui-theme="aurora-dusk"] .app-chrome textarea {
+  background-color: #171422;
+  color: #f2f0f7;
+  border-color: #3e3857;
+}
+
+[data-ui-theme="midnight-slate"] .app-chrome .bg-emerald-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-emerald-50 {
   background-color: rgba(16, 185, 129, 0.16);
 }
 [data-ui-theme="midnight-slate"] .app-chrome .text-emerald-800,
-[data-ui-theme="midnight-slate"] .app-chrome .text-emerald-700 {
+[data-ui-theme="midnight-slate"] .app-chrome .text-emerald-700,
+[data-ui-theme="midnight-slate"] .app-chrome .text-emerald-900,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-emerald-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-emerald-700,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-emerald-900 {
   color: #6ee7b7;
 }
-[data-ui-theme="midnight-slate"] .app-chrome .border-emerald-200 {
-  border-color: rgba(16, 185, 129, 0.38);
+[data-ui-theme="midnight-slate"] .app-chrome .border-emerald-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-emerald-200 {
+  border-color: rgba(16, 185, 129, 0.36);
 }
 
-[data-ui-theme="midnight-slate"] .app-chrome .bg-amber-50 {
-  background-color: rgba(245, 158, 11, 0.16);
+[data-ui-theme="midnight-slate"] .app-chrome .bg-amber-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-amber-50 {
+  background-color: rgba(240, 161, 112, 0.15);
 }
 [data-ui-theme="midnight-slate"] .app-chrome .text-amber-900,
 [data-ui-theme="midnight-slate"] .app-chrome .text-amber-800,
-[data-ui-theme="midnight-slate"] .app-chrome .text-amber-700 {
-  color: #fcd34d;
+[data-ui-theme="midnight-slate"] .app-chrome .text-amber-700,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-amber-900,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-amber-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-amber-700 {
+  color: #f8be95;
 }
 [data-ui-theme="midnight-slate"] .app-chrome .border-amber-300,
-[data-ui-theme="midnight-slate"] .app-chrome .border-amber-200 {
-  border-color: rgba(245, 158, 11, 0.42);
+[data-ui-theme="midnight-slate"] .app-chrome .border-amber-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-amber-300,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-amber-200 {
+  border-color: rgba(240, 161, 112, 0.38);
 }
 
-[data-ui-theme="midnight-slate"] .app-chrome .bg-red-50 {
+[data-ui-theme="midnight-slate"] .app-chrome .bg-red-50,
+[data-ui-theme="midnight-slate"] .app-chrome .bg-rose-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-red-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-rose-50 {
   background-color: rgba(239, 68, 68, 0.16);
 }
 [data-ui-theme="midnight-slate"] .app-chrome .text-red-800,
 [data-ui-theme="midnight-slate"] .app-chrome .text-red-700,
-[data-ui-theme="midnight-slate"] .app-chrome .text-red-600 {
-  color: #fca5a5;
+[data-ui-theme="midnight-slate"] .app-chrome .text-red-600,
+[data-ui-theme="midnight-slate"] .app-chrome .text-rose-900,
+[data-ui-theme="midnight-slate"] .app-chrome .text-rose-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-red-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-red-700,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-red-600,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-rose-900,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-rose-800 {
+  color: #fda4af;
 }
-[data-ui-theme="midnight-slate"] .app-chrome .border-red-200 {
-  border-color: rgba(239, 68, 68, 0.4);
+[data-ui-theme="midnight-slate"] .app-chrome .border-red-200,
+[data-ui-theme="midnight-slate"] .app-chrome .border-rose-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-red-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-rose-200 {
+  border-color: rgba(244, 63, 94, 0.36);
 }
 
-[data-ui-theme="midnight-slate"] .app-chrome .bg-indigo-50 {
-  background-color: rgba(99, 102, 241, 0.18);
+[data-ui-theme="midnight-slate"] .app-chrome .bg-indigo-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-indigo-50 {
+  background-color: rgba(179, 161, 248, 0.16);
 }
 [data-ui-theme="midnight-slate"] .app-chrome .text-indigo-800,
-[data-ui-theme="midnight-slate"] .app-chrome .text-indigo-700 {
-  color: #a5b4fc;
+[data-ui-theme="midnight-slate"] .app-chrome .text-indigo-700,
+[data-ui-theme="midnight-slate"] .app-chrome .text-indigo-900,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-indigo-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-indigo-700,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-indigo-900 {
+  color: #c9bdfc;
 }
-[data-ui-theme="midnight-slate"] .app-chrome .border-indigo-200 {
-  border-color: rgba(99, 102, 241, 0.4);
+[data-ui-theme="midnight-slate"] .app-chrome .border-indigo-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-indigo-200 {
+  border-color: rgba(179, 161, 248, 0.36);
 }
 
-[data-ui-theme="midnight-slate"] .app-chrome .bg-violet-50 {
-  background-color: rgba(139, 92, 246, 0.18);
+[data-ui-theme="midnight-slate"] .app-chrome .bg-violet-50,
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-violet-50 {
+  background-color: rgba(179, 161, 248, 0.16);
 }
 [data-ui-theme="midnight-slate"] .app-chrome .text-violet-800,
-[data-ui-theme="midnight-slate"] .app-chrome .text-violet-700 {
-  color: #c4b5fd;
+[data-ui-theme="midnight-slate"] .app-chrome .text-violet-700,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-violet-800,
+[data-ui-theme="aurora-dusk"] .app-chrome .text-violet-700 {
+  color: #c9bdfc;
 }
-[data-ui-theme="midnight-slate"] .app-chrome .border-violet-200 {
-  border-color: rgba(139, 92, 246, 0.42);
+[data-ui-theme="midnight-slate"] .app-chrome .border-violet-200,
+[data-ui-theme="aurora-dusk"] .app-chrome .border-violet-200 {
+  border-color: rgba(179, 161, 248, 0.38);
 }
 
 [data-ui-theme="midnight-slate"] .app-chrome .text-sky-700 {
   color: #38bdf8;
+}
+[data-ui-theme="aurora-dusk"] .app-chrome .text-sky-700 {
+  color: #b3a1f8;
 }
 
 [data-ui-theme="midnight-slate"] .app-chrome .bg-sky-700:hover,
 [data-ui-theme="midnight-slate"] .app-chrome .hover\:bg-sky-800:hover {
   background-color: #0369a1;
   color: #ffffff;
+}
+[data-ui-theme="aurora-dusk"] .app-chrome .bg-sky-700:hover,
+[data-ui-theme="aurora-dusk"] .app-chrome .hover\:bg-sky-800:hover {
+  background-color: #9f8af5;
+  color: #171422;
+}
+
+/* Soft Aurora design surface helpers (never affect .print-sheet) */
+.aurora-surface {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-card-shadow, 0 1px 2px rgba(35, 31, 48, 0.03));
+}
+.aurora-aura-card {
+  background: var(--ui-aura-bg, linear-gradient(135deg, rgba(167, 146, 245, 0.08) 0%, var(--ui-surface) 55%, rgba(232, 139, 83, 0.08) 100%));
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-card-shadow, 0 1px 2px rgba(35, 31, 48, 0.03));
+}
+.aurora-soft-panel {
+  background: var(--ui-aura-soft, var(--ui-surface-muted));
+  border: 1px solid var(--ui-border);
+}
+[data-ui-theme="aurora-lilac"] .app-chrome .rounded-2xl.border,
+[data-ui-theme="aurora-dusk"] .app-chrome .rounded-2xl.border {
+  box-shadow: var(--ui-card-shadow);
+}
+[data-ui-theme="aurora-lilac"] .ui-sidebar-active-item,
+[data-ui-theme="aurora-dusk"] .ui-sidebar-active-item {
+  border: 1px solid var(--ui-border);
+  box-shadow: 0 2px 10px rgba(35, 31, 48, 0.05);
+}
+[data-ui-theme="aurora-lilac"] .app-chrome button.bg-emerald-600 {
+  background-color: #231f30;
+}
+[data-ui-theme="aurora-lilac"] .app-chrome button.bg-emerald-600:hover {
+  background-color: #332d44;
+}
+[data-ui-theme="aurora-dusk"] .app-chrome button.bg-emerald-600 {
+  background-color: #b3a1f8;
+  color: #171422;
+}
+[data-ui-theme="aurora-dusk"] .app-chrome button.bg-emerald-600:hover {
+  background-color: #c5b6fa;
 }
 
 /* Keep the dark export button always readable across every theme */
@@ -469,6 +699,7 @@
   color: var(--ui-header-text);
   border-bottom: 1px solid var(--ui-header-border);
   box-shadow: inset 0 3px 0 0 var(--ui-header-stripe);
+  backdrop-filter: blur(10px);
 }
 
 /* Guarantee the A4 paper sheet is exact physical 210mm x 297mm on screen (and pure white/black in print) */
@@ -490,7 +721,8 @@
 }
 
 /* In dark mode, soften screen glare slightly and elevate the A4 sheet cleanly above the dark desk */
-[data-ui-theme="midnight-slate"] .print-sheet {
+[data-ui-theme="midnight-slate"] .print-sheet,
+[data-ui-theme="aurora-dusk"] .print-sheet {
   background-color: #f5f7fa;
   color: #0f172a;
   border-color: rgba(148, 163, 184, 0.34);

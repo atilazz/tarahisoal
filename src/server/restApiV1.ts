@@ -27,7 +27,7 @@ interface ApiV1Request extends Request {
   apiTokenHash?: string;
 }
 
-const API_VERSION = 'v0.109.0';
+const API_VERSION = 'v0.111.0';
 const TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
 const OTP_TTL_MS = 5 * 60 * 1000;
 const OFFICIAL_ANDROID_APP_ID = 'com.blpsoftar.tarahsoal';
@@ -113,16 +113,29 @@ function ensureAppSecurityTables(db: Database.Database): void {
       target_role TEXT NOT NULL DEFAULT 'all',
       link_url TEXT NOT NULL DEFAULT '',
       fcm_sent INTEGER NOT NULL DEFAULT 0,
+      fcm_failed INTEGER NOT NULL DEFAULT 0,
+      worker_batches INTEGER NOT NULL DEFAULT 0,
+      telegram_status TEXT NOT NULL DEFAULT 'skipped',
+      telegram_error TEXT NOT NULL DEFAULT '',
       created_by TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL DEFAULT ''
     );
   `);
+  const notifCols = [
+    "ALTER TABLE app_notifications ADD COLUMN fcm_failed INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE app_notifications ADD COLUMN worker_batches INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE app_notifications ADD COLUMN telegram_status TEXT NOT NULL DEFAULT 'skipped'",
+    "ALTER TABLE app_notifications ADD COLUMN telegram_error TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of notifCols) {
+    try { db.exec(sql); } catch { /* column already exists */ }
+  }
 }
 
 function loadAppSecurityConfig(db: Database.Database): AppSecurityConfig {
   const cfg: AppSecurityConfig = {
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 109,
+    latestAndroidVersionCode: 110,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -1671,6 +1684,8 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     }
     const platform = String(body.platform || 'android').slice(0, 40);
     const versionCode = Number(body.appVersionCode || 0) || 0;
+    // Keep strictly the latest active token per user so no person ever gets duplicate pushes
+    db.prepare('DELETE FROM device_push_tokens WHERE user_id = ? AND push_token != ?').run(user.id, token);
     db.prepare(
       `INSERT INTO device_push_tokens (user_id, push_token, platform, app_version_code, updated_at)
        VALUES (?, ?, ?, ?, ?)
@@ -1918,7 +1933,7 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
   };
 
   const handleGetAdminNotifications = (_req: ApiV1Request, res: Response) => {
-    const rows = db.prepare('SELECT * FROM app_notifications ORDER BY id DESC LIMIT 50').all() as Array<Record<string, unknown>>;
+    const rows = db.prepare('SELECT * FROM app_notifications ORDER BY id DESC LIMIT 100').all() as Array<Record<string, unknown>>;
     res.json({
       ok: true,
       notifications: rows.map((r) => ({
@@ -1928,9 +1943,27 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
         targetRole: String(r.target_role),
         linkUrl: String(r.link_url || ''),
         fcmSent: Number(r.fcm_sent || 0),
+        fcmFailed: Number(r.fcm_failed || 0),
+        workerBatches: Number(r.worker_batches || 0),
+        telegramStatus: String(r.telegram_status || 'skipped'),
+        telegramError: String(r.telegram_error || ''),
         createdAt: String(r.created_at || ''),
       })),
     });
+  };
+
+  const handleDeleteAdminNotification = (req: ApiV1Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ ok: false, error: 'شناسه اعلان نامعتبر است.' });
+      return;
+    }
+    const info = db.prepare('DELETE FROM app_notifications WHERE id = ?').run(id);
+    if (!info.changes) {
+      res.status(404).json({ ok: false, error: 'اعلان مورد نظر یافت نشد.' });
+      return;
+    }
+    res.json({ ok: true, deletedId: String(id) });
   };
 
   const handleSendAdminNotification = async (req: ApiV1Request, res: Response) => {
@@ -1953,10 +1986,29 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     const sendTelegram = deliveryMode === 'telegram' || cfg.telegramRelayEnabled;
     const tokens =
       deliveryMode === 'worker'
-        ? (db.prepare('SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500').all() as Array<{ push_token: string }>).map(
-            (t) => t.push_token
+        ? Array.from(
+            new Set(
+              (
+                db
+                  .prepare(
+                    `SELECT push_token FROM device_push_tokens
+                     WHERE id IN (SELECT MAX(id) FROM device_push_tokens GROUP BY user_id)
+                     ORDER BY id DESC LIMIT 500`
+                  )
+                  .all() as Array<{ push_token: string }>
+              )
+                .map((t) => String(t.push_token || '').trim())
+                .filter(Boolean)
+            )
           )
         : [];
+    const preNotifInfo = db
+      .prepare(
+        `INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, fcm_failed, worker_batches, telegram_status, telegram_error, created_by, created_at)
+         VALUES (?, ?, ?, ?, 0, 0, 0, 'skipped', '', ?, ?)`
+      )
+      .run(title, body, targetRole, linkUrl, user.id, new Date().toISOString());
+    const notifIdStr = String(preNotifInfo.lastInsertRowid);
 
     const channelResults = {
       worker: { attempted: false, ok: false, sent: 0, failed: 0, batches: 0, latencyMs: 0, error: '' },
@@ -1995,6 +2047,7 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
                 'X-Worker-Secret': cfg.fcmWorkerSecret,
               },
               body: JSON.stringify({
+                notificationId: notifIdStr,
                 title,
                 body,
                 linkUrl,
@@ -2044,25 +2097,58 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
     }
 
     const fcmSent = channelResults.worker.sent;
+    const fcmFailed = channelResults.worker.failed;
+    const workerBatches = channelResults.worker.batches;
     const telegramSent = channelResults.telegram.sent;
+    const telegramStatus = channelResults.telegram.attempted
+      ? channelResults.telegram.ok
+        ? 'sent'
+        : 'failed'
+      : 'skipped';
+    const telegramError = channelResults.telegram.error || '';
     const relayError = channelResults.worker.error || channelResults.telegram.error;
 
-    const info = db
-      .prepare(
-        `INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(title, body, targetRole, linkUrl, fcmSent, user.id, new Date().toISOString());
+    db.prepare(
+      `UPDATE app_notifications
+       SET fcm_sent = ?, fcm_failed = ?, worker_batches = ?, telegram_status = ?, telegram_error = ?
+       WHERE id = ?`
+    ).run(fcmSent, fcmFailed, workerBatches, telegramStatus, telegramError, Number(notifIdStr));
 
     res.status(201).json({
       ok: true,
-      id: String(info.lastInsertRowid),
+      id: notifIdStr,
       fcmSent,
+      fcmFailed,
+      workerBatches,
       telegramSent,
+      telegramStatus,
+      telegramError,
       deliveryMode,
       relayError,
       channelResults,
     });
+  };
+
+  const handleResendAdminNotification = async (req: ApiV1Request, res: Response) => {
+    const id = Number(req.params.id);
+    if (!Number.isFinite(id) || id <= 0) {
+      res.status(400).json({ ok: false, error: 'شناسه اعلان نامعتبر است.' });
+      return;
+    }
+    const existing = db.prepare('SELECT title, body, target_role, link_url FROM app_notifications WHERE id = ?').get(id) as
+      | { title: string; body: string; target_role: string; link_url: string }
+      | undefined;
+    if (!existing) {
+      res.status(404).json({ ok: false, error: 'اعلان مورد نظر یافت نشد.' });
+      return;
+    }
+    req.body = {
+      title: existing.title,
+      body: existing.body,
+      targetRole: existing.target_role,
+      linkUrl: existing.link_url,
+    };
+    await handleSendAdminNotification(req, res);
   };
 
   router.get('/admin/app-config', requireBearer, requireAdmin, handleGetAppConfig);
@@ -2071,6 +2157,8 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
   router.post('/admin/app-config/test-channels', requireBearer, requireAdmin, handleTestAllChannels);
   router.get('/admin/notifications', requireBearer, requireAdmin, handleGetAdminNotifications);
   router.post('/admin/notifications/send', requireBearer, requireAdmin, handleSendAdminNotification);
+  router.post('/admin/notifications/:id/resend', requireBearer, requireAdmin, handleResendAdminNotification);
+  router.delete('/admin/notifications/:id', requireBearer, requireAdmin, handleDeleteAdminNotification);
 
   // Mirror routes on /api/admin/* for Web Admin Console (cookie or Bearer auth)
   app.get('/api/admin/app-config', requireWebOrBearerAdmin, handleGetAppConfig);
@@ -2079,6 +2167,8 @@ export function registerRestApiV1(app: Express, db: Database.Database): void {
   app.post('/api/admin/app-config/test-channels', requireWebOrBearerAdmin, handleTestAllChannels);
   app.get('/api/admin/notifications', requireWebOrBearerAdmin, handleGetAdminNotifications);
   app.post('/api/admin/notifications/send', requireWebOrBearerAdmin, handleSendAdminNotification);
+  app.post('/api/admin/notifications/:id/resend', requireWebOrBearerAdmin, handleResendAdminNotification);
+  app.delete('/api/admin/notifications/:id', requireWebOrBearerAdmin, handleDeleteAdminNotification);
 
   app.use('/api/v1', router);
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   Bell,
@@ -6,13 +6,19 @@ import {
   Cloud,
   Copy,
   Download,
+  ExternalLink,
+  Eye,
   KeyRound,
   Loader2,
   RefreshCw,
+  RotateCcw,
   Save,
+  Search,
   Send,
   ShieldCheck,
   Smartphone,
+  Trash2,
+  X,
 } from 'lucide-react';
 import { apiJson } from '../utils/authClient';
 import { toPersianDigits } from '../utils/mixedTextHelpers';
@@ -65,6 +71,10 @@ interface AppNotificationRow {
   targetRole: string;
   linkUrl: string;
   fcmSent: number;
+  fcmFailed?: number;
+  workerBatches?: number;
+  telegramStatus?: string;
+  telegramError?: string;
   createdAt: string;
 }
 
@@ -76,7 +86,7 @@ export const AdminMobileAppPanel: React.FC = () => {
 
   const [cfg, setCfg] = useState<AppConfigState>({
     minAndroidVersionCode: 1,
-    latestAndroidVersionCode: 109,
+    latestAndroidVersionCode: 110,
     forceUpdateEnabled: false,
     androidUpdateUrl: 'https://ts.azmoongram.ir/',
     androidUpdateMessage: 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -101,6 +111,12 @@ export const AdminMobileAppPanel: React.FC = () => {
   const [notifRole, setNotifRole] = useState<'all' | 'teacher' | 'admin'>('all');
   const [notifLink, setNotifLink] = useState('');
   const [history, setHistory] = useState<AppNotificationRow[]>([]);
+  const [histQuery, setHistQuery] = useState('');
+  const [histRoleFilter, setHistRoleFilter] = useState<'all' | 'teacher' | 'admin' | 'broadcast'>('broadcast');
+  const [histChannelFilter, setHistChannelFilter] = useState<'all' | 'fcm' | 'telegram' | 'error'>('all');
+  const [selectedNotif, setSelectedNotif] = useState<AppNotificationRow | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<AppNotificationRow | null>(null);
+  const [busyNotifId, setBusyNotifId] = useState<string | null>(null);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -177,7 +193,7 @@ export const AdminMobileAppPanel: React.FC = () => {
     try {
       const payload: Record<string, unknown> = {
         minAndroidVersionCode: Number(cfg.minAndroidVersionCode) || 1,
-        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 109,
+        latestAndroidVersionCode: Number(cfg.latestAndroidVersionCode) || 110,
         forceUpdateEnabled: cfg.forceUpdateEnabled,
         androidUpdateUrl: cfg.androidUpdateUrl.trim(),
         androidUpdateMessage: cfg.androidUpdateMessage.trim(),
@@ -248,6 +264,105 @@ export const AdminMobileAppPanel: React.FC = () => {
       setSending(false);
     }
   };
+
+  const handleResendNotification = async (item: AppNotificationRow) => {
+    setBusyNotifId(item.id);
+    try {
+      const res = await apiJson<{
+        ok: boolean;
+        fcmSent?: number;
+        telegramSent?: number;
+        relayError?: string;
+        channelResults?: SendChannelResults;
+      }>(`/api/admin/notifications/${encodeURIComponent(item.id)}/resend`, {
+        method: 'POST',
+      });
+      if (res?.channelResults) setLastSendReport(res.channelResults);
+      const fcmCount = res?.fcmSent ?? 0;
+      const tgCount = res?.telegramSent ?? 0;
+      const parts: string[] = ['ارسال مجدد انجام شد'];
+      if (fcmCount > 0) parts.push(`FCM: ${toPersianDigits(String(fcmCount))} دستگاه`);
+      if (tgCount > 0) parts.push('تلگرام ارسال شد');
+      if (res?.relayError) parts.push(`هشدار: ${res.relayError}`);
+      showToast(res?.relayError && fcmCount === 0 && tgCount === 0 ? 'err' : 'ok', parts.join(' · '));
+      setSelectedNotif(null);
+      await loadAll();
+    } catch (e) {
+      showToast('err', e instanceof Error ? e.message : 'خطا در ارسال مجدد اعلان');
+    } finally {
+      setBusyNotifId(null);
+    }
+  };
+
+  const handleConfirmDeleteNotification = async () => {
+    if (!pendingDelete) return;
+    setBusyNotifId(pendingDelete.id);
+    try {
+      await apiJson<{ ok: boolean }>(`/api/admin/notifications/${encodeURIComponent(pendingDelete.id)}`, {
+        method: 'DELETE',
+      });
+      setHistory((prev) => prev.filter((row) => row.id !== pendingDelete.id));
+      if (selectedNotif?.id === pendingDelete.id) setSelectedNotif(null);
+      showToast('ok', 'اعلان انتخاب‌شده از تاریخچه حذف شد.');
+    } catch (e) {
+      showToast('err', e instanceof Error ? e.message : 'خطا در حذف اعلان');
+    } finally {
+      setBusyNotifId(null);
+      setPendingDelete(null);
+    }
+  };
+
+  const notifStats = useMemo(() => {
+    const total = history.length;
+    const fcmTotal = history.reduce((sum, r) => sum + (Number(r.fcmSent) || 0), 0);
+    const tgSentCount = history.filter((r) => r.telegramStatus === 'sent').length;
+    const errorCount = history.filter(
+      (r) => (Number(r.fcmFailed) || 0) > 0 || r.telegramStatus === 'failed'
+    ).length;
+    return { total, fcmTotal, tgSentCount, errorCount };
+  }, [history]);
+
+  const filteredHistory = useMemo(() => {
+    const q = histQuery.trim().toLowerCase();
+    return history.filter((item) => {
+      if (histRoleFilter !== 'broadcast' && item.targetRole !== histRoleFilter) return false;
+      if (histChannelFilter === 'fcm' && (Number(item.fcmSent) || 0) <= 0) return false;
+      if (histChannelFilter === 'telegram' && item.telegramStatus !== 'sent') return false;
+      if (
+        histChannelFilter === 'error' &&
+        !((Number(item.fcmFailed) || 0) > 0 || item.telegramStatus === 'failed')
+      ) {
+        return false;
+      }
+      if (q) {
+        const hay = `${item.title} ${item.body}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [history, histQuery, histRoleFilter, histChannelFilter]);
+
+  const formatNotifDate = (iso: string) => {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return toPersianDigits(iso.slice(0, 16).replace('T', ' '));
+    try {
+      return new Intl.DateTimeFormat('fa-IR', {
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(d);
+    } catch {
+      return toPersianDigits(iso.slice(0, 16).replace('T', ' '));
+    }
+  };
+
+  const roleLabel = (role: string) =>
+    role === 'all' ? 'همه کاربران' : role === 'teacher' ? 'معلمان' : 'مدیران';
+
+  const safeHref = (raw: string) => (/^https?:\/\//i.test(raw.trim()) ? raw.trim() : '');
 
   if (loading) {
     return (
@@ -751,24 +866,488 @@ export const AdminMobileAppPanel: React.FC = () => {
           </div>
         )}
 
-        {history.length > 0 && (
-          <div className="pt-3 border-t border-[var(--ui-border)] space-y-2">
-            <div className="text-xs font-bold text-[var(--ui-text-muted)]">تاریخچه آخرین اعلان‌های ارسالی</div>
-            {history.slice(0, 10).map((item) => (
-              <div key={item.id} className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3 flex items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <div className="font-bold text-xs text-[var(--ui-text)]">{item.title}</div>
-                  <div className="text-xs text-[var(--ui-text-muted)] mt-0.5">{item.body}</div>
-                </div>
-                <span className="text-[10px] shrink-0 px-2 py-0.5 rounded-full bg-white border border-[var(--ui-border)] text-[var(--ui-text-muted)]">
-                  {item.targetRole === 'all' ? 'همه' : item.targetRole === 'teacher' ? 'معلمان' : 'مدیران'}
-                  {item.fcmSent > 0 ? ` • FCM: ${toPersianDigits(String(item.fcmSent))}` : ''}
-                </span>
-              </div>
-            ))}
+        {/* Full-Width Notification Analytics & Phone-Style History */}
+        <div className="pt-5 border-t border-[var(--ui-border)] space-y-5">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h4 className="text-base font-extrabold text-[var(--ui-text)]">تاریخچه و آمار نوتیفیکیشن‌های ارسال‌شده</h4>
+              <p className="text-xs text-[var(--ui-text-muted)] mt-0.5 tabular-nums">
+                نمایش {toPersianDigits(String(filteredHistory.length))} از {toPersianDigits(String(notifStats.total))} اعلان ثبت‌شده · هر کاربر حداکثر یک بار اعلان را دریافت می‌کند
+              </p>
+            </div>
+            {(histQuery || histRoleFilter !== 'broadcast' || histChannelFilter !== 'all') && (
+              <button
+                type="button"
+                onClick={() => {
+                  setHistQuery('');
+                  setHistRoleFilter('broadcast');
+                  setHistChannelFilter('all');
+                }}
+                className="text-xs font-semibold text-[#6f4ee0] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                پاک کردن فیلترها
+              </button>
+            )}
           </div>
-        )}
+
+          {/* 4-Column KPI + Visual Delivery Chart */}
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
+            <div className="xl:col-span-5 grid grid-cols-2 gap-3 tabular-nums">
+              <div className="rounded-2xl border border-[var(--ui-border)] bg-gradient-to-br from-[#f3eefe] to-[var(--ui-surface)] dark:from-[#261f3a] p-3.5">
+                <div className="text-[11px] font-semibold text-[var(--ui-text-muted)]">کل اعلان‌ها</div>
+                <div className="text-2xl font-extrabold text-[var(--ui-text)] mt-1">{toPersianDigits(String(notifStats.total))}</div>
+                <div className="text-[10.5px] text-[#6f4ee0] font-semibold mt-0.5">ثبت‌شده در سرور</div>
+              </div>
+              <div className="rounded-2xl border border-[var(--ui-border)] bg-gradient-to-br from-[#e8f7f0] to-[var(--ui-surface)] dark:from-[#162d26] p-3.5">
+                <div className="text-[11px] font-semibold text-[var(--ui-text-muted)]">تحویل موفق FCM</div>
+                <div className="text-2xl font-extrabold text-[#0f8459] mt-1">{toPersianDigits(String(notifStats.fcmTotal))}</div>
+                <div className="text-[10.5px] text-[#0f8459] font-semibold mt-0.5">دستگاه منحصربه‌فرد</div>
+              </div>
+              <div className="rounded-2xl border border-[var(--ui-border)] bg-gradient-to-br from-[#fdf2e8] to-[var(--ui-surface)] dark:from-[#2f2119] p-3.5">
+                <div className="text-[11px] font-semibold text-[var(--ui-text-muted)]">تلگرام موفق</div>
+                <div className="text-2xl font-extrabold text-[#c86c25] mt-1">{toPersianDigits(String(notifStats.tgSentCount))}</div>
+                <div className="text-[10.5px] text-[#b36218] font-semibold mt-0.5">ارسال از کلودفلر</div>
+              </div>
+              <div className="rounded-2xl border border-[var(--ui-border)] bg-gradient-to-br from-[#fdeeef] to-[var(--ui-surface)] dark:from-[#301b22] p-3.5">
+                <div className="text-[11px] font-semibold text-[var(--ui-text-muted)]">اعلان دارای خطا</div>
+                <div className="text-2xl font-extrabold text-[#c83344] mt-1">{toPersianDigits(String(notifStats.errorCount))}</div>
+                <div className="text-[10.5px] text-[#a62534] font-semibold mt-0.5">
+                  {notifStats.total > 0
+                    ? `نرخ سلامت: ${toPersianDigits(String(Math.round(((notifStats.total - notifStats.errorCount) / notifStats.total) * 100)))}٪`
+                    : '—'}
+                </div>
+              </div>
+            </div>
+
+            <div className="xl:col-span-7 rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] p-4 flex flex-col justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div className="text-xs font-bold text-[var(--ui-text)]">نمودار وضعیت ارسال اعلان‌های اخیر</div>
+                <div className="flex items-center gap-3 text-[11px] text-[var(--ui-text-muted)]">
+                  <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#7c62e8]" />FCM موفق</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#10b981]" />تلگرام</span>
+                  <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[#e55365]" />خطا</span>
+                </div>
+              </div>
+              {history.length === 0 ? (
+                <div className="h-[116px] flex items-center justify-center text-xs text-[var(--ui-text-muted)]">
+                  با ارسال اولین اعلان، نمودار تحویل اینجا رسم می‌شود.
+                </div>
+              ) : (
+                (() => {
+                  const chartItems = history.slice(0, 10).reverse();
+                  const maxVal = Math.max(
+                    1,
+                    ...chartItems.map(
+                      (r) =>
+                        (Number(r.fcmSent) || 0) +
+                        (r.telegramStatus === 'sent' ? 1 : 0) +
+                        (Number(r.fcmFailed) || 0) +
+                        (r.telegramStatus === 'failed' ? 1 : 0)
+                    )
+                  );
+                  return (
+                    <div className="h-[122px] flex items-end justify-between gap-2 px-1 pt-2 border-b border-[var(--ui-border)]">
+                      {chartItems.map((r) => {
+                        const fOk = Number(r.fcmSent) || 0;
+                        const tOk = r.telegramStatus === 'sent' ? 1 : 0;
+                        const errs = (Number(r.fcmFailed) || 0) + (r.telegramStatus === 'failed' ? 1 : 0);
+                        const hPct = (v: number) => (v > 0 ? Math.max(12, Math.round((v / maxVal) * 88)) : 0);
+                        return (
+                          <button
+                            key={r.id}
+                            type="button"
+                            onClick={() => setSelectedNotif(r)}
+                            title={`${r.title} — FCM: ${fOk} | تلگرام: ${tOk} | خطا: ${errs}`}
+                            className="flex-1 min-w-[20px] h-full flex flex-col items-center justify-end gap-1 group cursor-pointer"
+                          >
+                            <div className="w-full max-w-[34px] flex flex-col-reverse items-stretch gap-[2px] justify-start">
+                              {fOk > 0 && (
+                                <div
+                                  className="rounded-sm bg-gradient-to-t from-[#6f4ee0] to-[#a792f5] transition-opacity group-hover:opacity-85"
+                                  style={{ height: `${hPct(fOk)}px` }}
+                                />
+                              )}
+                              {tOk > 0 && (
+                                <div
+                                  className="rounded-sm bg-[#10b981] transition-opacity group-hover:opacity-85"
+                                  style={{ height: `${hPct(tOk)}px` }}
+                                />
+                              )}
+                              {errs > 0 && (
+                                <div
+                                  className="rounded-sm bg-[#e55365] transition-opacity group-hover:opacity-85"
+                                  style={{ height: `${hPct(errs)}px` }}
+                                />
+                              )}
+                              {fOk === 0 && tOk === 0 && errs === 0 && (
+                                <div className="rounded-sm bg-[var(--ui-border-strong)] h-[8px]" />
+                              )}
+                            </div>
+                            <span className="text-[10px] text-[var(--ui-text-muted)] tabular-nums truncate max-w-full">
+                              {toPersianDigits(String(r.id))}
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()
+              )}
+            </div>
+          </div>
+
+          {/* Roomy Search + Segmented Filter Controls */}
+          <div className="space-y-2.5">
+            <div className="relative w-full">
+              <Search className="w-4 h-4 text-[var(--ui-text-muted)] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                value={histQuery}
+                onChange={(e) => setHistQuery(e.target.value)}
+                placeholder="جستجو در عنوان یا متن کامل اعلان..."
+                className="w-full rounded-xl border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] pr-10 pl-3 py-2.5 text-sm text-[var(--ui-text)]"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2.5">
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)]">
+                {(
+                  [
+                    { id: 'broadcast', label: 'همه مخاطبان' },
+                    { id: 'all', label: 'همه کاربران' },
+                    { id: 'teacher', label: 'معلمان' },
+                    { id: 'admin', label: 'مدیران' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHistRoleFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      histRoleFilter === opt.id
+                        ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs border border-[var(--ui-border)]'
+                        : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)]">
+                {(
+                  [
+                    { id: 'all', label: 'همه وضعیت‌ها' },
+                    { id: 'fcm', label: 'FCM موفق' },
+                    { id: 'telegram', label: 'تلگرام' },
+                    { id: 'error', label: 'دارای خطا' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setHistChannelFilter(opt.id)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap shrink-0 transition-all cursor-pointer ${
+                      histChannelFilter === opt.id
+                        ? 'bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-xs border border-[var(--ui-border)]'
+                        : 'text-[var(--ui-text-muted)] hover:text-[var(--ui-text)]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {filteredHistory.length === 0 ? (
+            <div className="rounded-2xl border border-dashed border-[var(--ui-border-strong)] bg-[var(--ui-surface-muted)] py-12 px-4 text-center space-y-2">
+              <Bell className="w-7 h-7 mx-auto text-[#7c62e8] opacity-70" />
+              <div className="text-sm font-bold text-[var(--ui-text)]">
+                {history.length === 0 ? 'هنوز اعلانی ارسال نشده است' : 'اعلانی با این فیلتر یافت نشد'}
+              </div>
+              <p className="text-xs text-[var(--ui-text-muted)]">
+                {history.length === 0
+                  ? 'اولین اعلان خود را از فرم بالا ارسال کنید تا پیش‌نمایش گوشی و گزارش تحویل اینجا نمایش داده شود.'
+                  : 'عبارت جستجو یا فیلترهای انتخاب‌شده را تغییر دهید.'}
+              </p>
+            </div>
+          ) : (
+            <div className="w-full space-y-3">
+              {filteredHistory.map((item) => {
+                const fcmSent = Number(item.fcmSent) || 0;
+                const fcmFailed = Number(item.fcmFailed) || 0;
+                const tgStatus = item.telegramStatus || 'skipped';
+                const isBusy = busyNotifId === item.id;
+                const href = safeHref(item.linkUrl);
+                return (
+                  <article
+                    key={item.id}
+                    className="w-full rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] hover:border-[#b29bf6] shadow-xs transition-all p-4 sm:p-5 space-y-3.5"
+                  >
+                    {/* Phone Notification Header Row */}
+                    <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                      <div className="flex items-start gap-3.5 min-w-0 flex-1">
+                        <div className="w-11 h-11 rounded-2xl bg-gradient-to-br from-[#7455e6] to-[#e8844c] text-white flex items-center justify-center shrink-0 shadow-sm">
+                          <Bell className="w-5 h-5" />
+                        </div>
+                        <div className="min-w-0 flex-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--ui-text-muted)]">
+                            <span className="font-bold text-[#6f4ee0]">طراح سوال · پیش‌نمایش اعلان گوشی</span>
+                            <span aria-hidden="true">•</span>
+                            <span className="tabular-nums">{formatNotifDate(item.createdAt)}</span>
+                            <span aria-hidden="true">•</span>
+                            <span className="font-semibold text-[var(--ui-text)]">{roleLabel(item.targetRole)}</span>
+                          </div>
+                          <h5 className="text-[15px] font-extrabold text-[var(--ui-text)] leading-snug">
+                            {item.title}
+                          </h5>
+                        </div>
+                      </div>
+                      <span className="text-[11px] font-mono tabular-nums text-[var(--ui-text-muted)] bg-[var(--ui-surface-muted)] px-2 py-0.5 rounded-md border border-[var(--ui-border)] self-start shrink-0">
+                        #{toPersianDigits(String(item.id))}
+                      </span>
+                    </div>
+
+                    {/* Full Multi-Line Body Text (just like Android expanded notification) */}
+                    <div className="rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)] px-4 py-3 text-[13.5px] leading-relaxed text-[var(--ui-text)] whitespace-pre-wrap">
+                      {item.body}
+                    </div>
+
+                    {href && (
+                      <a
+                        href={href}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        dir="ltr"
+                        className="inline-flex items-center gap-1.5 text-xs font-medium text-[#6f4ee0] hover:underline break-all"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                        <span>{href}</span>
+                      </a>
+                    )}
+
+                    {/* Channel Delivery Footer + Actions */}
+                    <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-[var(--ui-border)]">
+                      <div className="flex flex-wrap items-center gap-2 text-xs tabular-nums">
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#e8f7f0] text-[#0f8459] border border-[#b5e4ce] font-semibold">
+                          درون‌برنامه‌ای: ثبت‌شده
+                        </span>
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
+                            fcmSent > 0
+                              ? 'bg-[#f3eefe] text-[#5e3fd3] border-[#d1c1fa]'
+                              : 'bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] border-[var(--ui-border)]'
+                          }`}
+                        >
+                          FCM کلودفلر: {toPersianDigits(String(fcmSent))} دستگاه
+                        </span>
+                        {fcmFailed > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#fdeeef] text-[#b42636] border border-[#f4c3c9] font-semibold">
+                            ناموفق: {toPersianDigits(String(fcmFailed))}
+                          </span>
+                        )}
+                        <span
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border font-semibold ${
+                            tgStatus === 'sent'
+                              ? 'bg-[#e8f7f0] text-[#0f8459] border-[#b5e4ce]'
+                              : tgStatus === 'failed'
+                                ? 'bg-[#fdeeef] text-[#b42636] border-[#f4c3c9]'
+                                : 'bg-[var(--ui-surface-muted)] text-[var(--ui-text-muted)] border-[var(--ui-border)]'
+                          }`}
+                        >
+                          تلگرام: {tgStatus === 'sent' ? 'ارسال شد' : tgStatus === 'failed' ? 'خطا' : 'خاموش'}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedNotif(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[var(--ui-border-strong)] bg-[var(--ui-surface)] text-xs font-semibold text-[var(--ui-text)] hover:bg-[var(--ui-surface-muted)] cursor-pointer"
+                        >
+                          <Eye className="w-3.5 h-3.5" /> جزئیات
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleResendNotification(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[var(--ui-primary)] text-white text-xs font-semibold hover:bg-[var(--ui-primary-hover)] disabled:opacity-50 cursor-pointer"
+                        >
+                          {isBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <RotateCcw className="w-3.5 h-3.5" />}
+                          ارسال مجدد
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setPendingDelete(item)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#f4c3c9] bg-[#fdeeef] text-[#b42636] text-xs font-semibold hover:opacity-90 disabled:opacity-50 cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> حذف
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          )}
+        </div>
       </section>
+
+      {/* Details modal */}
+      {selectedNotif && (
+        <div
+          className="fixed inset-0 z-[90] flex items-center justify-center p-4 bg-black/45 backdrop-blur-xs"
+          onClick={() => setSelectedNotif(null)}
+        >
+          <div
+            className="w-full max-w-lg rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3 border-b border-[var(--ui-border)] pb-3">
+              <div className="min-w-0">
+                <h4 className="font-bold text-base text-[var(--ui-text)]">{selectedNotif.title}</h4>
+                <p className="text-xs text-[var(--ui-text-muted)] mt-1 tabular-nums">
+                  {formatNotifDate(selectedNotif.createdAt)} · {roleLabel(selectedNotif.targetRole)}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedNotif(null)}
+                aria-label="بستن"
+                className="p-1.5 rounded-lg hover:bg-[var(--ui-surface-muted)] cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-[var(--ui-surface-muted)] border border-[var(--ui-border)] p-3.5 text-sm leading-relaxed whitespace-pre-wrap">
+              {selectedNotif.body}
+            </div>
+
+            {safeHref(selectedNotif.linkUrl) && (
+              <a
+                href={safeHref(selectedNotif.linkUrl)}
+                target="_blank"
+                rel="noopener noreferrer"
+                dir="ltr"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-sky-700 hover:underline break-all"
+              >
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+                <span>{safeHref(selectedNotif.linkUrl)}</span>
+              </a>
+            )}
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs tabular-nums">
+              <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3">
+                <div className="text-[var(--ui-text-muted)]">صندوق درون‌برنامه‌ای</div>
+                <div className="font-bold text-emerald-700 mt-1">ثبت‌شده</div>
+              </div>
+              <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3">
+                <div className="text-[var(--ui-text-muted)]">Cloudflare → FCM</div>
+                <div className="font-bold mt-1">
+                  {toPersianDigits(String(selectedNotif.fcmSent || 0))} موفق
+                  {(selectedNotif.fcmFailed || 0) > 0 ? ` · ${toPersianDigits(String(selectedNotif.fcmFailed))} خطا` : ''}
+                </div>
+                {(selectedNotif.workerBatches || 0) > 0 && (
+                  <div className="text-[11px] text-[var(--ui-text-muted)] mt-0.5">
+                    {toPersianDigits(String(selectedNotif.workerBatches))} دسته ارسالی
+                  </div>
+                )}
+              </div>
+              <div className="rounded-xl border border-[var(--ui-border)] bg-[var(--ui-surface-muted)] p-3">
+                <div className="text-[var(--ui-text-muted)]">تلگرام (کلودفلر)</div>
+                <div className="font-bold mt-1">
+                  {selectedNotif.telegramStatus === 'sent'
+                    ? 'ارسال شد'
+                    : selectedNotif.telegramStatus === 'failed'
+                      ? 'دارای خطا'
+                      : 'غیرفعال'}
+                </div>
+                {selectedNotif.telegramError && (
+                  <div className="text-[11px] text-rose-700 mt-0.5 break-words">
+                    {selectedNotif.telegramError}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--ui-border)]">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(selectedNotif)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-rose-200 text-rose-700 hover:bg-rose-50 px-3 py-2 text-xs font-semibold cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                حذف اعلان
+              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setSelectedNotif(null)}
+                  className="rounded-xl border border-[var(--ui-border)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--ui-surface-muted)] cursor-pointer"
+                >
+                  بستن
+                </button>
+                <button
+                  type="button"
+                  disabled={busyNotifId === selectedNotif.id}
+                  onClick={() => handleResendNotification(selectedNotif)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-60"
+                  style={{
+                    backgroundColor: 'var(--ui-primary)',
+                    color: 'var(--ui-primary-fg)',
+                  }}
+                >
+                  {busyNotifId === selectedNotif.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RotateCcw className="w-3.5 h-3.5" />
+                  )}
+                  ارسال مجدد
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Custom Delete Confirm Dialog */}
+      {pendingDelete && (
+        <div
+          className="fixed inset-0 z-[95] flex items-center justify-center p-4 bg-black/50 backdrop-blur-xs"
+          onClick={() => setPendingDelete(null)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl border border-[var(--ui-border)] bg-[var(--ui-surface)] text-[var(--ui-text)] shadow-2xl p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 className="font-bold text-sm">حذف اعلان از تاریخچه؟</h4>
+            <p className="text-xs text-[var(--ui-text-muted)] leading-relaxed">
+              اعلان «{pendingDelete.title}» از تاریخچه و صندوق درون‌برنامه‌ای حذف خواهد شد و قابل بازگشت نیست.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingDelete(null)}
+                className="rounded-xl border border-[var(--ui-border)] px-3.5 py-2 text-xs font-semibold hover:bg-[var(--ui-surface-muted)] cursor-pointer"
+              >
+                انصراف
+              </button>
+              <button
+                type="button"
+                disabled={busyNotifId === pendingDelete.id}
+                onClick={handleConfirmDeleteNotification}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white px-4 py-2 text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {busyNotifId === pendingDelete.id && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                حذف قطعی
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

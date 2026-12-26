@@ -3,6 +3,38 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.111.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "جلوگیری از اعلان تکراری، رفع خطای همکاران، تم یاسی غنی‌تر و تاریخچه تمام‌عرض با نمودار",
+            titleEn = "Notification deduplication, colleagues fix, richer lilac UI & full-width feed",
+            itemsFa = listOf(
+                "جلوگیری قطعی از نمایش تکراری نوتیفیکیشن بین Firebase FCM و WorkManager با کلید یکتای notificationId و تگ گروهی",
+                "رفع کرش صفحه همکاران، بهبود کنتراست دکمه «پوسته»، تم یاسی غنی‌تر و تاریخچه تمام‌عرض شبیه نوتیفیکیشن گوشی با نمودار",
+                "جداسازی فایل دائمی db.config.php از config.php برای آپدیت بی‌دردسر هاست"
+            ),
+            itemsEn = listOf(
+                "Prevented duplicate notifications across FCM and WorkManager using persistent notificationId dedupe and collapse tags",
+                "Fixed colleagues page crash, theme button contrast, richer lilac sidebar/login, and full-width phone-style notification history chart",
+                "Separated persistent db.config.php from config.php for safe host updates"
+            )
+        ),
+        ChangelogEntry(
+            version = "0.110.0",
+            date = "۱۴۰۵/۱۰/۰۵",
+            titleFa = "بازطراحی ظاهر مدرن یاسی و زردآلویی وب و پنل + سازماندهی تاریخچه اعلان‌ها",
+            titleEn = "Aurora Lilac & Dusk web redesign & organized notification history",
+            itemsFa = listOf(
+                "افزودن تم پیش‌فرض «یاسی و زردآلویی» و حالت شب هماهنگ «شبانه یاسی» با حفظ کامل ۷ تم قبلی در وب و پنل PHP",
+                "بازطراحی کارت‌ها، منوها، جداول و نوار آمار بدون هیچ تغییری در خروجی‌های HTML، PDF و A4",
+                "سازماندهی تاریخچه اعلان‌ها با جستجو، فیلتر کانال و مخاطب، جزئیات کامل، ارسال مجدد و حذف ایمن"
+            ),
+            itemsEn = listOf(
+                "Added default Aurora Lilac theme and paired Aurora Dusk dark mode while keeping all 7 existing themes",
+                "Refreshed cards, menus, tables, and KPI bars with zero changes to HTML, PDF, or A4 outputs",
+                "Organized notification history with search, channel/role filters, details modal, resend, and safe delete"
+            )
+        ),
+        ChangelogEntry(
             version = "0.109.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "پشتیبانی کامل Firebase FCM از طریق کلودفلر (دریافت اعلان حتی با اپ بسته)",

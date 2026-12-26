@@ -79,10 +79,23 @@ function api_ensure_tokens_table(PDO $pdo, string $driver): void {
             target_role VARCHAR(40) NOT NULL DEFAULT 'all',
             link_url VARCHAR(500) NOT NULL DEFAULT '',
             fcm_sent INT NOT NULL DEFAULT 0,
+            fcm_failed INT NOT NULL DEFAULT 0,
+            worker_batches INT NOT NULL DEFAULT 0,
+            telegram_status VARCHAR(30) NOT NULL DEFAULT 'skipped',
+            telegram_error VARCHAR(500) NOT NULL DEFAULT '',
             created_by INT DEFAULT NULL,
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )
     ");
+    $notifAlters = [
+        "ALTER TABLE app_notifications ADD COLUMN fcm_failed INT NOT NULL DEFAULT 0",
+        "ALTER TABLE app_notifications ADD COLUMN worker_batches INT NOT NULL DEFAULT 0",
+        "ALTER TABLE app_notifications ADD COLUMN telegram_status VARCHAR(30) NOT NULL DEFAULT 'skipped'",
+        "ALTER TABLE app_notifications ADD COLUMN telegram_error VARCHAR(500) NOT NULL DEFAULT ''",
+    ];
+    foreach ($notifAlters as $sqlN) {
+        try { $pdo->exec($sqlN); } catch (Throwable $eN) {}
+    }
 }
 
 function api_ensure_exam_columns(PDO $pdo): void {
@@ -207,7 +220,7 @@ function api_validate_worker_url(string $raw): string {
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 109,
+        'latestAndroidVersionCode' => 110,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -568,7 +581,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.109.0',
+        'appVersion' => 'v0.111.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -715,6 +728,40 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.111.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'رفع کرش همکاران، تم یاسی غنی‌تر، جداسازی db.config.php، تاریخچه تمام‌عرض با نمودار و حذف اعلان تکراری',
+                'titleEn' => 'Colleagues crash fix, richer lilac UI, db.config.php split, phone-style notification feed & deduplication',
+                'itemsFa' => [
+                    'رفع خطای توقف صفحه همکاران و اشتراک‌گذاری با کوئری ایمن آزمون‌های اشتراکی ($sharedExams)',
+                    'غنی‌تر کردن تم یاسی و زردآلویی، خوانایی دکمه «پوسته»، کارت فضای مصرفی و رفع بریدگی افقی فرم‌ها',
+                    'جداسازی اطلاعات دیتابیس در db.config.php و بازطراحی تاریخچه اعلان‌ها با کارت تمام‌عرض گوشی و نمودار تحویل',
+                    'جلوگیری از ارسال و نمایش تکراری اعلان‌ها (حداکثر ۱ بار برای هر کاربر) در سرور، کلودفلر ورکر و اندروید',
+                ],
+                'itemsEn' => [
+                    'Fixed the Colleagues tab PHP 8 crash by safely querying shared exams ($sharedExams)',
+                    'Enriched Aurora Lilac/Dusk contrast, fixed Theme button readability, storage card text, and horizontal form clipping',
+                    'Separated DB credentials into db.config.php and rebuilt notification history as full-width phone-style cards with delivery chart',
+                    'Enforced 1-per-user notification deduplication across server, Cloudflare Worker, and Android app',
+                ],
+            ],
+            [
+                'version' => '0.110.0',
+                'date' => '1405/10/05',
+                'titleFa' => 'بازطراحی ظاهر مدرن یاسی و زردآلویی و سازماندهی کامل تاریخچه اعلان‌ها',
+                'titleEn' => 'Aurora Lilac & Dusk UI redesign and organized notification history',
+                'itemsFa' => [
+                    'افزودن تم پیش‌فرض «یاسی و زردآلویی» و حالت شب هماهنگ «شبانه یاسی» در نسخه وب، پنل PHP و طراح سؤال (با حفظ ۷ تم قبلی)',
+                    'بازطراحی منوها، کارت‌ها، دکمه‌ها و جداول مدیریت بدون تغییر در خروجی‌های HTML، PDF، Word و A4',
+                    'افزودن جستجو، فیلتر مخاطب و کانال، آمار خلاصه، جزئیات کامل، ارسال مجدد و حذف اعلان‌ها در تاریخچه',
+                ],
+                'itemsEn' => [
+                    'Added default Aurora Lilac theme and paired Aurora Dusk dark mode across React web, PHP panel, and exam builder',
+                    'Refreshed menus, cards, buttons, and admin tables without touching HTML, PDF, Word, or A4 outputs',
+                    'Added search, audience/channel filters, summary stats, details modal, resend, and delete for notification history',
+                ],
+            ],
             [
                 'version' => '0.109.0',
                 'date' => '1405/10/05',
@@ -1593,7 +1640,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.109.0',
+                'serverVersion' => 'v0.111.0',
             ],
         ]);
     }
@@ -2022,6 +2069,10 @@ if ($route === '/devices/register-token' && $method === 'POST') {
     if ($tok === '' || strlen($tok) < 10) {
         api_json_out(['ok' => false, 'error' => 'توکن دستگاه نامعتبر است.'], 400);
     }
+    // Keep strictly the latest active token per user so nobody ever receives duplicate pushes
+    try {
+        $pdo->prepare("DELETE FROM device_push_tokens WHERE user_id = ? AND push_token != ?")->execute([$uid, $tok]);
+    } catch (Throwable $eDel) {}
     if ($dbDriver === 'mysql') {
         $pdo->prepare("INSERT INTO device_push_tokens (user_id, push_token, platform, app_version_code, updated_at) VALUES (?, ?, ?, ?, NOW()) ON DUPLICATE KEY UPDATE user_id = VALUES(user_id), app_version_code = VALUES(app_version_code), updated_at = NOW()")
             ->execute([$uid, $tok, $plat, $verCode]);
@@ -2196,7 +2247,7 @@ if ($route === '/admin/app-config/test-channels' && $method === 'POST' && $isAdm
 }
 
 if ($route === '/admin/notifications' && $method === 'GET' && $isAdmin) {
-    $rowsN = $pdo->query("SELECT * FROM app_notifications ORDER BY id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
+    $rowsN = $pdo->query("SELECT * FROM app_notifications ORDER BY id DESC LIMIT 100")->fetchAll(PDO::FETCH_ASSOC);
     $itemsN = [];
     foreach ($rowsN as $rn) {
         $itemsN[] = [
@@ -2206,10 +2257,21 @@ if ($route === '/admin/notifications' && $method === 'GET' && $isAdmin) {
             'targetRole' => (string)$rn['target_role'],
             'linkUrl' => (string)($rn['link_url'] ?? ''),
             'fcmSent' => (int)($rn['fcm_sent'] ?? 0),
+            'fcmFailed' => (int)($rn['fcm_failed'] ?? 0),
+            'workerBatches' => (int)($rn['worker_batches'] ?? 0),
+            'telegramStatus' => (string)($rn['telegram_status'] ?? 'skipped'),
+            'telegramError' => (string)($rn['telegram_error'] ?? ''),
             'createdAt' => (string)($rn['created_at'] ?? ''),
         ];
     }
     api_json_out(['ok' => true, 'notifications' => $itemsN]);
+}
+
+if (preg_match('#^/admin/notifications/(\d+)$#', $route, $mDel) && $method === 'DELETE' && $isAdmin) {
+    $nid = (int)$mDel[1];
+    $st = $pdo->prepare("DELETE FROM app_notifications WHERE id = ?");
+    $st->execute([$nid]);
+    api_json_out(['ok' => true, 'deletedId' => (string)$nid]);
 }
 
 if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
@@ -2227,9 +2289,14 @@ if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
     $tokens = [];
     if ($deliveryMode === 'worker') {
         try {
-            $tokens = $pdo->query("SELECT push_token FROM device_push_tokens ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+            $rawToks = $pdo->query("SELECT push_token FROM device_push_tokens WHERE id IN (SELECT MAX(id) FROM device_push_tokens GROUP BY user_id) ORDER BY id DESC LIMIT 500")->fetchAll(PDO::FETCH_COLUMN);
+            $tokens = array_values(array_unique(array_filter(array_map('trim', $rawToks))));
         } catch (Throwable $eTok) {}
     }
+
+    $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, fcm_failed, worker_batches, telegram_status, telegram_error, created_by) VALUES (?, ?, ?, ?, 0, 0, 0, 'skipped', '', ?)")
+        ->execute([$nt, $nb, $nr, $nl, $uid]);
+    $newNotifId = (int)$pdo->lastInsertId();
 
     $channelResults = [
         'worker' => ['attempted' => false, 'ok' => false, 'sent' => 0, 'failed' => 0, 'batches' => 0, 'latencyMs' => 0, 'error' => ''],
@@ -2268,6 +2335,7 @@ if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
                     'X-Worker-Secret: ' . (string)$appCfg['fcmWorkerSecret'],
                 ]);
                 curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode([
+                    'notificationId' => (string)$newNotifId,
                     'title' => $nt,
                     'body' => $nb,
                     'linkUrl' => $nl,
@@ -2315,16 +2383,26 @@ if ($route === '/admin/notifications/send' && $method === 'POST' && $isAdmin) {
     }
 
     $fcmSent = (int)$channelResults['worker']['sent'];
+    $fcmFailed = (int)$channelResults['worker']['failed'];
+    $workerBatches = (int)$channelResults['worker']['batches'];
     $telegramSent = (int)$channelResults['telegram']['sent'];
+    $telegramStatus = !empty($channelResults['telegram']['attempted'])
+        ? (!empty($channelResults['telegram']['ok']) ? 'sent' : 'failed')
+        : 'skipped';
+    $telegramError = substr((string)$channelResults['telegram']['error'], 0, 480);
     $relayError = $channelResults['worker']['error'] !== '' ? $channelResults['worker']['error'] : $channelResults['telegram']['error'];
 
-    $pdo->prepare("INSERT INTO app_notifications (title, body, target_role, link_url, fcm_sent, created_by) VALUES (?, ?, ?, ?, ?, ?)")
-        ->execute([$nt, $nb, $nr, $nl, $fcmSent, $uid]);
+    $pdo->prepare("UPDATE app_notifications SET fcm_sent = ?, fcm_failed = ?, worker_batches = ?, telegram_status = ?, telegram_error = ? WHERE id = ?")
+        ->execute([$fcmSent, $fcmFailed, $workerBatches, $telegramStatus, $telegramError, $newNotifId]);
     api_json_out([
         'ok' => true,
-        'id' => (string)$pdo->lastInsertId(),
+        'id' => (string)$newNotifId,
         'fcmSent' => $fcmSent,
+        'fcmFailed' => $fcmFailed,
+        'workerBatches' => $workerBatches,
         'telegramSent' => $telegramSent,
+        'telegramStatus' => $telegramStatus,
+        'telegramError' => $telegramError,
         'deliveryMode' => $deliveryMode,
         'relayError' => $relayError,
         'channelResults' => $channelResults,

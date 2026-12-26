@@ -133,20 +133,36 @@ function parseServiceAccount(env) {
   return null;
 }
 
-async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl }) {
+function computeNotifTag(notificationId, title, body) {
+  const cleanId = String(notificationId || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (cleanId) return { id: cleanId, tag: `tarah_notif_${cleanId}` };
+  const s = `${title}|${body}`;
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  const hex = (h >>> 0).toString(16);
+  return { id: hex, tag: `tarah_notif_${hex}` };
+}
+
+async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl, notificationId }) {
   const accessToken = await getFcmV1AccessToken(serviceAccount);
   const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(
     serviceAccount.project_id
   )}/messages:send`;
 
+  const uniqueTokens = [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 500);
+  const { id: notifIdStr, tag: notifTag } = computeNotifTag(notificationId, title, body);
+  const dataPayload = { notificationId: notifIdStr };
+  if (linkUrl) dataPayload.linkUrl = linkUrl;
+
   let sent = 0;
   let failed = 0;
   const errors = [];
 
-  // Process in gentle chunks to stay responsive on large lists
-  const list = tokens.slice(0, 500);
-  for (let i = 0; i < list.length; i += 20) {
-    const batch = list.slice(i, i + 20);
+  for (let i = 0; i < uniqueTokens.length; i += 20) {
+    const batch = uniqueTokens.slice(i, i + 20);
     const results = await Promise.all(
       batch.map(async (token) => {
         try {
@@ -160,11 +176,13 @@ async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl }) {
               message: {
                 token,
                 notification: { title, body },
-                data: linkUrl ? { linkUrl } : {},
+                data: dataPayload,
                 android: {
                   priority: 'HIGH',
+                  collapse_key: notifTag,
                   notification: {
                     channel_id: 'tarahsoal_announcements_v2',
+                    tag: notifTag,
                     sound: 'default',
                   },
                 },
@@ -190,8 +208,9 @@ async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl }) {
   return { sent, failed, mode: 'fcm_v1', errors };
 }
 
-async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl }) {
-  const list = tokens.slice(0, 500);
+async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl, notificationId }) {
+  const list = [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 500);
+  const { id: notifIdStr, tag: notifTag } = computeNotifTag(notificationId, title, body);
   const resp = await fetch('https://fcm.googleapis.com/fcm/send', {
     method: 'POST',
     headers: {
@@ -200,8 +219,9 @@ async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl }) {
     },
     body: JSON.stringify({
       registration_ids: list,
-      notification: { title, body },
-      data: linkUrl ? { linkUrl } : {},
+      collapse_key: notifTag,
+      notification: { title, body, tag: notifTag },
+      data: linkUrl ? { linkUrl, notificationId: notifIdStr } : { notificationId: notifIdStr },
       priority: 'high',
     }),
   });
@@ -296,9 +316,11 @@ export default {
       const title = String(payload?.title || '').trim().slice(0, 180);
       const body = String(payload?.body || '').trim().slice(0, 1500);
       const linkUrl = safeHttpsUrl(payload?.linkUrl);
-      const tokens = Array.isArray(payload?.tokens)
+      const notificationId = String(payload?.notificationId || '').trim().slice(0, 64);
+      const rawTokens = Array.isArray(payload?.tokens)
         ? payload.tokens.map((t) => String(t || '').trim()).filter(Boolean)
         : [];
+      const tokens = [...new Set(rawTokens)];
       const sendTelegram = Boolean(payload?.telegram?.enabled);
       const telegramChatId = String(payload?.telegram?.chatId || '').trim();
 
@@ -310,13 +332,14 @@ export default {
       if (tokens.length > 0) {
         try {
           if (sa) {
-            fcmResult = await sendViaFcmV1(sa, { tokens, title, body, linkUrl });
+            fcmResult = await sendViaFcmV1(sa, { tokens, title, body, linkUrl, notificationId });
           } else if (fcmLegacyReady) {
             fcmResult = await sendViaFcmLegacy(String(env.FCM_SERVER_KEY).trim(), {
               tokens,
               title,
               body,
               linkUrl,
+              notificationId,
             });
           } else {
             fcmResult = {
