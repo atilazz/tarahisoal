@@ -150,23 +150,10 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var pendingOpenTarget by mutableStateOf<String?>(null)
 
-    private val startupNotifPermissionLauncher = registerForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { /* Permission state is re-checked dynamically on resume and inside shell */ }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         NotificationPollingWorker.ensureChannel(applicationContext)
         TarahMessagingService.subscribeToDefaultTopic(applicationContext)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            val granted = ContextCompat.checkSelfPermission(
-                this,
-                Manifest.permission.POST_NOTIFICATIONS
-            ) == PackageManager.PERMISSION_GRANTED
-            if (!granted) {
-                startupNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }
-        }
         handleIncomingNotificationIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -177,6 +164,22 @@ class MainActivity : ComponentActivity() {
         val repository = TarrahRepository(sessionManager, applicationContext)
 
         setContent {
+            val startupNotifPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) { /* Permission state is re-checked dynamically on resume and inside shell */ }
+
+            LaunchedEffect(Unit) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    val granted = ContextCompat.checkSelfPermission(
+                        this@MainActivity,
+                        Manifest.permission.POST_NOTIFICATIONS
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!granted) {
+                        startupNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }
+            }
+
             val session by sessionManager.stateFlow.collectAsState(initial = null)
             val current = session ?: return@setContent
             val strings = stringsFor(current.language)
