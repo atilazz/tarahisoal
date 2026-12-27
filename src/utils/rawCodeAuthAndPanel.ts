@@ -3395,7 +3395,7 @@ function panel_validate_worker_url(string $raw): string {
 function panel_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 113,
+        'latestAndroidVersionCode' => 114,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -3981,7 +3981,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($isAdmin && $action === 'admin_save_mobile_config') {
         $tab = 'mobile_app';
         $minV = max(0, (int)($_POST['minAndroidVersionCode'] ?? 1));
-        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 113));
+        $latV = max(1, (int)($_POST['latestAndroidVersionCode'] ?? 114));
         panel_save_app_config_key($pdo, 'minAndroidVersionCode', (string)$minV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'latestAndroidVersionCode', (string)$latV, $DB_DRIVER);
         panel_save_app_config_key($pdo, 'forceUpdateEnabled', !empty($_POST['forceUpdateEnabled']) ? '1' : '0', $DB_DRIVER);
@@ -5497,7 +5497,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
         </div>
       </a>
       <a href="logout.php" class="sb-logout"><?= auth_icon('log-out', 15) ?><span>خروج از حساب کاربری</span></a>
-      <div class="sb-ver" dir="ltr">v0.113.0</div>
+      <div class="sb-ver" dir="ltr">v0.114.0</div>
     </div>
   </aside>
 
@@ -7437,7 +7437,7 @@ $currentReturnQuery = http_build_query(array_filter($_GET, function($v, $k) {
             <?= auth_csrf_field() ?>
             <input type="hidden" name="action" value="admin_send_mobile_notification">
             <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:12px;">
-              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.113.0"></div>
+              <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">عنوان اعلان</label><input class="inp" type="text" name="notif_title" required placeholder="مثلاً: انتشار نسخه جدید v0.114.0"></div>
               <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">گروه هدف</label><select class="inp" name="notif_role"><option value="all">همه کاربران</option><option value="teacher">فقط دبیران</option><option value="admin">فقط مدیران</option></select></div>
               <div><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">مقصد کلیک روی اعلان</label><select class="inp" name="notif_action_type" id="notifActionTypeSel" onchange="var isApp=this.value==='app';document.getElementById('notifUrlWrap').style.display=isApp?'none':'block';document.getElementById('notifAppWrap').style.display=isApp?'block':'none';"><option value="url">باز کردن لینک سایت در مرورگر</option><option value="app">باز کردن صفحه داخل اپلیکیشن</option></select></div>
               <div id="notifUrlWrap"><label style="font-size:12px;font-weight:600;display:block;margin-bottom:5px;">لینک اختیاری (https://)</label><input class="inp" type="url" dir="ltr" name="notif_link" placeholder="https://ts.azmoongram.ir/"></div>

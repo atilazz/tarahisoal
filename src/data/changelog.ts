@@ -10,6 +10,25 @@ export interface AppChangelogEntry {
 
 export const APP_CHANGELOG: AppChangelogEntry[] = [
   {
+    version: '0.114.0',
+    date: '1405/10/06',
+    titleFa: 'اشتراک خودکار روی تاپیک tarahsoal_all، کانال اعلان با اولویت بالا و پشتیبانی از topic در کلودفلر ورکر',
+    titleEn: 'Auto-Subscribe to tarahsoal_all Topic, Early Channel/Permission Setup & Worker Topic Support',
+    itemsFa: [
+      'اشتراک خودکار اپلیکیشن اندروید روی تاپیک ثابت tarahsoal_all بلافاصله هنگام اجرا (بدون نیاز به ثبت توکن یا لاگین)',
+      'ساخت کانال اعلان tarahsoal_announcements_v2 با اولویت بالا (IMPORTANCE_HIGH) و درخواست مجوز POST_NOTIFICATIONS در اندروید ۱۳ به بالا هنگام شروع برنامه',
+      'پشتیبانی کامل از خواندن linkUrl (و url) از payload دیتای FCM هنگام کلیک روی اعلان در حالت بسته یا پس‌زمینه',
+      'افزودن پشتیبانی اختیاری از ارسال به topic و channelId در کلودفلر ورکر (cloudflare/fcm-worker.js) بدون هیچ تغییری در سیستم ارسال توکنی فعلی سایت',
+    ],
+    itemsEn: [
+      'Automatically subscribed the Android app to the fixed tarahsoal_all FCM topic immediately on launch (works even before login)',
+      'Created the high-importance notification channel tarahsoal_announcements_v2 and requested POST_NOTIFICATIONS early on Android 13+',
+      'Handled raw FCM data.linkUrl / url extras on notification tap from background or killed state',
+      'Added optional topic and channelId support to cloudflare/fcm-worker.js while leaving the site token-based sending flow untouched',
+    ],
+    tags: ['android', 'web'],
+  },
+  {
     version: '0.113.0',
     date: '1405/10/05',
     titleFa: 'نمایش کارتی فشرده تاریخچه اعلان‌ها و تبدیل تمام تاریخ‌ها به شمسی',

@@ -31,6 +31,7 @@ class TarahMessagingService : FirebaseMessagingService() {
         val clean = token.trim()
         if (clean.length < 10) return
         savePendingToken(applicationContext, clean)
+        subscribeToDefaultTopic(applicationContext)
         serviceScope.launch {
             runCatching {
                 val sessionManager = SessionManager(applicationContext)
@@ -100,10 +101,24 @@ class TarahMessagingService : FirebaseMessagingService() {
     }
 
     companion object {
+        const val DEFAULT_TOPIC = "tarahsoal_all"
         private const val PREFS_NAME = "tarahsoal_fcm_prefs"
         private const val KEY_FCM_TOKEN = "fcm_device_token"
         private const val KEY_SYNCED_TOKEN = "fcm_synced_token"
         private const val KEY_SYNCED_USER_ID = "fcm_synced_user_id"
+
+        /**
+         * Automatically subscribes every device to the fixed broadcast topic (tarahsoal_all)
+         * so topic-based FCM notifications work immediately on app launch without requiring
+         * server-side token registration.
+         */
+        fun subscribeToDefaultTopic(context: Context) {
+            if (!BuildConfig.FCM_CONFIGURED) return
+            NotificationPollingWorker.ensureChannel(context.applicationContext)
+            runCatching {
+                FirebaseMessaging.getInstance().subscribeToTopic(DEFAULT_TOPIC)
+            }
+        }
 
         private fun savePendingToken(context: Context, token: String) {
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -131,6 +146,7 @@ class TarahMessagingService : FirebaseMessagingService() {
         fun syncCurrentToken(context: Context, repository: TarrahRepository, userId: String = "") {
             if (!BuildConfig.FCM_CONFIGURED) return
             val appCtx = context.applicationContext
+            subscribeToDefaultTopic(appCtx)
             val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
             runCatching {

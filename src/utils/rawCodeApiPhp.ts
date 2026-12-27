@@ -220,7 +220,7 @@ function api_validate_worker_url(string $raw): string {
 function api_load_app_config(PDO $pdo): array {
     $defaults = [
         'minAndroidVersionCode' => 1,
-        'latestAndroidVersionCode' => 113,
+        'latestAndroidVersionCode' => 114,
         'forceUpdateEnabled' => false,
         'androidUpdateUrl' => 'https://ts.azmoongram.ir/',
         'androidUpdateMessage' => 'نسخه جدید اپلیکیشن طراح سوال منتشر شده است. لطفاً برای ادامه استفاده به‌روزرسانی کنید.',
@@ -581,7 +581,7 @@ if ($method === 'GET' && ($route === '/health' || $route === '/')) {
         'ok' => true,
         'service' => 'tarrah-soal-php-rest-api',
         'apiVersion' => 'v1',
-        'appVersion' => 'v0.113.0',
+        'appVersion' => 'v0.114.0',
         'serverTime' => date('c'),
         'appPolicy' => [
             'minAndroidVersionCode' => (int)$appCfg['minAndroidVersionCode'],
@@ -728,6 +728,22 @@ if ($method === 'GET' && $route === '/changelog') {
     api_json_out([
         'ok' => true,
         'entries' => [
+            [
+                'version' => '0.114.0',
+                'date' => '1405/10/06',
+                'titleFa' => 'اشتراک خودکار اپ روی تاپیک tarahsoal_all و پشتیبانی topic در کلودفلر ورکر',
+                'titleEn' => 'Auto-subscribe to tarahsoal_all topic & Cloudflare Worker topic support',
+                'itemsFa' => [
+                    'اشتراک خودکار اپلیکیشن روی تاپیک tarahsoal_all و ساخت کانال tarahsoal_announcements_v2 با اولویت بالا هنگام اجرا',
+                    'درخواست مجوز POST_NOTIFICATIONS در اندروید ۱۳+ و خواندن مستقیم linkUrl از داده‌های FCM',
+                    'پشتیبانی اختیاری از ارسال به topic در کلودفلر ورکر بدون تغییر در ارسال توکنی فعلی سایت',
+                ],
+                'itemsEn' => [
+                    'Auto-subscribed the app to tarahsoal_all and created IMPORTANCE_HIGH channel tarahsoal_announcements_v2 on startup',
+                    'Requested POST_NOTIFICATIONS early on Android 13+ and handled FCM data.linkUrl taps',
+                    'Added optional topic sending to Cloudflare Worker without changing the site token-based flow',
+                ],
+            ],
             [
                 'version' => '0.113.0',
                 'date' => '1405/10/05',
@@ -1670,7 +1686,7 @@ if (strpos($route, '/admin/') === 0) {
                 'publicExams' => $publicExams,
                 'totalQuestions' => $totalQuestions,
                 'totalStorageBytes' => $totalStorage,
-                'serverVersion' => 'v0.113.0',
+                'serverVersion' => 'v0.114.0',
             ],
         ]);
     }

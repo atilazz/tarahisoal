@@ -3,6 +3,22 @@ package com.blpsoftar.tarahsoal.data
 object ChangelogData {
     val entries: List<ChangelogEntry> = listOf(
         ChangelogEntry(
+            version = "0.114.0",
+            date = "۱۴۰۵/۱۰/۰۶",
+            titleFa = "اشتراک خودکار روی تاپیک tarahsoal_all و خواندن لینک از payload فایربیس",
+            titleEn = "Auto-subscribe to tarahsoal_all topic & FCM linkUrl handling",
+            itemsFa = listOf(
+                "اشتراک خودکار دستگاه روی تاپیک tarahsoal_all هنگام اجرای اپ و هنگام تولید توکن جدید",
+                "ساخت کانال اعلان tarahsoal_announcements_v2 با اولویت بالا و درخواست مجوز POST_NOTIFICATIONS در اندروید ۱۳+",
+                "خواندن مستقیم linkUrl از داده‌های FCM هنگام کلیک روی اعلان در حالت بسته یا پس‌زمینه"
+            ),
+            itemsEn = listOf(
+                "Automatically subscribed devices to the tarahsoal_all topic on app launch and token refresh",
+                "Ensured IMPORTANCE_HIGH channel tarahsoal_announcements_v2 and early POST_NOTIFICATIONS prompt on Android 13+",
+                "Added direct handling for FCM data.linkUrl / url extras when tapping background notifications"
+            )
+        ),
+        ChangelogEntry(
             version = "0.113.0",
             date = "۱۴۰۵/۱۰/۰۵",
             titleFa = "نمایش کارتی فشرده تاریخچه اعلان‌ها و تبدیل تاریخ‌ها به شمسی",

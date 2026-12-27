@@ -150,8 +150,23 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     private var pendingOpenTarget by mutableStateOf<String?>(null)
 
+    private val startupNotifPermissionLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { /* Permission state is re-checked dynamically on resume and inside shell */ }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        NotificationPollingWorker.ensureChannel(applicationContext)
+        TarahMessagingService.subscribeToDefaultTopic(applicationContext)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                this,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                startupNotifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
         handleIncomingNotificationIntent(intent)
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.auto(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT),
@@ -233,10 +248,30 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleIncomingNotificationIntent(intent: Intent?) {
-        val target = intent?.getStringExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET)?.trim().orEmpty()
-        if (NotificationPollingWorker.isInAppTarget(target)) {
-            pendingOpenTarget = target.lowercase()
-            intent?.removeExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET)
+        if (intent == null) return
+        val raw = sequenceOf(
+            intent.getStringExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET),
+            intent.getStringExtra("linkUrl"),
+            intent.getStringExtra("url")
+        ).map { it?.trim().orEmpty() }.firstOrNull { it.isNotEmpty() }.orEmpty()
+
+        if (raw.isEmpty()) return
+
+        intent.removeExtra(NotificationPollingWorker.EXTRA_OPEN_TARGET)
+        intent.removeExtra("linkUrl")
+        intent.removeExtra("url")
+
+        if (NotificationPollingWorker.isExternalWebUrl(raw)) {
+            runCatching {
+                startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(raw)).apply {
+                        addCategory(Intent.CATEGORY_BROWSABLE)
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK
+                    }
+                )
+            }
+        } else if (NotificationPollingWorker.isInAppTarget(raw)) {
+            pendingOpenTarget = raw.lowercase()
         }
     }
 }
@@ -310,15 +345,6 @@ private fun PureNativeShell(
             NotificationPollingWorker.schedule(context)
             NotificationPollingWorker.pollNow(context)
             TarahMessagingService.syncCurrentToken(context, repository, session.user?.id.orEmpty())
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                val granted = ContextCompat.checkSelfPermission(
-                    context,
-                    Manifest.permission.POST_NOTIFICATIONS
-                ) == PackageManager.PERMISSION_GRANTED
-                if (!granted) {
-                    notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }
             notifPermissionGranted = NotificationPollingWorker.hasNotificationPermission(context)
             syncNotifications(notifyLatestOnFirstRun = true)
             while (true) {

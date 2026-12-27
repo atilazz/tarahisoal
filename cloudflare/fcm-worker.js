@@ -16,6 +16,9 @@
  *   - TELEGRAM_CHAT_ID          : Default @channelusername or numeric chat ID
  */
 
+const DEFAULT_TOPIC = 'tarahsoal_all';
+const DEFAULT_CHANNEL_ID = 'tarahsoal_announcements_v2';
+
 let cachedAccessToken = '';
 let cachedTokenExpiry = 0;
 
@@ -124,6 +127,16 @@ function safeLinkTarget(url) {
   return '';
 }
 
+function safeTopic(raw) {
+  const s = String(raw || '').trim().replace(/^\/topics\//, '');
+  return /^[a-zA-Z0-9-_.~%]{1,128}$/.test(s) ? s : '';
+}
+
+function safeChannelId(raw) {
+  const s = String(raw || '').trim();
+  return /^[a-zA-Z0-9_.-]{1,100}$/.test(s) ? s : DEFAULT_CHANNEL_ID;
+}
+
 function parseServiceAccount(env) {
   if (!env.FCM_SERVICE_ACCOUNT_JSON) return null;
   try {
@@ -150,11 +163,12 @@ function computeNotifTag(notificationId, title, body) {
   return { id: hex, tag: `tarah_notif_${hex}` };
 }
 
-async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl, notificationId }) {
+async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl, notificationId, channelId }) {
   const accessToken = await getFcmV1AccessToken(serviceAccount);
   const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(
     serviceAccount.project_id
   )}/messages:send`;
+  const targetChannelId = safeChannelId(channelId);
 
   const uniqueTokens = [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 500);
   const { id: notifIdStr, tag: notifTag } = computeNotifTag(notificationId, title, body);
@@ -185,7 +199,7 @@ async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl, noti
                   priority: 'HIGH',
                   collapse_key: notifTag,
                   notification: {
-                    channel_id: 'tarahsoal_announcements_v2',
+                    channel_id: targetChannelId,
                     tag: notifTag,
                     sound: 'default',
                   },
@@ -212,22 +226,62 @@ async function sendViaFcmV1(serviceAccount, { tokens, title, body, linkUrl, noti
   return { sent, failed, mode: 'fcm_v1', errors };
 }
 
-async function sendViaFcmLegacy(serverKey, { tokens, title, body, linkUrl, notificationId }) {
-  const list = [...new Set(tokens.map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 500);
+async function sendViaFcmV1Topic(serviceAccount, { topic, title, body, linkUrl, notificationId, channelId }) {
+  const accessToken = await getFcmV1AccessToken(serviceAccount);
+  const endpoint = `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(
+    serviceAccount.project_id
+  )}/messages:send`;
+  const targetChannelId = safeChannelId(channelId);
   const { id: notifIdStr, tag: notifTag } = computeNotifTag(notificationId, title, body);
+  const dataPayload = { notificationId: notifIdStr };
+  if (linkUrl) dataPayload.linkUrl = linkUrl;
+
+  const resp = await fetch(endpoint, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      message: {
+        topic,
+        notification: { title, body },
+        data: dataPayload,
+        android: {
+          priority: 'HIGH',
+          collapse_key: notifTag,
+          notification: {
+            channel_id: targetChannelId,
+            tag: notifTag,
+            sound: 'default',
+          },
+        },
+      },
+    }),
+  });
+  if (resp.ok) return { sent: 1, failed: 0, mode: 'fcm_v1_topic', topic, channelId: targetChannelId, errors: [] };
+  const text = await resp.text();
+  return { sent: 0, failed: 1, mode: 'fcm_v1_topic', topic, channelId: targetChannelId, errors: [text.slice(0, 160)] };
+}
+
+async function sendViaFcmLegacy(serverKey, { tokens, topic, title, body, linkUrl, notificationId }) {
+  const list = [...new Set((tokens || []).map((t) => String(t || '').trim()).filter(Boolean))].slice(0, 500);
+  const { id: notifIdStr, tag: notifTag } = computeNotifTag(notificationId, title, body);
+  const reqBody = {
+    collapse_key: notifTag,
+    notification: { title, body, tag: notifTag },
+    data: linkUrl ? { linkUrl, notificationId: notifIdStr } : { notificationId: notifIdStr },
+    priority: 'high',
+  };
+  if (topic) reqBody.to = `/topics/${topic}`;
+  else reqBody.registration_ids = list;
   const resp = await fetch('https://fcm.googleapis.com/fcm/send', {
     method: 'POST',
     headers: {
       Authorization: `key=${serverKey}`,
       'Content-Type': 'application/json',
     },
-    body: JSON.stringify({
-      registration_ids: list,
-      collapse_key: notifTag,
-      notification: { title, body, tag: notifTag },
-      data: linkUrl ? { linkUrl, notificationId: notifIdStr } : { notificationId: notifIdStr },
-      priority: 'high',
-    }),
+    body: JSON.stringify(reqBody),
   });
   if (!resp.ok) {
     const text = await resp.text();
@@ -306,6 +360,8 @@ export default {
         fcmLegacyReady,
         telegramReady,
         hasDefaultTelegramChatId: Boolean(String(env.TELEGRAM_CHAT_ID || '').trim()),
+        defaultTopic: DEFAULT_TOPIC,
+        defaultChannelId: DEFAULT_CHANNEL_ID,
       });
     }
 
@@ -321,6 +377,8 @@ export default {
       const body = String(payload?.body || '').trim().slice(0, 1500);
       const linkUrl = safeLinkTarget(payload?.linkUrl);
       const notificationId = String(payload?.notificationId || '').trim().slice(0, 64);
+      const topic = safeTopic(payload?.topic);
+      const channelId = safeChannelId(payload?.channelId);
       const rawTokens = Array.isArray(payload?.tokens)
         ? payload.tokens.map((t) => String(t || '').trim()).filter(Boolean)
         : [];
@@ -333,10 +391,39 @@ export default {
       }
 
       let fcmResult = { sent: 0, failed: 0, mode: sendTelegram ? 'telegram_only' : 'none', errors: [] };
-      if (tokens.length > 0) {
+      if (topic) {
         try {
           if (sa) {
-            fcmResult = await sendViaFcmV1(sa, { tokens, title, body, linkUrl, notificationId });
+            fcmResult = await sendViaFcmV1Topic(sa, { topic, title, body, linkUrl, notificationId, channelId });
+          } else if (fcmLegacyReady) {
+            fcmResult = await sendViaFcmLegacy(String(env.FCM_SERVER_KEY).trim(), {
+              topic,
+              title,
+              body,
+              linkUrl,
+              notificationId,
+            });
+          } else {
+            fcmResult = {
+              sent: 0,
+              failed: 0,
+              mode: 'unconfigured',
+              errors: ['FCM_SERVICE_ACCOUNT_JSON در Secrets کلودفلر ورکر تنظیم نشده است.'],
+            };
+          }
+        } catch (err) {
+          fcmResult = {
+            sent: 0,
+            failed: 1,
+            mode: 'error',
+            topic,
+            errors: [String(err?.message || err).slice(0, 180)],
+          };
+        }
+      } else if (tokens.length > 0) {
+        try {
+          if (sa) {
+            fcmResult = await sendViaFcmV1(sa, { tokens, title, body, linkUrl, notificationId, channelId });
           } else if (fcmLegacyReady) {
             fcmResult = await sendViaFcmLegacy(String(env.FCM_SERVER_KEY).trim(), {
               tokens,
